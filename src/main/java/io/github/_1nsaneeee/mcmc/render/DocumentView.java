@@ -99,6 +99,63 @@ public final class DocumentView {
         return false;
     }
 
+    /**
+     * Measures full laid-out content height for host-managed scrolling containers (e.g. FTB Quests panelText).
+     */
+    public int measureHeight(int width) {
+        if (this.document == null || width <= 8) {
+            return 0;
+        }
+        RenderTree tree = ensureLayout(Math.max(40, width));
+        return tree.totalHeight();
+    }
+
+    /**
+     * Renders the document embedded inside a host-scrolled container (no internal scrollbar or scissor),
+     * while preserving full hit testing for clicks and hover overlays.
+     */
+    public void renderEmbedded(GuiGraphics graphics, int x, int y, int width, int mouseX, int mouseY) {
+        this.lastViewportX = x;
+        this.lastViewportY = y;
+        this.lastViewportW = width;
+        this.scrollOffset = 0.0;
+        this.maxScroll = 0;
+        this.frameRecipeSlotHits.clear();
+        this.hoveredRegion = null;
+        this.hoveredRecipeSlotStack = ItemStack.EMPTY;
+
+        if (this.document == null || width <= 8) {
+            return;
+        }
+
+        Font font = Minecraft.getInstance().font;
+        RenderTree tree = ensureLayout(Math.max(40, width));
+        this.lastViewportH = tree.totalHeight();
+
+        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, x, y, this.frameRecipeSlotHits);
+
+        if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + tree.totalHeight()) {
+            int localX = mouseX - x;
+            int localY = mouseY - y;
+            for (int i = tree.hits().size() - 1; i >= 0; i--) {
+                RenderTree.HitRegion hit = tree.hits().get(i);
+                if (hit.contains(localX, localY)) {
+                    this.hoveredRegion = hit;
+                    break;
+                }
+            }
+            if (this.hoveredRegion == null) {
+                for (RecipeRenderer.SlotHit slot : this.frameRecipeSlotHits) {
+                    if (mouseX >= slot.x() && mouseX < slot.x() + slot.width()
+                            && mouseY >= slot.y() && mouseY < slot.y() + slot.height()) {
+                        this.hoveredRecipeSlotStack = slot.stack();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0 || this.hoveredRegion == null || this.hoveredRegion.click() == null) {
             return false;

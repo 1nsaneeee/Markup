@@ -1,0 +1,80 @@
+package io.github._1nsaneeee.mcmc.integration.ftbquests;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Pure-Java parser for FTB Quests opt-in "#!mcmc" description headers.
+ * Examples:
+ *   #!mcmc
+ *   #!mcmc resource=mcmc:demo
+ *   #!mcmc resource=mcmc:demo theme=mcmc:industrial
+ *   #!mcmc theme=mcmc:dark_host namespace=examplepack
+ */
+public final class FtbQuestsHeaderParser {
+    private FtbQuestsHeaderParser() {
+    }
+
+    public record ParsedHeader(
+            String resourceId,
+            String themeId,
+            String namespace,
+            String inlineBody
+    ) {
+        public boolean isExternalResource() {
+            return resourceId != null && !resourceId.isBlank();
+        }
+    }
+
+    public static Optional<ParsedHeader> parse(List<String> rawDescription) {
+        if (rawDescription == null || rawDescription.isEmpty()) {
+            return Optional.empty();
+        }
+        String firstLine = rawDescription.getFirst();
+        if (firstLine == null) {
+            return Optional.empty();
+        }
+        String trimmed = firstLine.trim();
+        if (!trimmed.equals("#!mcmc") && !trimmed.startsWith("#!mcmc ")) {
+            return Optional.empty();
+        }
+
+        String resourceId = null;
+        String themeId = null;
+        String namespace = "mcmc";
+
+        String rest = trimmed.length() > "#!mcmc".length() ? trimmed.substring("#!mcmc".length()).trim() : "";
+        if (!rest.isEmpty()) {
+            for (String token : rest.split("\\s+")) {
+                int eq = token.indexOf('=');
+                if (eq <= 0 || eq >= token.length() - 1) {
+                    continue;
+                }
+                String key = token.substring(0, eq).trim().toLowerCase(java.util.Locale.ROOT);
+                String val = stripQuotes(token.substring(eq + 1).trim());
+                if (val.isEmpty()) {
+                    continue;
+                }
+                switch (key) {
+                    case "resource", "src", "doc" -> resourceId = val;
+                    case "theme" -> themeId = val;
+                    case "namespace", "ns" -> namespace = val;
+                    default -> {
+                    }
+                }
+            }
+        }
+
+        String body = rawDescription.size() <= 1
+                ? ""
+                : String.join("\n", rawDescription.subList(1, rawDescription.size()));
+        return Optional.of(new ParsedHeader(resourceId, themeId, namespace, body));
+    }
+
+    private static String stripQuotes(String s) {
+        if (s.length() >= 2 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))) {
+            return s.substring(1, s.length() - 1);
+        }
+        return s;
+    }
+}
