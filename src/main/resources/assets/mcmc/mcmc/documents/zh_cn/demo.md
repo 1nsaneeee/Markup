@@ -21,9 +21,9 @@
 <Recipe id="minecraft:furnace" scale="1.0" />
 </Column>
 <Column>
-**熔炉嵌入 (`scale="1.0"`)**
+**熔炉嵌入 (`scale="0.8"`)**
 
-<Recipe id="minecraft:iron_ingot_from_smelting_raw_iron" scale="1.0" />
+<Recipe id="minecraft:iron_ingot_from_smelting_raw_iron" scale="0.8" />
 </Column>
 </Row>
 
