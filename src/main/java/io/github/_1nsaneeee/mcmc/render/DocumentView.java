@@ -5,10 +5,12 @@ import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.layout.DocumentLayoutEngine;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
+import io.github._1nsaneeee.mcmc.interaction.ItemInteractionHandler;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -47,8 +49,10 @@ public final class DocumentView {
     private int maxScroll = 0;
 
     private final List<RecipeRenderer.SlotHit> frameRecipeSlotHits = new ArrayList<>();
+    private final List<RecipeRenderer.SlotHit> frameStandaloneItemHits = new ArrayList<>();
     private RenderTree.HitRegion hoveredRegion;
     private ItemStack hoveredRecipeSlotStack = ItemStack.EMPTY;
+    private ItemStack hoveredAnyItemStack = ItemStack.EMPTY;
     private RenderTree.HitRegion lastCopiedRegion;
     private long lastCopiedAtMs = 0L;
     private int lastViewportX;
@@ -121,8 +125,10 @@ public final class DocumentView {
         this.scrollOffset = 0.0;
         this.maxScroll = 0;
         this.frameRecipeSlotHits.clear();
+        this.frameStandaloneItemHits.clear();
         this.hoveredRegion = null;
         this.hoveredRecipeSlotStack = ItemStack.EMPTY;
+        this.hoveredAnyItemStack = ItemStack.EMPTY;
 
         if (this.document == null || width <= 8) {
             return;
@@ -132,31 +138,27 @@ public final class DocumentView {
         RenderTree tree = ensureLayout(Math.max(40, width));
         this.lastViewportH = tree.totalHeight();
 
-        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, x, y, this.frameRecipeSlotHits);
+        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, x, y, this.frameRecipeSlotHits, this.frameStandaloneItemHits);
 
         if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + tree.totalHeight()) {
-            int localX = mouseX - x;
-            int localY = mouseY - y;
-            for (int i = tree.hits().size() - 1; i >= 0; i--) {
-                RenderTree.HitRegion hit = tree.hits().get(i);
-                if (hit.contains(localX, localY)) {
-                    this.hoveredRegion = hit;
-                    break;
-                }
-            }
-            if (this.hoveredRegion == null) {
-                for (RecipeRenderer.SlotHit slot : this.frameRecipeSlotHits) {
-                    if (mouseX >= slot.x() && mouseX < slot.x() + slot.width()
-                            && mouseY >= slot.y() && mouseY < slot.y() + slot.height()) {
-                        this.hoveredRecipeSlotStack = slot.stack();
-                        break;
-                    }
-                }
-            }
+            updateHoverState(tree, x, y, mouseX, mouseY);
         }
     }
 
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!this.hoveredAnyItemStack.isEmpty()) {
+            return ItemInteractionHandler.dispatchKeyPressed(this.hoveredAnyItemStack, keyCode, scanCode, modifiers);
+        }
+        return false;
+    }
+
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // Shift+Click on any hovered item triggers optional enhancers (e.g. JEI bookmark)
+        if (!this.hoveredAnyItemStack.isEmpty() && Screen.hasShiftDown()) {
+            if (ItemInteractionHandler.dispatchItemClicked(this.hoveredAnyItemStack, button, true)) {
+                return true;
+            }
+        }
         if (button != 0 || this.hoveredRegion == null || this.hoveredRegion.click() == null) {
             return false;
         }
@@ -183,8 +185,10 @@ public final class DocumentView {
         this.lastViewportW = width;
         this.lastViewportH = height;
         this.frameRecipeSlotHits.clear();
+        this.frameStandaloneItemHits.clear();
         this.hoveredRegion = null;
         this.hoveredRecipeSlotStack = ItemStack.EMPTY;
+        this.hoveredAnyItemStack = ItemStack.EMPTY;
 
         if (this.document == null || width <= 8 || height <= 8) {
             return;
@@ -201,7 +205,7 @@ public final class DocumentView {
         int originY = y - (int) Math.round(this.scrollOffset);
 
         graphics.enableScissor(x, y, x + width, y + height);
-        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY, this.frameRecipeSlotHits);
+        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY, this.frameRecipeSlotHits, this.frameStandaloneItemHits);
         graphics.disableScissor();
 
         // Scrollbar indicator
@@ -217,25 +221,37 @@ public final class DocumentView {
 
         // Hit testing only when cursor is inside the visible viewport
         if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
-            int localX = mouseX - originX;
-            int localY = mouseY - originY;
-            // Last hit region wins (innermost/topmost)
-            for (int i = tree.hits().size() - 1; i >= 0; i--) {
-                RenderTree.HitRegion hit = tree.hits().get(i);
-                if (hit.contains(localX, localY)) {
-                    this.hoveredRegion = hit;
-                    break;
-                }
+            updateHoverState(tree, originX, originY, mouseX, mouseY);
+        }
+    }
+
+    private void updateHoverState(RenderTree tree, int originX, int originY, int mouseX, int mouseY) {
+        int localX = mouseX - originX;
+        int localY = mouseY - originY;
+        for (int i = tree.hits().size() - 1; i >= 0; i--) {
+            RenderTree.HitRegion hit = tree.hits().get(i);
+            if (hit.contains(localX, localY)) {
+                this.hoveredRegion = hit;
+                break;
             }
-            if (this.hoveredRegion == null) {
-                for (RecipeRenderer.SlotHit slot : this.frameRecipeSlotHits) {
-                    if (mouseX >= slot.x() && mouseX < slot.x() + slot.width()
-                            && mouseY >= slot.y() && mouseY < slot.y() + slot.height()) {
-                        this.hoveredRecipeSlotStack = slot.stack();
-                        break;
-                    }
-                }
+        }
+        for (RecipeRenderer.SlotHit slot : this.frameRecipeSlotHits) {
+            if (mouseX >= slot.x() && mouseX < slot.x() + slot.width()
+                    && mouseY >= slot.y() && mouseY < slot.y() + slot.height()) {
+                this.hoveredRecipeSlotStack = slot.stack();
+                this.hoveredAnyItemStack = slot.stack();
+                return;
             }
+        }
+        for (RecipeRenderer.SlotHit itemHit : this.frameStandaloneItemHits) {
+            if (mouseX >= itemHit.x() && mouseX < itemHit.x() + itemHit.width()
+                    && mouseY >= itemHit.y() && mouseY < itemHit.y() + itemHit.height()) {
+                this.hoveredAnyItemStack = itemHit.stack();
+                return;
+            }
+        }
+        if (this.hoveredRegion != null && this.hoveredRegion.hover() instanceof HoverAttachment.ItemTooltip it) {
+            this.hoveredAnyItemStack = RecipeRenderer.resolveItemStack(it.itemId(), it.count());
         }
     }
 
@@ -312,7 +328,7 @@ public final class DocumentView {
             int boxH = Math.max(14, subTree.totalHeight()) + TOOLTIP_PADDING * 2;
             BubblePos pos = computeBubblePosition(trigger, boxW, boxH, screenWidth, screenHeight, mouseX, mouseY);
             this.tooltipSurface.renderSurface(graphics, pos.x(), pos.y(), boxW, boxH, pos.pointerOnLeft(), pos.pointerY());
-            executeRenderTree(graphics, font, this.textBackend, DocumentTheme.VANILLA, subTree, pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING, null);
+            executeRenderTree(graphics, font, this.textBackend, DocumentTheme.VANILLA, subTree, pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING, null, null);
         }
 
         graphics.pose().popPose();
@@ -399,7 +415,8 @@ public final class DocumentView {
             RenderTree tree,
             int originX,
             int originY,
-            List<RecipeRenderer.SlotHit> outSlotHits
+            List<RecipeRenderer.SlotHit> outSlotHits,
+            List<RecipeRenderer.SlotHit> outStandaloneItemHits
     ) {
         for (RenderTree.DrawOp op : tree.ops()) {
             if (op instanceof RenderTree.DrawOp.Rect rect) {
@@ -431,7 +448,7 @@ public final class DocumentView {
                         textRun.scale()
                 );
             } else if (op instanceof RenderTree.DrawOp.ItemDraw itemDraw) {
-                drawItem(graphics, font, theme, itemDraw, originX, originY);
+                drawItem(graphics, font, theme, itemDraw, originX, originY, outStandaloneItemHits);
             } else if (op instanceof RenderTree.DrawOp.RecipeDraw recipeDraw) {
                 RecipeRenderer.render(
                         graphics,
@@ -499,7 +516,8 @@ public final class DocumentView {
             DocumentTheme theme,
             RenderTree.DrawOp.ItemDraw draw,
             int originX,
-            int originY
+            int originY,
+            List<RecipeRenderer.SlotHit> outStandaloneItemHits
     ) {
         ItemStack stack = RecipeRenderer.resolveItemStack(draw.itemId(), draw.count());
         if (stack.isEmpty()) {
@@ -520,5 +538,10 @@ public final class DocumentView {
         graphics.renderItem(stack, itemOffset, itemOffset);
         graphics.renderItemDecorations(font, stack, itemOffset, itemOffset);
         graphics.pose().popPose();
+
+        if (outStandaloneItemHits != null) {
+            int size = Math.max(8, Math.round((draw.slotFrame() ? 18 : 16) * draw.scale()));
+            outStandaloneItemHits.add(new RecipeRenderer.SlotHit(drawX, drawY, size, size, stack));
+        }
     }
 }

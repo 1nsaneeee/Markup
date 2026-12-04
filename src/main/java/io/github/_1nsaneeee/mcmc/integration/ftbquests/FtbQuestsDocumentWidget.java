@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.integration.ftbquests;
 import dev.ftb.mods.ftblibrary.ui.Panel;
 import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftblibrary.ui.Widget;
+import dev.ftb.mods.ftblibrary.ui.input.Key;
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
@@ -111,5 +112,13 @@ public final class FtbQuestsDocumentWidget extends Widget {
             }
         }
         return super.mousePressed(button);
+    }
+
+    @Override
+    public boolean keyPressed(Key key) {
+        if (isMouseOver() && this.documentView.keyPressed(key.keyCode, key.scanCode, 0)) {
+            return true;
+        }
+        return super.keyPressed(key);
     }
 }

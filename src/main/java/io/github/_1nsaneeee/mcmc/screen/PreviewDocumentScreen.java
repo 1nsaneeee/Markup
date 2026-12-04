@@ -106,6 +106,14 @@ public final class PreviewDocumentScreen extends Screen {
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.documentView.keyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Automatically refresh if F3+T resource reload happened while screen is open
         if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()) {

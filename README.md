@@ -26,16 +26,18 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 - 内置 `commonmark-java` (GFM Tables / Strikethrough) 解析
 - 不依赖 JEI 的客户端 `RecipeManager` 原版工作台 / 熔炉配方读取
 
-### 3. 启动客户端（Core + 可选 FTB Quests 宿主集成）
+### 3. 启动客户端（可选联动：FTB Quests / JEI）
 
 ```powershell
-.\gradlew.bat runClient -PwithFtbQuests=true
+# Core + FTB Quests + JEI 全联动
+.\gradlew.bat runClient -PwithFtbQuests=true -PwithJei=true
 ```
 
-在 FTB Quests 中有三种绑定外部文档的方式（均支持 `config/mcmc/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
-- **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、一键复制 Quest ID 或解绑）。
-- **零侵入映射表**：在 `config/mcmc/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
-- **手写头部**：任务描述首行写 `#!mcmc`（内联）或 `#!mcmc resource=local:guide theme=mcmc:industrial width=380`。
+- **JEI 可选联动**：安装 JEI 后，`<Recipe>` 自动切换为 JEI 原生渲染（支持所有 Mod 自定义机器配方），悬停文档内任意 `<Item>` 或配方槽位支持按 **`R`（配方）/ `U`（用途）/ `A` 或 `Shift+左键`（快捷书签）**（尊重 JEI 改键）。
+- **FTB Quests 可选宿主**（均支持 `config/mcmc/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
+  - **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、一键复制 Quest ID 或解绑）。
+  - **零侵入映射表**：在 `config/mcmc/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
+  - **手写头部**：任务描述首行写 `#!mcmc`（内联）或 `#!mcmc resource=local:guide theme=mcmc:industrial width=380`。
 
 > 本地代理配置：编辑项目根目录的 `local.properties`（已加入 `.gitignore`，模板见 `local.properties.example`），开启 `proxy.enabled=true` 并填写 `proxy.host` / `proxy.port` 后，直接运行 `.\gradlew.bat runClient` 等命令即自动生效。
 
