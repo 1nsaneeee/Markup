@@ -1,0 +1,7 @@
+{
+  "kind": "stat",
+  "label": "mcmc.token.material",
+  "unit": "个",
+  "tooltip": "mcmc.token.material.tooltip",
+  "style": "material"
+}

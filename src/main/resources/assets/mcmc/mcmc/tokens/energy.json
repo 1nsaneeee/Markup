@@ -1,0 +1,7 @@
+{
+  "kind": "stat",
+  "label": "mcmc.token.energy",
+  "unit": "FE/t",
+  "tooltip": "mcmc.token.energy.tooltip",
+  "style": "energy"
+}

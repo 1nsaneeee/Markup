@@ -1,0 +1,11 @@
+{
+  "screen.mcmc.probe.title": "MinecraftMarkCapability (MC) - 调试预览",
+  "mcmc.token.energy": "产能",
+  "mcmc.token.energy.tooltip": "每刻（tick）产生或消耗的 Forge Energy (FE/t)。",
+  "mcmc.token.heat": "温度",
+  "mcmc.token.heat.tooltip": "机器运行时的核心温度上限。",
+  "mcmc.token.danger": "危险",
+  "mcmc.token.danger.tooltip": "涉及过载或爆炸的高危操作提示。",
+  "mcmc.token.material": "材料",
+  "mcmc.token.material.tooltip": "整合包 globals.json 中配置的静态材料数值。"
+}

@@ -1,0 +1,12 @@
+{
+  "furnace": {
+    "cost": 8,
+    "item": "minecraft:furnace"
+  },
+  "reactor": {
+    "output": 24000,
+    "maxTemperature": 900,
+    "ironCount": 32,
+    "material": "minecraft:iron_ingot"
+  }
+}

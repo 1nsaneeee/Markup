@@ -1,0 +1,11 @@
+{
+  "screen.mcmc.probe.title": "MinecraftMarkCapability (MC) - Preview",
+  "mcmc.token.energy": "Energy",
+  "mcmc.token.energy.tooltip": "Forge Energy generation or consumption per tick (FE/t).",
+  "mcmc.token.heat": "Heat",
+  "mcmc.token.heat.tooltip": "Operating temperature threshold of the machine.",
+  "mcmc.token.danger": "Danger",
+  "mcmc.token.danger.tooltip": "Critical safety hazard requiring player attention.",
+  "mcmc.token.material": "Material",
+  "mcmc.token.material.tooltip": "Static pack-configured material count."
+}

@@ -1,0 +1,62 @@
+package io.github._1nsaneeee.mcmc.client;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import io.github._1nsaneeee.mcmc.McmcMod;
+import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
+import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
+import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.commands.Commands;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+/**
+ * Client-only entrypoint.
+ * Registers McmcResourceManager for F3+T reload and /mcmc preview/open commands.
+ */
+@Mod(value = McmcMod.MOD_ID, dist = Dist.CLIENT)
+public final class McmcClient {
+    public McmcClient(IEventBus modEventBus) {
+        modEventBus.addListener(this::onRegisterReloadListeners);
+        NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+    }
+
+    private void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener(McmcResourceManager.INSTANCE);
+    }
+
+    private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(
+                Commands.literal("mcmc")
+                        .then(Commands.literal("preview").executes(ctx -> {
+                            openPreview("mcmc:demo");
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .then(Commands.literal("open")
+                                .then(Commands.argument("docId", StringArgumentType.greedyString()).executes(ctx -> {
+                                    String docId = StringArgumentType.getString(ctx, "docId");
+                                    openPreview(docId);
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                        .then(Commands.literal("probe").executes(ctx -> {
+                            Minecraft mc = Minecraft.getInstance();
+                            mc.execute(() -> mc.setScreen(new ProbeDocumentScreen()));
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .executes(ctx -> {
+                            openPreview("mcmc:demo");
+                            return Command.SINGLE_SUCCESS;
+                        })
+        );
+    }
+
+    private static void openPreview(String docId) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> mc.setScreen(new PreviewDocumentScreen(docId)));
+    }
+}

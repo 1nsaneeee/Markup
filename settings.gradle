@@ -1,0 +1,28 @@
+pluginManagement {
+    // Load local proxy settings before resolving plugins/dependencies
+    def localPropsFile = new File(settingsDir, 'local.properties')
+    if (localPropsFile.isFile()) {
+        def localProps = new Properties()
+        localPropsFile.withInputStream { localProps.load(it) }
+        if ((localProps.getProperty('proxy.enabled') ?: 'false').trim().equalsIgnoreCase('true')) {
+            def proxyHost = (localProps.getProperty('proxy.host') ?: '').trim()
+            def proxyPort = (localProps.getProperty('proxy.port') ?: '').trim()
+            if (proxyHost && proxyPort) {
+                System.setProperty('http.proxyHost', proxyHost)
+                System.setProperty('http.proxyPort', proxyPort)
+                System.setProperty('https.proxyHost', proxyHost)
+                System.setProperty('https.proxyPort', proxyPort)
+            }
+        }
+    }
+
+    repositories {
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'mcmc'

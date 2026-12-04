@@ -1,0 +1,7 @@
+{
+  "kind": "inline",
+  "label": "mcmc.token.danger",
+  "unit": "",
+  "tooltip": "mcmc.token.danger.tooltip",
+  "style": "danger"
+}

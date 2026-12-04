@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github._1nsaneeee.mcmc.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "io.github._1nsaneeee.mcmc.mixin.McmcMixinPlugin",
+  "client": [
+    "ftbquests.ViewQuestPanelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
