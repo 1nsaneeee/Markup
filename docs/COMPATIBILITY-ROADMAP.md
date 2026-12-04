@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- |
 | **Pure Core** | 已完成 | 独立声明式 Markdown+Tag 引擎、最小原子 IR、变量/语义 Token/主题、`config/mcmc` 热重载、原版工作台/熔炉配方渲染、`/mcmc` 预览屏 | `document/`, `render/`, `theme/`, `resource/` |
 | **FTB Quests** (`2101.1.39`) | 基础完成 | `#!mcmc` 头部接管、条件 Mixin 面板宽度自适应、`config/mcmc/ftbquests_bindings.json` 声明式绑定、编辑态可视化文档选择器、悬停气泡前景层 | `integration/ftbquests/`, `mixin/ftbquests/` |
-| **JEI** (`19.76.1.484`) | 基础完成 | 任意原版/Mod 配方渲染（含外框与游戏刻动画）、低 `scale` 离屏 FBO 超采样 + `GL_LINEAR` 缩绘、悬停 `R`/`U`/`A`（跟随 JEI 按键配置）与 `Shift+左键` 快捷书签 | `integration/jei/` |
+| **JEI** (`19.76.1.484`) | 基础完成 | 任意原版/Mod 配方渲染（含外框、游戏刻动画与默认 1.0 缩放）、悬停 `R`/`U`/`A`（跟随 JEI 按键配置）与 `Shift+左键` 快捷书签 | `integration/jei/` |
 
 ---
 
