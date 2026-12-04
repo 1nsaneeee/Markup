@@ -93,7 +93,9 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
 
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0);
-        graphics.pose().scale(scale, scale, 1.0f);
+        if (Math.abs(scale - 1.0f) >= 0.01f) {
+            graphics.pose().scale(scale, scale, 1.0f);
+        }
         drawable.drawRecipe(graphics, -10000, -10000);
         graphics.pose().popPose();
 

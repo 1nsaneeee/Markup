@@ -402,7 +402,7 @@ public final class BuiltinComponents {
                 ctx.report(Diagnostic.warn("INVALID_RECIPE_ID", "Invalid recipe id in <Tooltip>.", el.span()));
                 return null;
             }
-            float scale = parseScale(el.attr("scale"), 0.85f, 0.4f, 2.5f, el.span(), ctx);
+            float scale = parseScale(el.attr("scale"), 1.0f, 0.4f, 2.5f, el.span(), ctx);
             return new HoverAttachment.RecipeTooltip(recipeId, scale);
         }
         if (el.attr("item") != null) {
@@ -451,10 +451,10 @@ public final class BuiltinComponents {
         }
         if (trimmed.startsWith("recipe:")) {
             String spec = trimmed.substring("recipe:".length()).trim();
-            float scale = 0.85f;
+            float scale = 1.0f;
             int atIdx = spec.lastIndexOf('@');
             if (atIdx > 0) {
-                scale = parseScale(spec.substring(atIdx + 1), 0.85f, 0.4f, 2.5f, span, ctx);
+                scale = parseScale(spec.substring(atIdx + 1), 1.0f, 0.4f, 2.5f, span, ctx);
                 spec = spec.substring(0, atIdx).trim();
             }
             if (ctx.isValidResourceId(spec)) {
