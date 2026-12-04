@@ -7,9 +7,11 @@ import io.github._1nsaneeee.mcmc.data.VariableResolver;
 import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
 import io.github._1nsaneeee.mcmc.document.diagnostic.SourceSpan;
 import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
+import io.github._1nsaneeee.mcmc.document.ir.BoxStyle;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
+import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 
@@ -19,7 +21,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * Registers core built-in component tags following the orthogonal carrier + attachment model.
+ * Registers built-in atomic primitives, orthogonal property handlers, and higher-level components
+ * lowered purely into compositions of atomic primitives.
  */
 public final class BuiltinComponents {
     private BuiltinComponents() {
@@ -32,7 +35,12 @@ public final class BuiltinComponents {
     }
 
     public static void registerAll(ComponentRegistry registry) {
-        // Block-level components
+        // Orthogonal property handlers (work on ANY tag)
+        registry.registerProperty("tooltip", BuiltinComponents::handleTooltipProperty);
+        registry.registerProperty("link", BuiltinComponents::handleLinkProperty);
+
+        // Block-level primitives & lowered components
+        registry.registerBlock("Box", BuiltinComponents::createBox);
         registry.registerBlock("Callout", BuiltinComponents::createCallout);
         registry.registerBlock("Recipe", BuiltinComponents::createBlockRecipe);
         registry.registerBlock("Tooltip", BuiltinComponents::createBlockTooltip);
@@ -41,8 +49,9 @@ public final class BuiltinComponents {
         registry.registerBlock("Grid", BuiltinComponents::createGrid);
         registry.registerBlock("Image", BuiltinComponents::createBlockImage);
 
-        // Inline-level components
+        // Inline-level primitives & lowered components
         registry.registerInline("Item", BuiltinComponents::createInlineItem);
+        registry.registerInline("Icon", BuiltinComponents::createInlineIcon);
         registry.registerInline("Recipe", BuiltinComponents::createInlineRecipe);
         registry.registerInline("Span", BuiltinComponents::createInlineSpan);
         registry.registerInline("Tooltip", BuiltinComponents::createInlineTooltip);
@@ -52,14 +61,65 @@ public final class BuiltinComponents {
         registry.registerInline("Link", BuiltinComponents::createInlineLink);
     }
 
+    private static NodeAttachments handleTooltipProperty(
+            TagNode.Element el,
+            String rawValue,
+            NodeAttachments current,
+            CompileContext ctx
+    ) {
+        String resolved = ctx.resolveStringAttr(rawValue, el.span());
+        String selfItemId = null;
+        int selfCount = 1;
+        if (el.name().equals("Item")) {
+            selfItemId = resolveResourceIdAttr(el.attr("id"), el.span(), ctx);
+            int c = parsePositiveIntStrict(el.attr("count"), 1, el.span(), ctx);
+            if (c > 0) {
+                selfCount = c;
+            }
+        }
+        HoverAttachment hover = parseTooltipAttr(resolved, selfItemId, selfCount, el.span(), ctx);
+        return current.withHover(hover);
+    }
+
+    private static NodeAttachments handleLinkProperty(
+            TagNode.Element el,
+            String rawValue,
+            NodeAttachments current,
+            CompileContext ctx
+    ) {
+        String resolved = ctx.resolveStringAttr(rawValue, el.span());
+        if (resolved == null || resolved.isBlank() || resolved.startsWith("http://") || resolved.startsWith("https://")) {
+            return current;
+        }
+        return current.withClick(new ClickAttachment.DocumentLink(resolved.trim()));
+    }
+
+    private static Optional<BlockNode> createBox(TagNode.Element el, CompileContext ctx) {
+        String bg = resolveStr(el.attr("bg"), null, el.span(), ctx);
+        String border = resolveStr(el.attr("border"), null, el.span(), ctx);
+        String accent = resolveStr(el.attr("accent"), null, el.span(), ctx);
+        int accentW = accent != null ? clampInt(parsePositiveOrZeroInt(el.attr("accentWidth"), 3, el.span(), ctx), 1, 8) : 0;
+        int pad = clampInt(parsePositiveOrZeroInt(el.attr("pad"), 6, el.span(), ctx), 0, 32);
+        int padLeft = accentW > 0 ? pad + accentW + 1 : pad;
+        int minH = clampInt(parsePositiveOrZeroInt(el.attr("minHeight"), 0, el.span(), ctx), 0, 512);
+        NodeAttachments att = ctx.resolveProperties(el);
+        List<BlockNode> children = compileContainerBlocks(el, ctx);
+        BoxStyle style = new BoxStyle(bg, border, accent, accentW, pad, pad, pad, padLeft, minH);
+        return Optional.of(new BlockNode.Box(style, children, att.hover(), att.click()));
+    }
+
+    /**
+     * <Callout> lowers directly into an atomic Box primitive.
+     */
     private static Optional<BlockNode> createCallout(TagNode.Element el, CompileContext ctx) {
         String type = resolveStr(el.attr("type"), "info", el.span(), ctx).trim().toLowerCase();
         if (!type.equals("info") && !type.equals("tip") && !type.equals("warning") && !type.equals("danger")) {
             ctx.report(Diagnostic.warn("INVALID_CALLOUT_TYPE", "Unknown Callout type '" + type + "', defaulting to 'info'.", el.span()));
             type = "info";
         }
+        NodeAttachments att = ctx.resolveProperties(el);
         List<BlockNode> inner = compileContainerBlocks(el, ctx);
-        return Optional.of(new BlockNode.Callout(type, inner));
+        return Optional.of(new BlockNode.Box(BoxStyle.callout(type), inner, att.hover(), att.click()));
     }
 
     private static Optional<BlockNode> createRow(TagNode.Element el, CompileContext ctx) {
@@ -68,7 +128,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BlockNode.RowBlock(gap, children));
+        return Optional.of(new BlockNode.Row(gap, children));
     }
 
     private static Optional<BlockNode> createColumn(TagNode.Element el, CompileContext ctx) {
@@ -77,7 +137,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BlockNode.ColumnBlock(gap, children));
+        return Optional.of(new BlockNode.Column(gap, children));
     }
 
     private static Optional<BlockNode> createGrid(TagNode.Element el, CompileContext ctx) {
@@ -87,7 +147,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BlockNode.GridBlock(cols, gap, children));
+        return Optional.of(new BlockNode.Grid(cols, gap, children));
     }
 
     private static Optional<BlockNode> createBlockImage(TagNode.Element el, CompileContext ctx) {
@@ -97,8 +157,8 @@ public final class BuiltinComponents {
         }
         int width = clampInt(parsePositiveIntStrict(el.attr("width"), 64, el.span(), ctx), 8, 512);
         int height = clampInt(parsePositiveIntStrict(el.attr("height"), width, el.span(), ctx), 8, 512);
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        return Optional.of(new BlockNode.ImageBlock(src, width, height, hover));
+        NodeAttachments att = ctx.resolveProperties(el);
+        return Optional.of(new BlockNode.ImageBlock(src, width, height, att.hover(), att.click()));
     }
 
     private static Optional<BlockNode> createBlockRecipe(TagNode.Element el, CompileContext ctx) {
@@ -108,13 +168,13 @@ public final class BuiltinComponents {
             return Optional.empty();
         }
         float scale = parseScale(el.attr("scale"), 1.0f, 0.4f, 2.5f, el.span(), ctx);
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        return Optional.of(new BlockNode.RecipeBlock(id, scale, hover));
+        NodeAttachments att = ctx.resolveProperties(el);
+        return Optional.of(new BlockNode.ExternalBlock("recipe", id, scale, att.hover(), att.click()));
     }
 
     private static Optional<BlockNode> createBlockTooltip(TagNode.Element el, CompileContext ctx) {
         Optional<InlineNode> inlineOpt = createInlineTooltip(el, TextStyle.PLAIN, ctx);
-        return inlineOpt.map(inline -> new BlockNode.Paragraph(List.of(inline)));
+        return inlineOpt.map(inline -> BlockNode.Flow.paragraph(List.of(inline)));
     }
 
     private static Optional<InlineNode> createInlineItem(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -135,10 +195,28 @@ public final class BuiltinComponents {
         boolean slotFrame = "true".equalsIgnoreCase(resolveStr(el.attr("slot"), "false", el.span(), ctx));
         float scale = parseScale(el.attr("scale"), 1.0f, 0.5f, 3.0f, el.span(), ctx);
 
-        // Pure carrier by default: hover is null unless explicitly attached via tooltip="..." or <Tooltip>.
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), id, count, el.span(), ctx);
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
-        return Optional.of(new InlineNode.Item(id, count, slotFrame, scale, hover, click));
+        // Pure carrier by default: attachments come exclusively from TagPropertyHandlers.
+        NodeAttachments att = ctx.resolveProperties(el);
+        return Optional.of(new InlineNode.Item(id, count, slotFrame, scale, att.hover(), att.click()));
+    }
+
+    private static Optional<InlineNode> createInlineIcon(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
+        String src = resolveStr(el.attr("src"), resolveStr(el.attr("name"), "", el.span(), ctx), el.span(), ctx).trim();
+        if (src.isBlank()) {
+            ctx.report(Diagnostic.warn("INVALID_ICON_SRC", "<Icon> requires a 'src' or 'name' attribute.", el.span()));
+            return Optional.empty();
+        }
+        if (!src.startsWith("icon:") && !src.startsWith("item:") && !src.startsWith("theme:") && !src.contains(":")) {
+            src = "icon:" + src;
+        }
+        if (src.startsWith("http://") || src.startsWith("https://") || src.contains("..")) {
+            ctx.report(Diagnostic.warn("SECURITY_DISALLOWED_ICON_SRC", "Disallowed icon src: " + src, el.span()));
+            return Optional.empty();
+        }
+        int size = clampInt(parsePositiveIntStrict(el.attr("size"), 9, el.span(), ctx), 6, 32);
+        String colorRef = resolveStr(el.attr("color"), null, el.span(), ctx);
+        NodeAttachments att = ctx.resolveProperties(el);
+        return Optional.of(new InlineNode.Icon(src, size, colorRef, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineRecipe(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -148,24 +226,22 @@ public final class BuiltinComponents {
             return Optional.empty();
         }
         float scale = parseScale(el.attr("scale"), 0.75f, 0.4f, 2.5f, el.span(), ctx);
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
-        return Optional.of(new InlineNode.InlineRecipe(id, scale, hover, click));
+        NodeAttachments att = ctx.resolveProperties(el);
+        return Optional.of(new InlineNode.ExternalInline("recipe", id, scale, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineSpan(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
+        NodeAttachments att = ctx.resolveProperties(el);
         String underlineAttr = el.attr("underline");
         boolean underline = underlineAttr != null
                 ? "true".equalsIgnoreCase(underlineAttr)
-                : (hover != null || click != null);
+                : (att.hover() != null || att.click() != null);
         TextStyle style = inherited.withUnderline(underline || inherited.underline());
         List<InlineNode> children = ctx.compileTagChildrenAsInlines(stripFallbackChildren(el.children()), style);
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new InlineNode.Group(children, hover, click));
+        return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineLink(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -174,36 +250,43 @@ public final class BuiltinComponents {
             ctx.report(Diagnostic.warn("INVALID_LINK_TARGET", "<Link> requires a local document id (external URLs disallowed).", el.span()));
             return Optional.empty();
         }
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        ClickAttachment click = new ClickAttachment.DocumentLink(target.trim());
+        NodeAttachments att = ctx.resolveProperties(el).withClick(new ClickAttachment.DocumentLink(target.trim()));
         TextStyle style = inherited.withUnderline(true);
         List<InlineNode> children = ctx.compileTagChildrenAsInlines(stripFallbackChildren(el.children()), style);
         if (children.isEmpty()) {
             children = List.of(new InlineNode.TextSpan(target.trim(), style));
         }
-        return Optional.of(new InlineNode.Group(children, hover, click));
+        return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
     }
 
+    /**
+     * <Token> lowers into Group([Icon("theme:<style>"), ...children], tokenStyleKey, hover, click).
+     */
     private static Optional<InlineNode> createInlineToken(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
         String tokenId = resolveStr(el.attr("id"), "", el.span(), ctx).trim();
         List<InlineNode> children = ctx.compileTagChildrenAsInlines(stripFallbackChildren(el.children()), inherited);
         if (children.isEmpty()) {
             return Optional.empty();
         }
+        NodeAttachments att = ctx.resolveProperties(el);
         Optional<SemanticToken> tokenOpt = ctx.resolveSemanticToken(tokenId);
         if (tokenOpt.isEmpty()) {
             ctx.report(Diagnostic.warn("UNKNOWN_SEMANTIC_TOKEN", "Semantic token '" + tokenId + "' is not defined; degrading to readable text.", el.span()));
-            return Optional.of(new InlineNode.Group(children, null, null));
+            return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
         }
         SemanticToken token = tokenOpt.get();
-        HoverAttachment explicitHover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        HoverAttachment hover = explicitHover != null
-                ? explicitHover
+        HoverAttachment hover = att.hover() != null
+                ? att.hover()
                 : (token.tooltip() != null && !token.tooltip().isBlank() ? new HoverAttachment.TextTooltip(token.tooltip()) : null);
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
-        return Optional.of(new InlineNode.SemanticSpan(token.id(), token.style(), children, hover, click));
+        List<InlineNode> composed = new ArrayList<>(children.size() + 1);
+        composed.add(new InlineNode.Icon("theme:" + token.style(), 9, token.style(), null, null));
+        composed.addAll(children);
+        return Optional.of(new InlineNode.Group(composed, token.style(), hover, att.click()));
     }
 
+    /**
+     * <Stat> lowers into Group([Icon("theme:<style>"), TextSpan(value + unit)], tokenStyleKey, hover, click).
+     */
     private static Optional<InlineNode> createInlineStat(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
         String tokenId = resolveStr(el.attr("token"), resolveStr(el.attr("id"), "", el.span(), ctx), el.span(), ctx).trim();
         String rawVal = el.attr("value");
@@ -222,7 +305,8 @@ public final class BuiltinComponents {
         String styleName = "";
         String unit = resolveStr(el.attr("unit"), "", el.span(), ctx);
         String label = resolveStr(el.attr("label"), "", el.span(), ctx);
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
+        NodeAttachments att = ctx.resolveProperties(el);
+        HoverAttachment hover = att.hover();
 
         if (tokenOpt.isPresent()) {
             SemanticToken token = tokenOpt.get();
@@ -241,8 +325,21 @@ public final class BuiltinComponents {
         }
 
         boolean showLabel = "true".equalsIgnoreCase(resolveStr(el.attr("showLabel"), "false", el.span(), ctx));
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
-        return Optional.of(new InlineNode.StatBadge(tokenId, styleName, displayValue, unit, label, showLabel, hover, click));
+        StringBuilder sb = new StringBuilder();
+        if (showLabel && !label.isBlank()) {
+            sb.append(label).append(' ');
+        }
+        sb.append(displayValue);
+        if (!unit.isBlank()) {
+            sb.append(' ').append(unit);
+        }
+
+        List<InlineNode> composed = new ArrayList<>(2);
+        if (!styleName.isBlank()) {
+            composed.add(new InlineNode.Icon("theme:" + styleName, 9, styleName, null, null));
+        }
+        composed.add(new InlineNode.TextSpan(sb.toString(), TextStyle.PLAIN));
+        return Optional.of(new InlineNode.Group(composed, styleName.isBlank() ? null : styleName, hover, att.click()));
     }
 
     private static Optional<InlineNode> createInlineImage(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -252,9 +349,8 @@ public final class BuiltinComponents {
         }
         int width = clampInt(parsePositiveIntStrict(el.attr("width"), 16, el.span(), ctx), 8, 128);
         int height = clampInt(parsePositiveIntStrict(el.attr("height"), width, el.span(), ctx), 8, 128);
-        HoverAttachment hover = parseTooltipAttr(resolveStr(el.attr("tooltip"), null, el.span(), ctx), null, 1, el.span(), ctx);
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
-        return Optional.of(new InlineNode.InlineImage(src, width, height, hover, click));
+        NodeAttachments att = ctx.resolveProperties(el);
+        return Optional.of(new InlineNode.InlineImage(src, width, height, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineTooltip(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -282,12 +378,12 @@ public final class BuiltinComponents {
             return Optional.empty();
         }
 
-        ClickAttachment click = parseClickAttr(resolveStr(el.attr("link"), null, el.span(), ctx));
+        NodeAttachments att = ctx.resolveProperties(el);
         List<InlineNode> triggerInlines = ctx.compileTagChildrenAsInlines(triggerNodes, inherited);
         if (triggerInlines.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new InlineNode.Group(triggerInlines, hover, click));
+        return Optional.of(new InlineNode.Group(triggerInlines, null, hover, att.click()));
     }
 
     private static List<BlockNode> compileContainerBlocks(TagNode.Element el, CompileContext ctx) {
@@ -413,13 +509,6 @@ public final class BuiltinComponents {
             return fallback;
         }
         return ctx.resolveStringAttr(raw, span);
-    }
-
-    private static ClickAttachment parseClickAttr(String link) {
-        if (link == null || link.isBlank()) {
-            return null;
-        }
-        return new ClickAttachment.DocumentLink(link.trim());
     }
 
     private static int parsePositiveIntStrict(String raw, int defaultVal, SourceSpan span, CompileContext ctx) {

@@ -3,17 +3,18 @@ package io.github._1nsaneeee.mcmc.document.ir;
 import java.util.List;
 
 /**
- * Inline IR nodes inside paragraphs, headings, table cells, or tooltip triggers.
+ * Minimal, indivisible inline-level atomic primitives.
+ * Higher-level tags (<Token>, <Stat>, <Span>, <Link>, <Tooltip>) lower into compositions of
+ * Group, Icon, TextSpan, Item, InlineImage, and ExternalInline.
  */
 public sealed interface InlineNode permits
         InlineNode.TextSpan,
         InlineNode.SoftBreak,
         InlineNode.HardBreak,
         InlineNode.Item,
-        InlineNode.InlineRecipe,
-        InlineNode.SemanticSpan,
-        InlineNode.StatBadge,
+        InlineNode.Icon,
         InlineNode.InlineImage,
+        InlineNode.ExternalInline,
         InlineNode.Group {
 
     record TextSpan(
@@ -36,8 +37,7 @@ public sealed interface InlineNode permits
     }
 
     /**
-     * Pure ItemStack visual carrier.
-     * By default renders without slot frame and without any implicit tooltip or recipe binding.
+     * Pure ItemStack visual primitive (no implicit frame, tooltip, or recipe binding).
      */
     record Item(
             String itemId,
@@ -50,49 +50,20 @@ public sealed interface InlineNode permits
     }
 
     /**
-     * Inline-embedded Recipe visual carrier with configurable scale.
+     * Atomic 3-in-1 inline icon primitive ("icon:<builtin>", "item:<id>", or "<ns>:<texture>",
+     * or "theme:<styleKey>" to pull icon dynamically from the active Theme).
      */
-    record InlineRecipe(
-            String recipeId,
-            float scale,
+    record Icon(
+            String iconSpec,
+            int size,
+            String colorRef,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
     }
 
     /**
-     * Inline semantic token span whose visual styling is resolved from the active Theme.
-     */
-    record SemanticSpan(
-            String tokenId,
-            String styleName,
-            List<InlineNode> children,
-            HoverAttachment hover,
-            ClickAttachment click
-    ) implements InlineNode {
-        public SemanticSpan {
-            children = List.copyOf(children);
-        }
-    }
-
-    /**
-     * Semantic numeric/value stat combining icon, value, unit, and theme-driven color.
-     * By default omits label text inline (showing it in hover tooltip) unless showLabel is true.
-     */
-    record StatBadge(
-            String tokenId,
-            String styleName,
-            String value,
-            String unit,
-            String label,
-            boolean showLabel,
-            HoverAttachment hover,
-            ClickAttachment click
-    ) implements InlineNode {
-    }
-
-    /**
-     * Inline local resource-pack image/icon.
+     * Inline local resource-pack image primitive.
      */
     record InlineImage(
             String textureId,
@@ -104,15 +75,33 @@ public sealed interface InlineNode permits
     }
 
     /**
-     * Orthogonal wrapper that attaches hover/click behavior to an arbitrary sequence of inline children.
+     * Inline extensible native canvas primitive (e.g. providerId="recipe").
+     */
+    record ExternalInline(
+            String providerId,
+            String targetId,
+            float scale,
+            HoverAttachment hover,
+            ClickAttachment click
+    ) implements InlineNode {
+    }
+
+    /**
+     * Orthogonal inline grouping primitive attaching optional semantic theme style + hover/click
+     * to any sequence of child primitives.
      */
     record Group(
             List<InlineNode> children,
+            String tokenStyleKey,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
         public Group {
             children = List.copyOf(children);
+        }
+
+        public Group(List<InlineNode> children, HoverAttachment hover, ClickAttachment click) {
+            this(children, null, hover, click);
         }
     }
 }

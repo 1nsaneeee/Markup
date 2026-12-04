@@ -136,6 +136,49 @@ public record DocumentTheme(
         return this.tokenStyles.getOrDefault(styleName, TokenStyle.DEFAULT);
     }
 
+    /**
+     * Resolves a symbolic color reference (e.g. "text", "heading", "divider.dark", "callout.tip.bg",
+     * named theme color, or "#RRGGBB"/"#AARRGGBB") to an ARGB integer.
+     */
+    public Integer resolveColorRef(String ref) {
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        String key = ref.trim();
+        if (key.startsWith("#")) {
+            return ThemeJsonLoader.parseHexColor(key);
+        }
+        if (key.startsWith("callout.") && key.endsWith(".bg")) {
+            String type = key.substring("callout.".length(), key.length() - ".bg".length());
+            return calloutBackground(type);
+        }
+        if (key.startsWith("callout.") && key.endsWith(".accent")) {
+            String type = key.substring("callout.".length(), key.length() - ".accent".length());
+            return calloutAccent(type);
+        }
+        Integer named = this.namedColors.get(key);
+        if (named != null) {
+            return named;
+        }
+        return switch (key) {
+            case "text" -> this.textColor;
+            case "muted" -> this.mutedTextColor;
+            case "heading" -> this.headingColor;
+            case "link" -> this.linkColor;
+            case "surface", "panel.bg" -> this.panelBg;
+            case "divider.dark" -> this.dividerDark;
+            case "divider.light" -> this.dividerLight;
+            case "code.bg" -> this.codeBg;
+            case "code.border" -> this.codeBorder;
+            case "table.header" -> this.tableHeaderBg;
+            case "table.border" -> this.tableBorderColor;
+            default -> {
+                TokenStyle ts = this.tokenStyles.get(key);
+                yield ts != null ? ts.color() : null;
+            }
+        };
+    }
+
     public int calloutAccent(String type) {
         return switch (type) {
             case "tip" -> 0xFF3A8F4A;

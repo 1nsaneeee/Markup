@@ -10,9 +10,11 @@ import io.github._1nsaneeee.mcmc.data.VariableStore;
 import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
 import io.github._1nsaneeee.mcmc.document.diagnostic.SourceSpan;
 import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
+import io.github._1nsaneeee.mcmc.document.ir.BoxStyle;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
+import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
@@ -172,6 +174,11 @@ public final class DocumentParser {
         }
 
         @Override
+        public NodeAttachments resolveProperties(TagNode.Element element) {
+            return registry.resolveProperties(element, this);
+        }
+
+        @Override
         public boolean isKnownItemId(String itemId) {
             return itemValidator.test(itemId);
         }
@@ -271,20 +278,20 @@ public final class DocumentParser {
                         mdBuf.setLength(0);
                         resolveBlockElement(el, out);
                     } else {
-                        // Inline tag inside a block container -> preserve inline inside paragraph flow
+                        // Inline tag inside a block container -> preserve inline inside flow
                         if (!mdBuf.toString().isBlank()) {
                             List<InlineNode> inlines = new ArrayList<>(parseInlines(mdBuf.toString(), mdStartLine, TextStyle.PLAIN));
                             mdBuf.setLength(0);
                             resolveInlineElement(el, TextStyle.PLAIN, inlines);
                             if (!inlines.isEmpty()) {
-                                out.add(new BlockNode.Paragraph(inlines));
+                                out.add(BlockNode.Flow.paragraph(inlines));
                             }
                         } else {
                             mdBuf.setLength(0);
                             List<InlineNode> inlines = new ArrayList<>();
                             resolveInlineElement(el, TextStyle.PLAIN, inlines);
                             if (!inlines.isEmpty()) {
-                                out.add(new BlockNode.Paragraph(inlines));
+                                out.add(BlockNode.Flow.paragraph(inlines));
                             }
                         }
                     }
@@ -313,12 +320,12 @@ public final class DocumentParser {
             if (node instanceof Heading heading) {
                 List<InlineNode> inlines = new ArrayList<>();
                 collectInlines(heading, TextStyle.PLAIN.withBold(true), baseLine, inlines);
-                out.add(new BlockNode.Heading(heading.getLevel(), inlines));
+                out.add(BlockNode.Flow.heading(heading.getLevel(), inlines));
             } else if (node instanceof Paragraph paragraph) {
                 List<InlineNode> inlines = new ArrayList<>();
                 collectInlines(paragraph, TextStyle.PLAIN, baseLine, inlines);
                 if (!inlines.isEmpty()) {
-                    out.add(new BlockNode.Paragraph(inlines));
+                    out.add(BlockNode.Flow.paragraph(inlines));
                 }
             } else if (node instanceof BulletList bulletList) {
                 List<List<BlockNode>> items = new ArrayList<>();
@@ -331,7 +338,7 @@ public final class DocumentParser {
                         items.add(itemBlocks);
                     }
                 }
-                out.add(new BlockNode.ListBlock(false, 1, items));
+                out.add(new BlockNode.ListStack(false, 1, items));
             } else if (node instanceof OrderedList orderedList) {
                 List<List<BlockNode>> items = new ArrayList<>();
                 for (Node item = orderedList.getFirstChild(); item != null; item = item.getNext()) {
@@ -343,19 +350,19 @@ public final class DocumentParser {
                         items.add(itemBlocks);
                     }
                 }
-                out.add(new BlockNode.ListBlock(true, orderedList.getMarkerStartNumber() != null ? orderedList.getMarkerStartNumber() : 1, items));
+                out.add(new BlockNode.ListStack(true, orderedList.getMarkerStartNumber() != null ? orderedList.getMarkerStartNumber() : 1, items));
             } else if (node instanceof BlockQuote quote) {
                 List<BlockNode> children = new ArrayList<>();
                 for (Node c = quote.getFirstChild(); c != null; c = c.getNext()) {
                     convertBlockNode(c, baseLine, children);
                 }
-                out.add(new BlockNode.BlockQuote(children));
+                out.add(new BlockNode.Box(BoxStyle.blockQuote(), children));
             } else if (node instanceof FencedCodeBlock fenced) {
                 out.add(new BlockNode.CodeBlock(fenced.getInfo() == null ? "" : fenced.getInfo(), fenced.getLiteral()));
             } else if (node instanceof IndentedCodeBlock indented) {
                 out.add(new BlockNode.CodeBlock("", indented.getLiteral()));
             } else if (node instanceof ThematicBreak) {
-                out.add(BlockNode.ThematicBreak.INSTANCE);
+                out.add(new BlockNode.Box(BoxStyle.divider(), List.of()));
             } else if (node instanceof CustomBlock custom && custom instanceof TableBlock tableBlock) {
                 out.add(convertTable(tableBlock, baseLine));
             } else if (node instanceof HtmlBlock htmlBlock) {
@@ -535,7 +542,7 @@ public final class DocumentParser {
                     List<InlineNode> inlines = new ArrayList<>();
                     resolveInlineElement(el, TextStyle.PLAIN, inlines);
                     if (!inlines.isEmpty()) {
-                        out.add(new BlockNode.Paragraph(inlines));
+                        out.add(BlockNode.Flow.paragraph(inlines));
                     }
                     return;
                 }

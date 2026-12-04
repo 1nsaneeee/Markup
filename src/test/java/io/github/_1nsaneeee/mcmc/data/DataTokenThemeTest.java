@@ -46,15 +46,15 @@ class DataTokenThemeTest {
     }
 
     @Test
-    void resolvesTypedPackVariablesForItemAndStat() {
+    void resolvesTypedPackVariablesForItemAndLoweredStatGroup() {
         String md = """
                 需要 <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" />，输出 <Stat token="examplepack:energy" value="{{ pack.reactor.output }}" />。
                 """;
         Document doc = createParser().parse(md, "examplepack");
         assertEquals(1, doc.blocks().size());
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
 
-        InlineNode.Item item = p.children().stream()
+        InlineNode.Item item = flow.children().stream()
                 .filter(InlineNode.Item.class::isInstance)
                 .map(InlineNode.Item.class::cast)
                 .findFirst()
@@ -62,24 +62,26 @@ class DataTokenThemeTest {
         assertEquals("minecraft:iron_ingot", item.itemId());
         assertEquals(32, item.count());
 
-        InlineNode.StatBadge stat = p.children().stream()
-                .filter(InlineNode.StatBadge.class::isInstance)
-                .map(InlineNode.StatBadge.class::cast)
+        // <Stat> lowers into atomic Group([Icon("theme:energy"), TextSpan("24000 FE/t")], "energy", ...)
+        InlineNode.Group statGroup = flow.children().stream()
+                .filter(InlineNode.Group.class::isInstance)
+                .map(InlineNode.Group.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertEquals("24000", stat.value());
-        assertEquals("FE/t", stat.unit());
-        assertEquals("energy", stat.styleName());
+        assertEquals("energy", statGroup.tokenStyleKey());
+        assertInstanceOf(InlineNode.Icon.class, statGroup.children().get(0));
+        InlineNode.TextSpan valSpan = assertInstanceOf(InlineNode.TextSpan.class, statGroup.children().get(1));
+        assertEquals("24000 FE/t", valSpan.text());
     }
 
     @Test
     void variableTextNeverInjectsNewComponentTags() {
         String md = "注入测试：{{ pack.reactor.injected }}";
         Document doc = createParser().parse(md, "examplepack");
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
-        assertTrue(p.children().stream().noneMatch(InlineNode.Item.class::isInstance),
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        assertTrue(flow.children().stream().noneMatch(InlineNode.Item.class::isInstance),
                 "Variable text value must never be re-parsed as component tags");
-        assertTrue(p.children().stream()
+        assertTrue(flow.children().stream()
                 .filter(InlineNode.TextSpan.class::isInstance)
                 .map(InlineNode.TextSpan.class::cast)
                 .anyMatch(ts -> ts.text().contains("<Item id=\"minecraft:diamond\" />")));
@@ -89,9 +91,9 @@ class DataTokenThemeTest {
     void variableTypeMismatchDegradesViaFallbackAndRecordsDiagnostic() {
         String md = "坏计数：<Item id=\"minecraft:furnace\" count=\"{{ pack.reactor.badCount }}\"><Fallback>降级文字</Fallback></Item>";
         Document doc = createParser().parse(md, "examplepack");
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
-        assertTrue(p.children().stream().noneMatch(InlineNode.Item.class::isInstance));
-        assertTrue(p.children().stream()
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        assertTrue(flow.children().stream().noneMatch(InlineNode.Item.class::isInstance));
+        assertTrue(flow.children().stream()
                 .filter(InlineNode.TextSpan.class::isInstance)
                 .map(InlineNode.TextSpan.class::cast)
                 .anyMatch(ts -> ts.text().contains("降级文字")));
@@ -101,8 +103,8 @@ class DataTokenThemeTest {
     @Test
     void undefinedVariableInProseDegradesToQuestionMarkAndNoCrossNamespaceLeak() {
         Document doc = createParser().parse("数值：{{ pack.reactor.output }}", "otherpack");
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
-        assertTrue(p.children().stream()
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        assertTrue(flow.children().stream()
                 .filter(InlineNode.TextSpan.class::isInstance)
                 .map(InlineNode.TextSpan.class::cast)
                 .anyMatch(ts -> ts.text().contains("?")));
@@ -126,7 +128,7 @@ class DataTokenThemeTest {
         Document doc = createParser().parse(md, "examplepack");
         assertEquals(1, doc.blocks().size(), "External URL image must be rejected with zero layout space");
         assertTrue(doc.diagnostics().stream().anyMatch(d -> d.code().equals("SECURITY_DISALLOWED_IMAGE_SRC")));
-        BlockNode.RowBlock row = assertInstanceOf(BlockNode.RowBlock.class, doc.blocks().getFirst());
+        BlockNode.Row row = assertInstanceOf(BlockNode.Row.class, doc.blocks().getFirst());
         assertEquals(2, row.children().size());
     }
 

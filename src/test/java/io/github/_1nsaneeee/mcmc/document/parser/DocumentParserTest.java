@@ -1,6 +1,8 @@
 package io.github._1nsaneeee.mcmc.document.parser;
 
+import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
 import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
+import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
@@ -26,8 +28,8 @@ class DocumentParserTest {
     void pureItemCarrierHasNoImplicitFrameOrTooltip() {
         Document doc = createParser().parse("制作 <Item id=\"minecraft:furnace\" /> 即可。");
         assertEquals(1, doc.blocks().size());
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
-        InlineNode.Item item = p.children().stream()
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        InlineNode.Item item = flow.children().stream()
                 .filter(InlineNode.Item.class::isInstance)
                 .map(InlineNode.Item.class::cast)
                 .findFirst()
@@ -45,8 +47,8 @@ class DocumentParserTest {
                 + "<Content><Recipe id=\"minecraft:furnace\" scale=\"0.85\" /></Content></Tooltip>";
         Document doc = createParser().parse(md);
         assertEquals(1, doc.blocks().size());
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
-        InlineNode.Group group = assertInstanceOf(InlineNode.Group.class, p.children().getFirst());
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        InlineNode.Group group = assertInstanceOf(InlineNode.Group.class, flow.children().getFirst());
 
         InlineNode.Item triggerItem = assertInstanceOf(InlineNode.Item.class, group.children().getFirst());
         assertEquals("minecraft:furnace", triggerItem.itemId());
@@ -54,8 +56,9 @@ class DocumentParserTest {
 
         HoverAttachment.DocumentTooltip dt = assertInstanceOf(HoverAttachment.DocumentTooltip.class, group.hover());
         assertEquals(1, dt.blocks().size());
-        BlockNode.RecipeBlock recipe = assertInstanceOf(BlockNode.RecipeBlock.class, dt.blocks().getFirst());
-        assertEquals("minecraft:furnace", recipe.recipeId());
+        BlockNode.ExternalBlock recipe = assertInstanceOf(BlockNode.ExternalBlock.class, dt.blocks().getFirst());
+        assertEquals("recipe", recipe.providerId());
+        assertEquals("minecraft:furnace", recipe.targetId());
         assertEquals(0.85f, recipe.scale(), 0.001f);
     }
 
@@ -63,9 +66,9 @@ class DocumentParserTest {
     void spanAttachesRecipeAndItemTooltipsToProse() {
         String md = "查看 <Span tooltip=\"recipe:minecraft:furnace@0.75\">熔炉配方</Span> 与 <Span tooltip=\"item:minecraft:diamond_pickaxe\">钻石镐</Span>。";
         Document doc = createParser().parse(md);
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
 
-        var groups = p.children().stream()
+        var groups = flow.children().stream()
                 .filter(InlineNode.Group.class::isInstance)
                 .map(InlineNode.Group.class::cast)
                 .toList();
@@ -89,16 +92,18 @@ class DocumentParserTest {
         Document doc = createParser().parse(md);
         assertEquals(2, doc.blocks().size());
 
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().get(0));
-        InlineNode.InlineRecipe inlineRecipe = p.children().stream()
-                .filter(InlineNode.InlineRecipe.class::isInstance)
-                .map(InlineNode.InlineRecipe.class::cast)
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().get(0));
+        InlineNode.ExternalInline inlineRecipe = flow.children().stream()
+                .filter(InlineNode.ExternalInline.class::isInstance)
+                .map(InlineNode.ExternalInline.class::cast)
                 .findFirst()
                 .orElseThrow();
+        assertEquals("recipe", inlineRecipe.providerId());
         assertEquals(0.6f, inlineRecipe.scale(), 0.001f);
 
-        BlockNode.RecipeBlock blockRecipe = assertInstanceOf(BlockNode.RecipeBlock.class, doc.blocks().get(1));
-        assertEquals("minecraft:furnace", blockRecipe.recipeId());
+        BlockNode.ExternalBlock blockRecipe = assertInstanceOf(BlockNode.ExternalBlock.class, doc.blocks().get(1));
+        assertEquals("recipe", blockRecipe.providerId());
+        assertEquals("minecraft:furnace", blockRecipe.targetId());
         assertEquals(1.25f, blockRecipe.scale(), 0.001f);
     }
 
@@ -115,8 +120,8 @@ class DocumentParserTest {
                 """;
         Document doc = createParser().parse(md);
         assertEquals(1, doc.blocks().size(), "Unknown tag without Fallback must be ignored with zero layout blocks");
-        BlockNode.Paragraph fallbackP = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().getFirst());
-        assertTrue(fallbackP.children().getFirst() instanceof InlineNode.TextSpan ts && ts.text().contains("降级说明文字"));
+        BlockNode.Flow fallbackFlow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        assertTrue(fallbackFlow.children().getFirst() instanceof InlineNode.TextSpan ts && ts.text().contains("降级说明文字"));
         assertTrue(doc.diagnostics().stream().anyMatch(d -> d.code().equals("UNKNOWN_COMPONENT")));
     }
 
@@ -132,8 +137,8 @@ class DocumentParserTest {
         Document doc = createParser().parse(md);
         assertEquals(2, doc.blocks().size());
 
-        BlockNode.Paragraph p = assertInstanceOf(BlockNode.Paragraph.class, doc.blocks().get(0));
-        boolean hasFallbackText = p.children().stream()
+        BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().get(0));
+        boolean hasFallbackText = flow.children().stream()
                 .filter(InlineNode.TextSpan.class::isInstance)
                 .map(InlineNode.TextSpan.class::cast)
                 .anyMatch(ts -> ts.text().contains("替代文本"));
@@ -145,7 +150,7 @@ class DocumentParserTest {
     }
 
     @Test
-    void inlineBacktickCodeWithSameTagNameDoesNotBreakCalloutOrFollowingTable() {
+    void inlineBacktickCodeWithSameTagNameDoesNotBreakCalloutBoxOrFollowingTable() {
         String md = """
                 <Callout type="tip">
                 在 `<Callout>` 中可自由嵌套 **Markdown** 与行内物品 <Item id="minecraft:coal" count="8" tooltip="item" />。
@@ -156,17 +161,41 @@ class DocumentParserTest {
                 | 表格 | OK |
                 """;
         Document doc = createParser().parse(md);
-        assertEquals(2, doc.blocks().size(), "Callout and following GFM table must be separate top-level blocks");
+        assertEquals(2, doc.blocks().size(), "Callout (lowered to Box) and following GFM table must be separate top-level blocks");
 
-        BlockNode.Callout callout = assertInstanceOf(BlockNode.Callout.class, doc.blocks().get(0));
-        assertEquals("tip", callout.type());
-        assertEquals(1, callout.children().size());
-        BlockNode.Paragraph innerP = assertInstanceOf(BlockNode.Paragraph.class, callout.children().getFirst());
-        assertTrue(innerP.children().stream().anyMatch(n -> n instanceof InlineNode.TextSpan ts && ts.style().code() && ts.text().equals("<Callout>")));
+        BlockNode.Box calloutBox = assertInstanceOf(BlockNode.Box.class, doc.blocks().get(0));
+        assertEquals("callout.tip.bg", calloutBox.style().bgColorRef());
+        assertEquals("callout.tip.accent", calloutBox.style().leftAccentColorRef());
+        assertEquals(1, calloutBox.children().size());
+        BlockNode.Flow innerFlow = assertInstanceOf(BlockNode.Flow.class, calloutBox.children().getFirst());
+        assertTrue(innerFlow.children().stream().anyMatch(n -> n instanceof InlineNode.TextSpan ts && ts.style().code() && ts.text().equals("<Callout>")));
 
         BlockNode.Table table = assertInstanceOf(BlockNode.Table.class, doc.blocks().get(1));
         assertEquals(1, table.headerRows().size());
         assertEquals(1, table.bodyRows().size());
+    }
+
+    @Test
+    void supportsAtomicBoxIconAndCustomTagPropertyHandler() {
+        ComponentRegistry registry = BuiltinComponents.createDefaultRegistry();
+        registry.registerProperty("quest", (el, val, cur, ctx) -> cur.withClick(new ClickAttachment.DocumentLink("quest:" + val)));
+
+        DocumentParser parser = new DocumentParser(registry, KNOWN_ITEMS::contains);
+        String md = """
+                <Box bg="code.bg" border="divider.dark" pad="4" quest="chapter1/steam">
+                <Icon name="energy" /> 自定义原子组合卡片
+                </Box>
+                """;
+        Document doc = parser.parse(md);
+        assertEquals(1, doc.blocks().size());
+        BlockNode.Box box = assertInstanceOf(BlockNode.Box.class, doc.blocks().getFirst());
+        assertEquals("code.bg", box.style().bgColorRef());
+        assertInstanceOf(ClickAttachment.DocumentLink.class, box.click());
+        assertEquals("quest:chapter1/steam", ((ClickAttachment.DocumentLink) box.click()).target());
+
+        BlockNode.Flow inner = assertInstanceOf(BlockNode.Flow.class, box.children().getFirst());
+        InlineNode.Icon icon = assertInstanceOf(InlineNode.Icon.class, inner.children().getFirst());
+        assertEquals("icon:energy", icon.iconSpec());
     }
 
     @Test

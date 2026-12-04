@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.document.layout;
 
 import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
+import io.github._1nsaneeee.mcmc.document.ir.BoxStyle;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
@@ -11,7 +12,6 @@ import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.TokenStyle;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 
@@ -19,8 +19,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Measure -> Arrange layout engine turning Document IR into an immutable RenderTree.
- * Handles CJK + Latin wrapping, inline Item/Recipe baseline alignment, GFM tables, Callouts, and HitRegions.
+ * Pure atomic-primitive layout engine (Measure -> Arrange).
+ * Operates exclusively on indivisible primitives (Box, Flow, Row, Column, Grid, ListStack, Table,
+ * CodeBlock, ImageBlock, ExternalBlock, TextSpan, Item, Icon, InlineImage, ExternalInline, Group)
+ * with zero knowledge of higher-level business components like Callout, Stat, or Token.
  */
 public final class DocumentLayoutEngine {
     private static final int BASE_LINE_HEIGHT = 11;
@@ -58,7 +60,8 @@ public final class DocumentLayoutEngine {
                 continue;
             }
             if (!first) {
-                y += (block instanceof BlockNode.Heading) ? theme.sectionSpacing() : theme.paragraphSpacing();
+                boolean section = block instanceof BlockNode.Flow f && f.isSectionHeader();
+                y += section ? theme.sectionSpacing() : theme.paragraphSpacing();
             }
             first = false;
             y = layoutBlock(block, originX, y, maxWidth, font, theme, ops, hits);
@@ -76,11 +79,43 @@ public final class DocumentLayoutEngine {
             List<RenderTree.DrawOp> ops,
             List<RenderTree.HitRegion> hits
     ) {
-        if (block instanceof BlockNode.Heading heading) {
-            // Keep pixel fonts at crisp 1.0x scale to avoid fractional-scale blur/jaggies; differentiate hierarchy via color, bold & divider.
-            int headingColor = heading.level() == 1 ? theme.headingColor() : (heading.level() == 2 ? theme.headingColor() : theme.textColor());
-            int endY = layoutInlineFlow(heading.children(), x, y, maxWidth, font, theme, headingColor, 1.0f, ops, hits);
-            if (heading.level() == 1) {
+        if (block instanceof BlockNode.Box box) {
+            BoxStyle s = box.style();
+            int innerX = x + s.padLeft();
+            int innerY = y + s.padTop();
+            int innerW = Math.max(24, maxWidth - s.padLeft() - s.padRight());
+            List<RenderTree.DrawOp> innerOps = new ArrayList<>();
+            int endY = box.children().isEmpty()
+                    ? innerY
+                    : layoutBlockList(box.children(), innerX, innerY, innerW, font, theme, innerOps, hits);
+            int boxH = Math.max(s.minHeight(), (endY - y) + s.padBottom());
+
+            Integer bg = theme.resolveColorRef(s.bgColorRef());
+            if (bg != null) {
+                ops.add(new RenderTree.DrawOp.Rect(x, y, maxWidth, boxH, bg));
+            }
+            if (s.leftAccentWidth() > 0) {
+                Integer accent = theme.resolveColorRef(s.leftAccentColorRef());
+                if (accent != null) {
+                    ops.add(new RenderTree.DrawOp.Rect(x, y, s.leftAccentWidth(), boxH, accent));
+                }
+            }
+            Integer border = theme.resolveColorRef(s.borderColorRef());
+            if (border != null) {
+                ops.add(new RenderTree.DrawOp.Outline(x, y, maxWidth, boxH, border));
+            }
+            ops.addAll(innerOps);
+            if (box.hover() != null || box.click() != null) {
+                hits.add(new RenderTree.HitRegion(x, y, maxWidth, boxH, box.hover(), box.click()));
+            }
+            return y + boxH;
+        }
+
+        if (block instanceof BlockNode.Flow flow) {
+            Integer resolvedColor = theme.resolveColorRef(flow.defaultColorRef());
+            int color = resolvedColor != null ? resolvedColor : theme.textColor();
+            int endY = layoutInlineFlow(flow.children(), x, y, maxWidth, font, theme, color, flow.scale(), ops, hits);
+            if (flow.bottomDivider()) {
                 endY += 3;
                 ops.add(new RenderTree.DrawOp.Rect(x, endY, maxWidth, 1, theme.dividerDark()));
                 ops.add(new RenderTree.DrawOp.Rect(x, endY + 1, maxWidth, 1, theme.dividerLight()));
@@ -89,11 +124,7 @@ public final class DocumentLayoutEngine {
             return endY;
         }
 
-        if (block instanceof BlockNode.Paragraph paragraph) {
-            return layoutInlineFlow(paragraph.children(), x, y, maxWidth, font, theme, theme.textColor(), 1.0f, ops, hits);
-        }
-
-        if (block instanceof BlockNode.ListBlock listBlock) {
+        if (block instanceof BlockNode.ListStack listBlock) {
             int curY = y;
             int index = listBlock.startNumber();
             for (List<BlockNode> itemBlocks : listBlock.items()) {
@@ -101,7 +132,6 @@ public final class DocumentLayoutEngine {
                 int indent = 14;
                 int opStartIdx = ops.size();
                 int nextY = layoutBlockList(itemBlocks, x + indent, curY, Math.max(40, maxWidth - indent), font, theme, ops, hits);
-                // Align bullet/number vertically with the first rendered text run of the list item
                 int markerY = findFirstTextBaselineY(ops, opStartIdx, curY);
                 ops.add(opStartIdx, new RenderTree.DrawOp.TextRun(x + 2, markerY, marker, TextStyle.PLAIN, theme.mutedTextColor(), theme.textDropShadow(), 1.0f));
                 curY = nextY + 3;
@@ -109,197 +139,39 @@ public final class DocumentLayoutEngine {
             return curY;
         }
 
-        if (block instanceof BlockNode.BlockQuote quote) {
-            int innerX = x + 10;
-            int innerW = Math.max(40, maxWidth - 12);
-            int endY = layoutBlockList(quote.children(), innerX, y + 2, innerW, font, theme, ops, hits);
-            int height = Math.max(12, endY - y + 2);
-            ops.add(new RenderTree.DrawOp.Rect(x + 2, y, 3, height, theme.dividerDark()));
-            return y + height;
-        }
-
         if (block instanceof BlockNode.CodeBlock codeBlock) {
-            int pad = 5;
-            int innerW = Math.max(40, maxWidth - pad * 2);
-            String lang = CodeSyntaxHighlighter.normalizeLanguage(codeBlock.info());
-            String literal = codeBlock.literal() == null ? "" : codeBlock.literal().stripTrailing();
-            String[] rawLines = literal.isEmpty() ? new String[]{""} : literal.split("\n", -1);
-
-            List<List<CodeSyntaxHighlighter.Token>> wrappedTokenLines = new ArrayList<>();
-            for (String rawLine : rawLines) {
-                List<CodeSyntaxHighlighter.Token> tokens = CodeSyntaxHighlighter.tokenizeLine(lang, rawLine);
-                if (tokens.isEmpty()) {
-                    wrappedTokenLines.add(List.of());
-                    continue;
-                }
-                List<CodeSyntaxHighlighter.Token> curLine = new ArrayList<>();
-                int curW = 0;
-                for (CodeSyntaxHighlighter.Token tok : tokens) {
-                    int tw = font.width(tok.text());
-                    if (curW > 0 && curW + tw > innerW) {
-                        wrappedTokenLines.add(curLine);
-                        curLine = new ArrayList<>();
-                        curW = 0;
-                    }
-                    if (tw <= innerW) {
-                        curLine.add(tok);
-                        curW += tw;
-                    } else {
-                        // Hard-wrap long token character-by-character while preserving syntax color
-                        StringBuilder part = new StringBuilder();
-                        for (int k = 0; k < tok.text().length(); k++) {
-                            char c = tok.text().charAt(k);
-                            if (!part.isEmpty() && curW + font.width(part.toString() + c) > innerW) {
-                                curLine.add(new CodeSyntaxHighlighter.Token(part.toString(), tok.kind()));
-                                wrappedTokenLines.add(curLine);
-                                curLine = new ArrayList<>();
-                                curW = 0;
-                                part.setLength(0);
-                            }
-                            part.append(c);
-                        }
-                        if (!part.isEmpty()) {
-                            String rem = part.toString();
-                            curLine.add(new CodeSyntaxHighlighter.Token(rem, tok.kind()));
-                            curW += font.width(rem);
-                        }
-                    }
-                }
-                if (!curLine.isEmpty()) {
-                    wrappedTokenLines.add(curLine);
-                }
-            }
-            if (wrappedTokenLines.isEmpty()) {
-                wrappedTokenLines.add(List.of());
-            }
-
-            int headerOffset = 14;
-            int boxH = pad * 2 + headerOffset + wrappedTokenLines.size() * 10;
-            ops.add(new RenderTree.DrawOp.Rect(x, y, maxWidth, boxH, theme.codeBg()));
-            ops.add(new RenderTree.DrawOp.Outline(x, y, maxWidth, boxH, theme.codeBorder()));
-
-            // Subtle header divider inside code block
-            ops.add(new RenderTree.DrawOp.Rect(x + 1, y + headerOffset + 1, maxWidth - 2, 1, theme.codeBorder()));
-
-            // Language badge on top-left
-            if (!lang.isEmpty()) {
-                String badge = lang.toUpperCase(java.util.Locale.ROOT);
-                ops.add(new RenderTree.DrawOp.TextRun(
-                        x + pad,
-                        y + 3,
-                        badge,
-                        TextStyle.PLAIN,
-                        theme.mutedTextColor(),
-                        false,
-                        1.0f
-                ));
-            }
-
-            // Copy button on top-right
-            String copyLabel = "Copy";
-            int copyTextW = font.width(copyLabel);
-            int copyBtnW = copyTextW + 8;
-            int copyBtnH = 11;
-            int copyBtnX = x + maxWidth - pad - copyBtnW;
-            int copyBtnY = y + 2;
-            ops.add(new RenderTree.DrawOp.Rect(copyBtnX, copyBtnY, copyBtnW, copyBtnH, theme.tableHeaderBg()));
-            ops.add(new RenderTree.DrawOp.Outline(copyBtnX, copyBtnY, copyBtnW, copyBtnH, theme.codeBorder()));
-            ops.add(new RenderTree.DrawOp.TextRun(
-                    copyBtnX + 4,
-                    copyBtnY + 2,
-                    copyLabel,
-                    TextStyle.PLAIN,
-                    theme.textColor(),
-                    false,
-                    1.0f
-            ));
-            hits.add(new RenderTree.HitRegion(
-                    copyBtnX,
-                    copyBtnY,
-                    copyBtnW,
-                    copyBtnH,
-                    new HoverAttachment.TextTooltip("复制代码"),
-                    new ClickAttachment.CopyText(literal)
-            ));
-
-            int lineY = y + pad + headerOffset;
-            for (List<CodeSyntaxHighlighter.Token> tokenLine : wrappedTokenLines) {
-                int drawX = x + pad;
-                for (CodeSyntaxHighlighter.Token tok : tokenLine) {
-                    ops.add(new RenderTree.DrawOp.TextRun(
-                            drawX,
-                            lineY,
-                            tok.text(),
-                            TextStyle.PLAIN.withCode(true),
-                            theme.syntaxColor(tok.kind()),
-                            false,
-                            1.0f
-                    ));
-                    drawX += font.width(tok.text());
-                }
-                lineY += 10;
-            }
-            return y + boxH;
-        }
-
-        if (block instanceof BlockNode.ThematicBreak) {
-            ops.add(new RenderTree.DrawOp.Rect(x, y + 2, maxWidth, 1, theme.dividerDark()));
-            ops.add(new RenderTree.DrawOp.Rect(x, y + 3, maxWidth, 1, theme.dividerLight()));
-            return y + 6;
-        }
-
-        if (block instanceof BlockNode.Callout callout) {
-            int pad = 6;
-            int innerX = x + pad + 4;
-            int innerW = Math.max(40, maxWidth - pad * 2 - 4);
-            List<RenderTree.DrawOp> innerOps = new ArrayList<>();
-            int endY = layoutBlockList(callout.children(), innerX, y + pad, innerW, font, theme, innerOps, hits);
-            int boxH = Math.max(20, (endY - y) + pad);
-            ops.add(new RenderTree.DrawOp.Rect(x, y, maxWidth, boxH, theme.calloutBackground(callout.type())));
-            ops.add(new RenderTree.DrawOp.Rect(x, y, 3, boxH, theme.calloutAccent(callout.type())));
-            ops.add(new RenderTree.DrawOp.Outline(x, y, maxWidth, boxH, theme.dividerDark()));
-            ops.addAll(innerOps);
-            return y + boxH;
+            return layoutCodeBlock(codeBlock, x, y, maxWidth, font, theme, ops, hits);
         }
 
         if (block instanceof BlockNode.Table table) {
             return layoutTable(table, x, y, maxWidth, font, theme, ops, hits);
         }
 
-        if (block instanceof BlockNode.RecipeBlock recipeBlock) {
-            RecipeRenderer.Size size = RecipeRenderer.measure(recipeBlock.recipeId(), recipeBlock.scale());
-            ops.add(new RenderTree.DrawOp.RecipeDraw(x, y, recipeBlock.recipeId(), recipeBlock.scale()));
-            if (recipeBlock.hover() != null) {
-                hits.add(new RenderTree.HitRegion(x, y, size.width(), size.height(), recipeBlock.hover(), null));
-            }
-            return y + size.height();
-        }
-
-        if (block instanceof BlockNode.RowBlock rowBlock) {
-            int count = rowBlock.children().size();
+        if (block instanceof BlockNode.Row row) {
+            int count = row.children().size();
             if (count == 0) {
                 return y;
             }
-            int gap = rowBlock.gap();
+            int gap = row.gap();
             int cellW = Math.max(32, (maxWidth - gap * (count - 1)) / count);
             int maxEndY = y;
             for (int i = 0; i < count; i++) {
                 int cx = x + i * (cellW + gap);
-                int endY = layoutBlock(rowBlock.children().get(i), cx, y, cellW, font, theme, ops, hits);
+                int endY = layoutBlock(row.children().get(i), cx, y, cellW, font, theme, ops, hits);
                 maxEndY = Math.max(maxEndY, endY);
             }
             return maxEndY;
         }
 
-        if (block instanceof BlockNode.ColumnBlock colBlock) {
+        if (block instanceof BlockNode.Column col) {
             int curY = y;
             boolean first = true;
-            for (BlockNode child : colBlock.children()) {
+            for (BlockNode child : col.children()) {
                 if (child instanceof BlockNode.Empty) {
                     continue;
                 }
                 if (!first) {
-                    curY += colBlock.gap();
+                    curY += col.gap();
                 }
                 first = false;
                 curY = layoutBlock(child, x, curY, maxWidth, font, theme, ops, hits);
@@ -307,43 +179,154 @@ public final class DocumentLayoutEngine {
             return curY;
         }
 
-        if (block instanceof BlockNode.GridBlock gridBlock) {
-            int cols = Math.max(1, gridBlock.cols());
-            int gap = gridBlock.gap();
+        if (block instanceof BlockNode.Grid grid) {
+            int cols = Math.max(1, grid.cols());
+            int gap = grid.gap();
             int cellW = Math.max(32, (maxWidth - gap * (cols - 1)) / cols);
             int curY = y;
             int rowMaxEndY = y;
-            int col = 0;
-            for (BlockNode child : gridBlock.children()) {
+            int colIdx = 0;
+            for (BlockNode child : grid.children()) {
                 if (child instanceof BlockNode.Empty) {
                     continue;
                 }
-                int cx = x + col * (cellW + gap);
+                int cx = x + colIdx * (cellW + gap);
                 int endY = layoutBlock(child, cx, curY, cellW, font, theme, ops, hits);
                 rowMaxEndY = Math.max(rowMaxEndY, endY);
-                col++;
-                if (col >= cols) {
-                    col = 0;
+                colIdx++;
+                if (colIdx >= cols) {
+                    colIdx = 0;
                     curY = rowMaxEndY + gap;
                     rowMaxEndY = curY;
                 }
             }
-            return col > 0 ? rowMaxEndY : Math.max(y, curY - gap);
+            return colIdx > 0 ? rowMaxEndY : Math.max(y, curY - gap);
         }
 
-        if (block instanceof BlockNode.ImageBlock imageBlock) {
-            int w = Math.min(maxWidth, imageBlock.width());
-            int h = imageBlock.width() > maxWidth
-                    ? Math.max(8, Math.round((float) imageBlock.height() * w / imageBlock.width()))
-                    : imageBlock.height();
-            ops.add(new RenderTree.DrawOp.ImageDraw(x, y, w, h, imageBlock.textureId()));
-            if (imageBlock.hover() != null) {
-                hits.add(new RenderTree.HitRegion(x, y, w, h, imageBlock.hover(), null));
+        if (block instanceof BlockNode.ImageBlock img) {
+            int w = Math.min(maxWidth, img.width());
+            int h = img.width() > maxWidth
+                    ? Math.max(8, Math.round((float) img.height() * w / img.width()))
+                    : img.height();
+            ops.add(new RenderTree.DrawOp.ImageDraw(x, y, w, h, img.textureId()));
+            if (img.hover() != null || img.click() != null) {
+                hits.add(new RenderTree.HitRegion(x, y, w, h, img.hover(), img.click()));
             }
             return y + h;
         }
 
+        if (block instanceof BlockNode.ExternalBlock ext) {
+            if ("recipe".equals(ext.providerId())) {
+                RecipeRenderer.Size size = RecipeRenderer.measure(ext.targetId(), ext.scale());
+                ops.add(new RenderTree.DrawOp.RecipeDraw(x, y, ext.targetId(), ext.scale()));
+                if (ext.hover() != null || ext.click() != null) {
+                    hits.add(new RenderTree.HitRegion(x, y, size.width(), size.height(), ext.hover(), ext.click()));
+                }
+                return y + size.height();
+            }
+        }
+
         return y;
+    }
+
+    private static int layoutCodeBlock(
+            BlockNode.CodeBlock codeBlock,
+            int x,
+            int y,
+            int maxWidth,
+            Font font,
+            DocumentTheme theme,
+            List<RenderTree.DrawOp> ops,
+            List<RenderTree.HitRegion> hits
+    ) {
+        int pad = 5;
+        int innerW = Math.max(40, maxWidth - pad * 2);
+        String lang = CodeSyntaxHighlighter.normalizeLanguage(codeBlock.info());
+        String literal = codeBlock.literal() == null ? "" : codeBlock.literal().stripTrailing();
+        String[] rawLines = literal.isEmpty() ? new String[]{""} : literal.split("\n", -1);
+
+        List<List<CodeSyntaxHighlighter.Token>> wrappedTokenLines = new ArrayList<>();
+        for (String rawLine : rawLines) {
+            List<CodeSyntaxHighlighter.Token> tokens = CodeSyntaxHighlighter.tokenizeLine(lang, rawLine);
+            if (tokens.isEmpty()) {
+                wrappedTokenLines.add(List.of());
+                continue;
+            }
+            List<CodeSyntaxHighlighter.Token> curLine = new ArrayList<>();
+            int curW = 0;
+            for (CodeSyntaxHighlighter.Token tok : tokens) {
+                int tw = font.width(tok.text());
+                if (curW > 0 && curW + tw > innerW) {
+                    wrappedTokenLines.add(curLine);
+                    curLine = new ArrayList<>();
+                    curW = 0;
+                }
+                if (tw <= innerW) {
+                    curLine.add(tok);
+                    curW += tw;
+                } else {
+                    StringBuilder part = new StringBuilder();
+                    for (int k = 0; k < tok.text().length(); k++) {
+                        char c = tok.text().charAt(k);
+                        if (!part.isEmpty() && curW + font.width(part.toString() + c) > innerW) {
+                            curLine.add(new CodeSyntaxHighlighter.Token(part.toString(), tok.kind()));
+                            wrappedTokenLines.add(curLine);
+                            curLine = new ArrayList<>();
+                            curW = 0;
+                            part.setLength(0);
+                        }
+                        part.append(c);
+                    }
+                    if (!part.isEmpty()) {
+                        String rem = part.toString();
+                        curLine.add(new CodeSyntaxHighlighter.Token(rem, tok.kind()));
+                        curW += font.width(rem);
+                    }
+                }
+            }
+            if (!curLine.isEmpty()) {
+                wrappedTokenLines.add(curLine);
+            }
+        }
+        if (wrappedTokenLines.isEmpty()) {
+            wrappedTokenLines.add(List.of());
+        }
+
+        int headerOffset = 14;
+        int boxH = pad * 2 + headerOffset + wrappedTokenLines.size() * 10;
+        ops.add(new RenderTree.DrawOp.Rect(x, y, maxWidth, boxH, theme.codeBg()));
+        ops.add(new RenderTree.DrawOp.Outline(x, y, maxWidth, boxH, theme.codeBorder()));
+        ops.add(new RenderTree.DrawOp.Rect(x + 1, y + headerOffset + 1, maxWidth - 2, 1, theme.codeBorder()));
+
+        if (!lang.isEmpty()) {
+            String badge = lang.toUpperCase(java.util.Locale.ROOT);
+            ops.add(new RenderTree.DrawOp.TextRun(x + pad, y + 3, badge, TextStyle.PLAIN, theme.mutedTextColor(), false, 1.0f));
+        }
+
+        String copyLabel = "Copy";
+        int copyBtnW = font.width(copyLabel) + 8;
+        int copyBtnH = 11;
+        int copyBtnX = x + maxWidth - pad - copyBtnW;
+        int copyBtnY = y + 2;
+        ops.add(new RenderTree.DrawOp.Rect(copyBtnX, copyBtnY, copyBtnW, copyBtnH, theme.tableHeaderBg()));
+        ops.add(new RenderTree.DrawOp.Outline(copyBtnX, copyBtnY, copyBtnW, copyBtnH, theme.codeBorder()));
+        ops.add(new RenderTree.DrawOp.TextRun(copyBtnX + 4, copyBtnY + 2, copyLabel, TextStyle.PLAIN, theme.textColor(), false, 1.0f));
+        hits.add(new RenderTree.HitRegion(
+                copyBtnX, copyBtnY, copyBtnW, copyBtnH,
+                new HoverAttachment.TextTooltip("复制代码"),
+                new ClickAttachment.CopyText(literal)
+        ));
+
+        int lineY = y + pad + headerOffset;
+        for (List<CodeSyntaxHighlighter.Token> tokenLine : wrappedTokenLines) {
+            int drawX = x + pad;
+            for (CodeSyntaxHighlighter.Token tok : tokenLine) {
+                ops.add(new RenderTree.DrawOp.TextRun(drawX, lineY, tok.text(), TextStyle.PLAIN.withCode(true), theme.syntaxColor(tok.kind()), false, 1.0f));
+                drawX += font.width(tok.text());
+            }
+            lineY += 10;
+        }
+        return y + boxH;
     }
 
     private static int layoutTable(
@@ -403,60 +386,29 @@ public final class DocumentLayoutEngine {
         return curY + 2;
     }
 
-    private sealed interface FlowPiece permits FlowPiece.TextPiece, FlowPiece.ItemPiece, FlowPiece.RecipePiece, FlowPiece.ImagePiece, FlowPiece.IconPiece, FlowPiece.LineBreakPiece {
+    private sealed interface FlowPiece permits
+            FlowPiece.TextPiece,
+            FlowPiece.ItemPiece,
+            FlowPiece.RecipePiece,
+            FlowPiece.ImagePiece,
+            FlowPiece.IconPiece,
+            FlowPiece.LineBreakPiece {
         int width();
         int height();
 
-        record TextPiece(
-                String text,
-                int width,
-                int height,
-                TextStyle style,
-                int color,
-                float scale,
-                HoverAttachment hover,
-                ClickAttachment click
-        ) implements FlowPiece {
+        record TextPiece(String text, int width, int height, TextStyle style, int color, float scale, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
-        record ItemPiece(
-                String itemId,
-                int count,
-                boolean slotFrame,
-                float scale,
-                int width,
-                int height,
-                HoverAttachment hover,
-                ClickAttachment click
-        ) implements FlowPiece {
+        record ItemPiece(String itemId, int count, boolean slotFrame, float scale, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
-        record RecipePiece(
-                String recipeId,
-                float scale,
-                int width,
-                int height,
-                HoverAttachment hover,
-                ClickAttachment click
-        ) implements FlowPiece {
+        record RecipePiece(String recipeId, float scale, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
-        record ImagePiece(
-                String textureId,
-                int width,
-                int height,
-                HoverAttachment hover,
-                ClickAttachment click
-        ) implements FlowPiece {
+        record ImagePiece(String textureId, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
-        record IconPiece(
-                String iconSpec,
-                int size,
-                int tintColor,
-                HoverAttachment hover,
-                ClickAttachment click
-        ) implements FlowPiece {
+        record IconPiece(String iconSpec, int size, int tintColor, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
             @Override
             public int width() {
                 return size;
@@ -470,16 +422,8 @@ public final class DocumentLayoutEngine {
 
         record LineBreakPiece() implements FlowPiece {
             static final LineBreakPiece INSTANCE = new LineBreakPiece();
-
-            @Override
-            public int width() {
-                return 0;
-            }
-
-            @Override
-            public int height() {
-                return 0;
-            }
+            @Override public int width() { return 0; }
+            @Override public int height() { return 0; }
         }
     }
 
@@ -496,7 +440,7 @@ public final class DocumentLayoutEngine {
             List<RenderTree.HitRegion> hits
     ) {
         List<FlowPiece> pieces = new ArrayList<>();
-        flattenInlines(inlines, null, null, maxWidth, font, theme, defaultColor, textScale, pieces);
+        flattenInlines(inlines, null, null, null, maxWidth, font, theme, defaultColor, textScale, pieces);
 
         List<List<FlowPiece>> lines = new ArrayList<>();
         List<FlowPiece> currentLine = new ArrayList<>();
@@ -509,12 +453,10 @@ public final class DocumentLayoutEngine {
                 currentWidth = 0;
                 continue;
             }
-
             if (currentWidth > 0 && currentWidth + piece.width() > maxWidth) {
                 lines.add(currentLine);
                 currentLine = new ArrayList<>();
                 currentWidth = 0;
-                // Trim leading single space on wrapped new line
                 if (piece instanceof FlowPiece.TextPiece tp && tp.text().equals(" ")) {
                     continue;
                 }
@@ -549,7 +491,6 @@ public final class DocumentLayoutEngine {
                     }
                     curX += tp.width();
                 } else if (p instanceof FlowPiece.ItemPiece ip) {
-                    // Optical vertical alignment: vanilla 16x16 isometric block visuals sit ~1px heavier at bottom
                     int py = curY + Math.max(0, (lineHeight - ip.height()) / 2) - 1;
                     ops.add(new RenderTree.DrawOp.ItemDraw(curX, py, ip.itemId(), ip.count(), ip.slotFrame(), ip.scale()));
                     if (ip.hover() != null || ip.click() != null) {
@@ -586,6 +527,7 @@ public final class DocumentLayoutEngine {
 
     private static void flattenInlines(
             List<InlineNode> nodes,
+            TokenStyle inheritedTokenStyle,
             HoverAttachment inheritedHover,
             ClickAttachment inheritedClick,
             int maxWidth,
@@ -603,64 +545,67 @@ public final class DocumentLayoutEngine {
             } else if (node instanceof InlineNode.TextSpan span) {
                 HoverAttachment effHover = span.hover() != null ? span.hover() : inheritedHover;
                 ClickAttachment effClick = span.click() != null ? span.click() : inheritedClick;
-                int color = span.style().colorOverride() != null
-                        ? span.style().colorOverride()
-                        : ((effHover != null || effClick != null) ? theme.linkColor() : defaultColor);
-                emitTextTokens(span.text(), span.style(), effHover, effClick, maxWidth, font, theme, color, textScale, out);
+                TextStyle effStyle = span.style();
+                if (inheritedTokenStyle != null) {
+                    effStyle = effStyle
+                            .withBold(effStyle.bold() || inheritedTokenStyle.bold())
+                            .withItalic(effStyle.italic() || inheritedTokenStyle.italic());
+                }
+                int color;
+                if (effStyle.colorOverride() != null) {
+                    color = effStyle.colorOverride();
+                } else if (inheritedTokenStyle != null && inheritedTokenStyle.color() != null) {
+                    color = inheritedTokenStyle.color();
+                } else if (effHover != null || effClick != null) {
+                    color = theme.linkColor();
+                } else {
+                    color = defaultColor;
+                }
+                emitTextTokens(span.text(), effStyle, effHover, effClick, maxWidth, font, theme, color, textScale, out);
             } else if (node instanceof InlineNode.Item item) {
                 HoverAttachment effHover = item.hover() != null ? item.hover() : inheritedHover;
                 ClickAttachment effClick = item.click() != null ? item.click() : inheritedClick;
                 int base = item.slotFrame() ? (BASE_ITEM_SIZE + 2) : BASE_ITEM_SIZE;
                 int size = Math.max(8, Math.round(base * item.scale()));
                 out.add(new FlowPiece.ItemPiece(item.itemId(), item.count(), item.slotFrame(), item.scale(), size, size, effHover, effClick));
-            } else if (node instanceof InlineNode.InlineRecipe recipe) {
-                HoverAttachment effHover = recipe.hover() != null ? recipe.hover() : inheritedHover;
-                ClickAttachment effClick = recipe.click() != null ? recipe.click() : inheritedClick;
-                RecipeRenderer.Size size = RecipeRenderer.measure(recipe.recipeId(), recipe.scale());
-                out.add(new FlowPiece.RecipePiece(recipe.recipeId(), recipe.scale(), size.width(), size.height(), effHover, effClick));
+            } else if (node instanceof InlineNode.Icon icon) {
+                HoverAttachment effHover = icon.hover() != null ? icon.hover() : inheritedHover;
+                ClickAttachment effClick = icon.click() != null ? icon.click() : inheritedClick;
+                String spec = icon.iconSpec();
+                if (spec != null && spec.startsWith("theme:")) {
+                    TokenStyle ts = theme.resolveTokenStyle(spec.substring("theme:".length()));
+                    spec = ts.iconTexture();
+                }
+                if (spec != null && !spec.isBlank()) {
+                    Integer tint = theme.resolveColorRef(icon.colorRef());
+                    if (tint == null && inheritedTokenStyle != null) {
+                        tint = inheritedTokenStyle.color();
+                    }
+                    out.add(new FlowPiece.IconPiece(spec, icon.size(), tint != null ? tint : defaultColor, effHover, effClick));
+                }
             } else if (node instanceof InlineNode.InlineImage img) {
                 HoverAttachment effHover = img.hover() != null ? img.hover() : inheritedHover;
                 ClickAttachment effClick = img.click() != null ? img.click() : inheritedClick;
                 out.add(new FlowPiece.ImagePiece(img.textureId(), img.width(), img.height(), effHover, effClick));
-            } else if (node instanceof InlineNode.SemanticSpan sem) {
-                HoverAttachment effHover = sem.hover() != null ? sem.hover() : inheritedHover;
-                ClickAttachment effClick = sem.click() != null ? sem.click() : inheritedClick;
-                TokenStyle ts = theme.resolveTokenStyle(sem.styleName());
-                int semColor = ts.color() != null ? ts.color() : defaultColor;
-                if (ts.iconTexture() != null && !ts.iconTexture().isBlank()) {
-                    out.add(new FlowPiece.IconPiece(ts.iconTexture(), 9, semColor, effHover, effClick));
+            } else if (node instanceof InlineNode.ExternalInline ext) {
+                if ("recipe".equals(ext.providerId())) {
+                    HoverAttachment effHover = ext.hover() != null ? ext.hover() : inheritedHover;
+                    ClickAttachment effClick = ext.click() != null ? ext.click() : inheritedClick;
+                    RecipeRenderer.Size size = RecipeRenderer.measure(ext.targetId(), ext.scale());
+                    out.add(new FlowPiece.RecipePiece(ext.targetId(), ext.scale(), size.width(), size.height(), effHover, effClick));
                 }
-                List<InlineNode> styledChildren = applyTokenStyle(sem.children(), ts);
-                flattenInlines(styledChildren, effHover, effClick, maxWidth, font, theme, semColor, textScale, out);
-            } else if (node instanceof InlineNode.StatBadge stat) {
-                HoverAttachment effHover = stat.hover() != null ? stat.hover() : inheritedHover;
-                ClickAttachment effClick = stat.click() != null ? stat.click() : inheritedClick;
-                TokenStyle ts = theme.resolveTokenStyle(stat.styleName());
-                int statColor = ts.color() != null ? ts.color() : defaultColor;
-                if (ts.iconTexture() != null && !ts.iconTexture().isBlank()) {
-                    out.add(new FlowPiece.IconPiece(ts.iconTexture(), 9, statColor, effHover, effClick));
-                }
-                StringBuilder text = new StringBuilder();
-                if (stat.showLabel() && stat.label() != null && !stat.label().isBlank()) {
-                    text.append(localizeOrRaw(stat.label())).append(' ');
-                }
-                text.append(stat.value());
-                if (stat.unit() != null && !stat.unit().isBlank()) {
-                    text.append(' ').append(stat.unit());
-                }
-                TextStyle style = TextStyle.PLAIN.withBold(ts.bold()).withItalic(ts.italic());
-                emitTextTokens(text.toString(), style, effHover, effClick, maxWidth, font, theme, statColor, textScale, out);
             } else if (node instanceof InlineNode.Group group) {
                 HoverAttachment effHover = group.hover() != null ? group.hover() : inheritedHover;
                 ClickAttachment effClick = group.click() != null ? group.click() : inheritedClick;
-                flattenInlines(group.children(), effHover, effClick, maxWidth, font, theme, defaultColor, textScale, out);
+                TokenStyle nextTs = group.tokenStyleKey() != null
+                        ? theme.resolveTokenStyle(group.tokenStyleKey())
+                        : inheritedTokenStyle;
+                int nextColor = (nextTs != null && nextTs.color() != null) ? nextTs.color() : defaultColor;
+                flattenInlines(group.children(), nextTs, effHover, effClick, maxWidth, font, theme, nextColor, textScale, out);
             }
         }
     }
 
-    /**
-     * Splits text into CJK-aware wrappable tokens (words for Latin, single characters for CJK, explicit spaces).
-     */
     private static void emitTextTokens(
             String text,
             TextStyle style,
@@ -698,7 +643,6 @@ public final class DocumentLayoutEngine {
                 i++;
                 continue;
             }
-            // Collect ASCII/Latin word run
             int start = i;
             while (i < text.length() && !Character.isWhitespace(text.charAt(i)) && !isCjkOrBreakable(text.charAt(i))) {
                 i++;
@@ -708,7 +652,6 @@ public final class DocumentLayoutEngine {
             if (w <= maxWidth) {
                 out.add(new FlowPiece.TextPiece(word, Math.max(1, w), lineH, style, color, textScale, hover, click));
             } else {
-                // Hard-break overly long single word (e.g. long resource IDs)
                 for (int k = 0; k < word.length(); k++) {
                     String ch = String.valueOf(word.charAt(k));
                     int cw = Math.max(1, measureStyledWidth(font, ch, style, theme, textScale));
@@ -730,38 +673,6 @@ public final class DocumentLayoutEngine {
         return mcStyle;
     }
 
-    private static List<InlineNode> applyTokenStyle(List<InlineNode> children, TokenStyle ts) {
-        if (!ts.bold() && !ts.italic() && ts.color() == null) {
-            return children;
-        }
-        List<InlineNode> styled = new ArrayList<>(children.size());
-        for (InlineNode child : children) {
-            if (child instanceof InlineNode.TextSpan span) {
-                TextStyle next = span.style()
-                        .withBold(span.style().bold() || ts.bold())
-                        .withItalic(span.style().italic() || ts.italic());
-                if (span.style().colorOverride() == null && ts.color() != null) {
-                    next = next.withColor(ts.color());
-                }
-                styled.add(new InlineNode.TextSpan(span.text(), next, span.hover(), span.click()));
-            } else {
-                styled.add(child);
-            }
-        }
-        return styled;
-    }
-
-    private static String localizeOrRaw(String key) {
-        try {
-            if (I18n.exists(key)) {
-                return I18n.get(key);
-            }
-        } catch (Throwable ignored) {
-            // Safe fallback outside client localization environment
-        }
-        return key;
-    }
-
     private static int findFirstTextBaselineY(List<RenderTree.DrawOp> ops, int startIdx, int fallbackY) {
         for (int i = startIdx; i < ops.size(); i++) {
             if (ops.get(i) instanceof RenderTree.DrawOp.TextRun run) {
@@ -774,26 +685,6 @@ public final class DocumentLayoutEngine {
     private static int measureStyledWidth(Font font, String text, TextStyle style, DocumentTheme theme, float textScale) {
         int rawWidth = font.width(Component.literal(text).withStyle(buildMcStyle(style, theme)));
         return Math.round(rawWidth * textScale);
-    }
-
-    private static List<String> wrapPlainString(String text, int maxWidth, Font font) {
-        if (text.isEmpty()) {
-            return List.of("");
-        }
-        List<String> lines = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (!cur.isEmpty() && font.width(cur.toString() + c) > maxWidth) {
-                lines.add(cur.toString());
-                cur.setLength(0);
-            }
-            cur.append(c);
-        }
-        if (!cur.isEmpty()) {
-            lines.add(cur.toString());
-        }
-        return lines;
     }
 
     private static boolean isCjkOrBreakable(char c) {
