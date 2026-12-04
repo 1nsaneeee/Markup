@@ -56,7 +56,7 @@ class DocumentParserTest {
 
         HoverAttachment.DocumentTooltip dt = assertInstanceOf(HoverAttachment.DocumentTooltip.class, group.hover());
         assertEquals(1, dt.blocks().size());
-        BlockNode.ExternalBlock recipe = assertInstanceOf(BlockNode.ExternalBlock.class, dt.blocks().getFirst());
+        BlockNode.External recipe = assertInstanceOf(BlockNode.External.class, dt.blocks().getFirst());
         assertEquals("recipe", recipe.providerId());
         assertEquals("minecraft:furnace", recipe.targetId());
         assertEquals(0.85f, recipe.scale(), 0.001f);
@@ -93,15 +93,15 @@ class DocumentParserTest {
         assertEquals(2, doc.blocks().size());
 
         BlockNode.Flow flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().get(0));
-        InlineNode.ExternalInline inlineRecipe = flow.children().stream()
-                .filter(InlineNode.ExternalInline.class::isInstance)
-                .map(InlineNode.ExternalInline.class::cast)
+        InlineNode.External inlineRecipe = flow.children().stream()
+                .filter(InlineNode.External.class::isInstance)
+                .map(InlineNode.External.class::cast)
                 .findFirst()
                 .orElseThrow();
         assertEquals("recipe", inlineRecipe.providerId());
         assertEquals(0.6f, inlineRecipe.scale(), 0.001f);
 
-        BlockNode.ExternalBlock blockRecipe = assertInstanceOf(BlockNode.ExternalBlock.class, doc.blocks().get(1));
+        BlockNode.External blockRecipe = assertInstanceOf(BlockNode.External.class, doc.blocks().get(1));
         assertEquals("recipe", blockRecipe.providerId());
         assertEquals("minecraft:furnace", blockRecipe.targetId());
         assertEquals(1.25f, blockRecipe.scale(), 0.001f);
@@ -145,8 +145,13 @@ class DocumentParserTest {
         assertTrue(hasFallbackText);
         assertTrue(doc.diagnostics().stream().anyMatch(d -> d.code().equals("UNKNOWN_ITEM_ID")));
 
-        BlockNode.CodeBlock code = assertInstanceOf(BlockNode.CodeBlock.class, doc.blocks().get(1));
-        assertTrue(code.literal().contains("<Item id=\"minecraft:furnace\" />"));
+        // Fenced code block lowers into Box(code.bg) containing header Flex (with Copy ClickAttachment) + divider + highlighted Flow
+        BlockNode.Box codeBox = assertInstanceOf(BlockNode.Box.class, doc.blocks().get(1));
+        assertEquals("code.bg", codeBox.style().bgColorRef());
+        BlockNode.Flex header = assertInstanceOf(BlockNode.Flex.class, codeBox.children().get(0));
+        BlockNode.Box copyBtn = assertInstanceOf(BlockNode.Box.class, header.children().get(1).node());
+        ClickAttachment.CopyText copyClick = assertInstanceOf(ClickAttachment.CopyText.class, copyBtn.click());
+        assertTrue(copyClick.text().contains("<Item id=\"minecraft:furnace\" />"));
     }
 
     @Test
@@ -170,13 +175,15 @@ class DocumentParserTest {
         BlockNode.Flow innerFlow = assertInstanceOf(BlockNode.Flow.class, calloutBox.children().getFirst());
         assertTrue(innerFlow.children().stream().anyMatch(n -> n instanceof InlineNode.TextSpan ts && ts.style().code() && ts.text().equals("<Callout>")));
 
-        BlockNode.Table table = assertInstanceOf(BlockNode.Table.class, doc.blocks().get(1));
-        assertEquals(1, table.headerRows().size());
-        assertEquals(1, table.bodyRows().size());
+        BlockNode.Grid tableGrid = assertInstanceOf(BlockNode.Grid.class, doc.blocks().get(1));
+        assertTrue(tableGrid.drawTableLines());
+        assertEquals(1, tableGrid.headerRowCount());
+        assertEquals(2, tableGrid.cols());
+        assertEquals(4, tableGrid.children().size());
     }
 
     @Test
-    void supportsAtomicBoxIconAndCustomTagPropertyHandler() {
+    void supportsAtomicBoxGraphicAndCustomTagPropertyHandler() {
         ComponentRegistry registry = BuiltinComponents.createDefaultRegistry();
         registry.registerProperty("quest", (el, val, cur, ctx) -> cur.withClick(new ClickAttachment.DocumentLink("quest:" + val)));
 
@@ -194,8 +201,8 @@ class DocumentParserTest {
         assertEquals("quest:chapter1/steam", ((ClickAttachment.DocumentLink) box.click()).target());
 
         BlockNode.Flow inner = assertInstanceOf(BlockNode.Flow.class, box.children().getFirst());
-        InlineNode.Icon icon = assertInstanceOf(InlineNode.Icon.class, inner.children().getFirst());
-        assertEquals("icon:energy", icon.iconSpec());
+        InlineNode.Graphic graphic = assertInstanceOf(InlineNode.Graphic.class, inner.children().getFirst());
+        assertEquals("icon:energy", graphic.sourceSpec());
     }
 
     @Test

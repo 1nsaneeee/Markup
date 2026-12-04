@@ -156,6 +156,15 @@ public record DocumentTheme(
             String type = key.substring("callout.".length(), key.length() - ".accent".length());
             return calloutAccent(type);
         }
+        if (key.startsWith("syntax.")) {
+            String kindName = key.substring("syntax.".length()).toUpperCase(java.util.Locale.ROOT);
+            try {
+                var kind = io.github._1nsaneeee.mcmc.document.syntax.CodeSyntaxHighlighter.TokenKind.valueOf(kindName);
+                return syntaxColor(kind);
+            } catch (IllegalArgumentException ignored) {
+                return this.codeTextColor;
+            }
+        }
         Integer named = this.namedColors.get(key);
         if (named != null) {
             return named;

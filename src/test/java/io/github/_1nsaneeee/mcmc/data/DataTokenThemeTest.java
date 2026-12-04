@@ -62,14 +62,14 @@ class DataTokenThemeTest {
         assertEquals("minecraft:iron_ingot", item.itemId());
         assertEquals(32, item.count());
 
-        // <Stat> lowers into atomic Group([Icon("theme:energy"), TextSpan("24000 FE/t")], "energy", ...)
+        // <Stat> lowers into atomic Group([Graphic("theme:energy"), TextSpan("24000 FE/t")], "energy", ...)
         InlineNode.Group statGroup = flow.children().stream()
                 .filter(InlineNode.Group.class::isInstance)
                 .map(InlineNode.Group.class::cast)
                 .findFirst()
                 .orElseThrow();
         assertEquals("energy", statGroup.tokenStyleKey());
-        assertInstanceOf(InlineNode.Icon.class, statGroup.children().get(0));
+        assertInstanceOf(InlineNode.Graphic.class, statGroup.children().get(0));
         InlineNode.TextSpan valSpan = assertInstanceOf(InlineNode.TextSpan.class, statGroup.children().get(1));
         assertEquals("24000 FE/t", valSpan.text());
     }
@@ -128,7 +128,8 @@ class DataTokenThemeTest {
         Document doc = createParser().parse(md, "examplepack");
         assertEquals(1, doc.blocks().size(), "External URL image must be rejected with zero layout space");
         assertTrue(doc.diagnostics().stream().anyMatch(d -> d.code().equals("SECURITY_DISALLOWED_IMAGE_SRC")));
-        BlockNode.Row row = assertInstanceOf(BlockNode.Row.class, doc.blocks().getFirst());
+        BlockNode.Flex row = assertInstanceOf(BlockNode.Flex.class, doc.blocks().getFirst());
+        assertEquals(BlockNode.Flex.Axis.HORIZONTAL, row.axis());
         assertEquals(2, row.children().size());
     }
 

@@ -3,41 +3,37 @@ package io.github._1nsaneeee.mcmc.document.ir;
 import java.util.List;
 
 /**
- * Minimal, indivisible inline-level atomic primitives.
- * Higher-level tags (<Token>, <Stat>, <Span>, <Link>, <Tooltip>) lower into compositions of
- * Group, Icon, TextSpan, Item, InlineImage, and ExternalInline.
+ * Indivisible inline-level leaf & grouping primitives:
+ * Leaves: TextSpan, Item, Graphic (unified icon/texture), External (native inline canvas).
+ * Control: Group (style/hover/click), SoftBreak, HardBreak.
  */
 public sealed interface InlineNode permits
         InlineNode.TextSpan,
-        InlineNode.SoftBreak,
-        InlineNode.HardBreak,
         InlineNode.Item,
-        InlineNode.Icon,
-        InlineNode.InlineImage,
-        InlineNode.ExternalInline,
-        InlineNode.Group {
+        InlineNode.Graphic,
+        InlineNode.External,
+        InlineNode.Group,
+        InlineNode.SoftBreak,
+        InlineNode.HardBreak {
 
     record TextSpan(
             String text,
             TextStyle style,
+            String colorRef,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
         public TextSpan(String text, TextStyle style) {
-            this(text, style, null, null);
+            this(text, style, null, null, null);
+        }
+
+        public TextSpan(String text, TextStyle style, HoverAttachment hover, ClickAttachment click) {
+            this(text, style, null, hover, click);
         }
     }
 
-    record SoftBreak() implements InlineNode {
-        public static final SoftBreak INSTANCE = new SoftBreak();
-    }
-
-    record HardBreak() implements InlineNode {
-        public static final HardBreak INSTANCE = new HardBreak();
-    }
-
     /**
-     * Pure ItemStack visual primitive (no implicit frame, tooltip, or recipe binding).
+     * Pure ItemStack visual leaf (no implicit frame, tooltip, or recipe binding).
      */
     record Item(
             String itemId,
@@ -50,34 +46,23 @@ public sealed interface InlineNode permits
     }
 
     /**
-     * Atomic 3-in-1 inline icon primitive ("icon:<builtin>", "item:<id>", or "<ns>:<texture>",
-     * or "theme:<styleKey>" to pull icon dynamically from the active Theme).
+     * Unified visual graphic leaf: supports "icon:<builtin>", "item:<id>", "theme:<styleKey>",
+     * or local resource-pack texture "<ns>:<path>". Replaces separate Icon/ImageBlock/InlineImage nodes.
      */
-    record Icon(
-            String iconSpec,
-            int size,
-            String colorRef,
-            HoverAttachment hover,
-            ClickAttachment click
-    ) implements InlineNode {
-    }
-
-    /**
-     * Inline local resource-pack image primitive.
-     */
-    record InlineImage(
-            String textureId,
+    record Graphic(
+            String sourceSpec,
             int width,
             int height,
+            String tintColorRef,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
     }
 
     /**
-     * Inline extensible native canvas primitive (e.g. providerId="recipe").
+     * Inline extensible native canvas leaf (e.g. providerId="recipe").
      */
-    record ExternalInline(
+    record External(
             String providerId,
             String targetId,
             float scale,
@@ -87,8 +72,7 @@ public sealed interface InlineNode permits
     }
 
     /**
-     * Orthogonal inline grouping primitive attaching optional semantic theme style + hover/click
-     * to any sequence of child primitives.
+     * Orthogonal inline grouping primitive attaching optional theme style + hover/click.
      */
     record Group(
             List<InlineNode> children,
@@ -103,5 +87,13 @@ public sealed interface InlineNode permits
         public Group(List<InlineNode> children, HoverAttachment hover, ClickAttachment click) {
             this(children, null, hover, click);
         }
+    }
+
+    record SoftBreak() implements InlineNode {
+        public static final SoftBreak INSTANCE = new SoftBreak();
+    }
+
+    record HardBreak() implements InlineNode {
+        public static final HardBreak INSTANCE = new HardBreak();
     }
 }

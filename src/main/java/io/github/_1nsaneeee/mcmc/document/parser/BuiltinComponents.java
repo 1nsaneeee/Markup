@@ -128,7 +128,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BlockNode.Row(gap, children));
+        return Optional.of(BlockNode.Flex.row(gap, children));
     }
 
     private static Optional<BlockNode> createColumn(TagNode.Element el, CompileContext ctx) {
@@ -137,7 +137,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BlockNode.Column(gap, children));
+        return Optional.of(BlockNode.Flex.column(gap, children));
     }
 
     private static Optional<BlockNode> createGrid(TagNode.Element el, CompileContext ctx) {
@@ -147,7 +147,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BlockNode.Grid(cols, gap, children));
+        return Optional.of(BlockNode.Grid.simple(cols, gap, children));
     }
 
     private static Optional<BlockNode> createBlockImage(TagNode.Element el, CompileContext ctx) {
@@ -158,7 +158,9 @@ public final class BuiltinComponents {
         int width = clampInt(parsePositiveIntStrict(el.attr("width"), 64, el.span(), ctx), 8, 512);
         int height = clampInt(parsePositiveIntStrict(el.attr("height"), width, el.span(), ctx), 8, 512);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new BlockNode.ImageBlock(src, width, height, att.hover(), att.click()));
+        return Optional.of(BlockNode.Flow.paragraph(List.of(
+                new InlineNode.Graphic(src, width, height, null, att.hover(), att.click())
+        )));
     }
 
     private static Optional<BlockNode> createBlockRecipe(TagNode.Element el, CompileContext ctx) {
@@ -169,7 +171,7 @@ public final class BuiltinComponents {
         }
         float scale = parseScale(el.attr("scale"), 1.0f, 0.4f, 2.5f, el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new BlockNode.ExternalBlock("recipe", id, scale, att.hover(), att.click()));
+        return Optional.of(new BlockNode.External("recipe", id, scale, att.hover(), att.click()));
     }
 
     private static Optional<BlockNode> createBlockTooltip(TagNode.Element el, CompileContext ctx) {
@@ -216,7 +218,7 @@ public final class BuiltinComponents {
         int size = clampInt(parsePositiveIntStrict(el.attr("size"), 9, el.span(), ctx), 6, 32);
         String colorRef = resolveStr(el.attr("color"), null, el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new InlineNode.Icon(src, size, colorRef, att.hover(), att.click()));
+        return Optional.of(new InlineNode.Graphic(src, size, size, colorRef, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineRecipe(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -227,7 +229,7 @@ public final class BuiltinComponents {
         }
         float scale = parseScale(el.attr("scale"), 0.75f, 0.4f, 2.5f, el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new InlineNode.ExternalInline("recipe", id, scale, att.hover(), att.click()));
+        return Optional.of(new InlineNode.External("recipe", id, scale, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineSpan(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -279,7 +281,7 @@ public final class BuiltinComponents {
                 ? att.hover()
                 : (token.tooltip() != null && !token.tooltip().isBlank() ? new HoverAttachment.TextTooltip(token.tooltip()) : null);
         List<InlineNode> composed = new ArrayList<>(children.size() + 1);
-        composed.add(new InlineNode.Icon("theme:" + token.style(), 9, token.style(), null, null));
+        composed.add(new InlineNode.Graphic("theme:" + token.style(), 9, 9, token.style(), null, null));
         composed.addAll(children);
         return Optional.of(new InlineNode.Group(composed, token.style(), hover, att.click()));
     }
@@ -336,7 +338,7 @@ public final class BuiltinComponents {
 
         List<InlineNode> composed = new ArrayList<>(2);
         if (!styleName.isBlank()) {
-            composed.add(new InlineNode.Icon("theme:" + styleName, 9, styleName, null, null));
+            composed.add(new InlineNode.Graphic("theme:" + styleName, 9, 9, styleName, null, null));
         }
         composed.add(new InlineNode.TextSpan(sb.toString(), TextStyle.PLAIN));
         return Optional.of(new InlineNode.Group(composed, styleName.isBlank() ? null : styleName, hover, att.click()));
@@ -350,7 +352,7 @@ public final class BuiltinComponents {
         int width = clampInt(parsePositiveIntStrict(el.attr("width"), 16, el.span(), ctx), 8, 128);
         int height = clampInt(parsePositiveIntStrict(el.attr("height"), width, el.span(), ctx), 8, 128);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new InlineNode.InlineImage(src, width, height, att.hover(), att.click()));
+        return Optional.of(new InlineNode.Graphic(src, width, height, null, att.hover(), att.click()));
     }
 
     private static Optional<InlineNode> createInlineTooltip(TagNode.Element el, TextStyle inherited, CompileContext ctx) {

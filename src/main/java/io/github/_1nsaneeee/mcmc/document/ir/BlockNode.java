@@ -3,26 +3,20 @@ package io.github._1nsaneeee.mcmc.document.ir;
 import java.util.List;
 
 /**
- * Minimal, indivisible block-level atomic primitives.
- * All higher-level constructs (Callout, BlockQuote, ThematicBreak, Heading, Paragraph, Recipe)
- * compile down to compositions of these primitives.
+ * Indivisible block-level layout primitives.
+ * The entire document system lowers into 4 layout primitives (Box, Flex, Grid, Flow)
+ * plus External (native third-party canvas) and Empty (zero-space sentinel).
  */
 public sealed interface BlockNode permits
         BlockNode.Box,
-        BlockNode.Flow,
-        BlockNode.Row,
-        BlockNode.Column,
+        BlockNode.Flex,
         BlockNode.Grid,
-        BlockNode.ListStack,
-        BlockNode.Table,
-        BlockNode.CodeBlock,
-        BlockNode.ImageBlock,
-        BlockNode.ExternalBlock,
+        BlockNode.Flow,
+        BlockNode.External,
         BlockNode.Empty {
 
     /**
      * Atomic styled container (background, border, left accent, padding, optional hover/click).
-     * Used directly via <Box> and as the lowered form of <Callout>, BlockQuote, dividers, etc.
      */
     record Box(
             BoxStyle style,
@@ -41,7 +35,62 @@ public sealed interface BlockNode permits
     }
 
     /**
-     * Atomic inline-wrapping text/object flow (Paragraph, Heading, etc.).
+     * Unified 1D layout primitive (Axis.HORIZONTAL == Row, Axis.VERTICAL == Column).
+     * Supports fixed-width slots (e.g. list marker, copy button) alongside flexible remaining space.
+     */
+    record Flex(
+            Axis axis,
+            int gap,
+            List<FlexChild> children,
+            boolean alignFirstLineBaseline
+    ) implements BlockNode {
+        public enum Axis {
+            HORIZONTAL,
+            VERTICAL
+        }
+
+        public record FlexChild(BlockNode node, int fixedWidth) {
+            public FlexChild(BlockNode node) {
+                this(node, 0);
+            }
+        }
+
+        public Flex {
+            axis = axis == null ? Axis.VERTICAL : axis;
+            children = List.copyOf(children);
+        }
+
+        public static Flex row(int gap, List<BlockNode> nodes) {
+            return new Flex(Axis.HORIZONTAL, gap, nodes.stream().map(FlexChild::new).toList(), false);
+        }
+
+        public static Flex column(int gap, List<BlockNode> nodes) {
+            return new Flex(Axis.VERTICAL, gap, nodes.stream().map(FlexChild::new).toList(), false);
+        }
+    }
+
+    /**
+     * Unified 2D grid layout primitive (powers both <Grid> and lowered Markdown tables).
+     */
+    record Grid(
+            int cols,
+            int gap,
+            boolean drawTableLines,
+            int headerRowCount,
+            List<BlockNode> children
+    ) implements BlockNode {
+        public Grid {
+            cols = Math.max(1, cols);
+            children = List.copyOf(children);
+        }
+
+        public static Grid simple(int cols, int gap, List<BlockNode> children) {
+            return new Grid(cols, gap, false, 0, children);
+        }
+    }
+
+    /**
+     * Atomic inline-wrapping flow (Paragraph, Heading, Code lines, Graphic blocks, etc.).
      */
     record Flow(
             List<InlineNode> children,
@@ -66,74 +115,9 @@ public sealed interface BlockNode permits
     }
 
     /**
-     * Horizontal multi-column layout primitive.
-     */
-    record Row(int gap, List<BlockNode> children) implements BlockNode {
-        public Row {
-            children = List.copyOf(children);
-        }
-    }
-
-    /**
-     * Vertical grouping layout primitive.
-     */
-    record Column(int gap, List<BlockNode> children) implements BlockNode {
-        public Column {
-            children = List.copyOf(children);
-        }
-    }
-
-    /**
-     * Fixed-column grid layout primitive.
-     */
-    record Grid(int cols, int gap, List<BlockNode> children) implements BlockNode {
-        public Grid {
-            children = List.copyOf(children);
-        }
-    }
-
-    /**
-     * Ordered or unordered list with first-line optical marker alignment.
-     */
-    record ListStack(boolean ordered, int startNumber, List<List<BlockNode>> items) implements BlockNode {
-        public ListStack {
-            items = items.stream().map(List::copyOf).toList();
-        }
-    }
-
-    /**
-     * Adaptive multi-column table layout primitive.
-     */
-    record Table(List<List<List<InlineNode>>> headerRows, List<List<List<InlineNode>>> bodyRows) implements BlockNode {
-        public Table {
-            headerRows = copyRows(headerRows);
-            bodyRows = copyRows(bodyRows);
-        }
-
-        private static List<List<List<InlineNode>>> copyRows(List<List<List<InlineNode>>> rows) {
-            return rows.stream()
-                    .map(row -> row.stream().map(List::copyOf).toList())
-                    .toList();
-        }
-    }
-
-    /**
-     * Syntax-highlighted code block primitive with built-in copy header.
-     */
-    record CodeBlock(String info, String literal) implements BlockNode {
-    }
-
-    /**
-     * Local resource-pack texture image primitive (external URLs disallowed).
-     */
-    record ImageBlock(String textureId, int width, int height, HoverAttachment hover, ClickAttachment click) implements BlockNode {
-    }
-
-    /**
      * Extensible native canvas primitive (e.g. providerId="recipe", future "ponder", "model").
-     * Keeps the layout engine completely decoupled from specific game systems.
      */
-    record ExternalBlock(
+    record External(
             String providerId,
             String targetId,
             float scale,

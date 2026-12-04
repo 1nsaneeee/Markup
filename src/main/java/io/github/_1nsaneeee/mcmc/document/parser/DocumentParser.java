@@ -13,9 +13,11 @@ import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
 import io.github._1nsaneeee.mcmc.document.ir.BoxStyle;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
+import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
+import io.github._1nsaneeee.mcmc.document.syntax.CodeSyntaxHighlighter;
 import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import org.commonmark.Extension;
@@ -328,29 +330,10 @@ public final class DocumentParser {
                     out.add(BlockNode.Flow.paragraph(inlines));
                 }
             } else if (node instanceof BulletList bulletList) {
-                List<List<BlockNode>> items = new ArrayList<>();
-                for (Node item = bulletList.getFirstChild(); item != null; item = item.getNext()) {
-                    if (item instanceof ListItem li) {
-                        List<BlockNode> itemBlocks = new ArrayList<>();
-                        for (Node c = li.getFirstChild(); c != null; c = c.getNext()) {
-                            convertBlockNode(c, baseLine, itemBlocks);
-                        }
-                        items.add(itemBlocks);
-                    }
-                }
-                out.add(new BlockNode.ListStack(false, 1, items));
+                out.add(lowerListBlock(bulletList, false, 1, baseLine));
             } else if (node instanceof OrderedList orderedList) {
-                List<List<BlockNode>> items = new ArrayList<>();
-                for (Node item = orderedList.getFirstChild(); item != null; item = item.getNext()) {
-                    if (item instanceof ListItem li) {
-                        List<BlockNode> itemBlocks = new ArrayList<>();
-                        for (Node c = li.getFirstChild(); c != null; c = c.getNext()) {
-                            convertBlockNode(c, baseLine, itemBlocks);
-                        }
-                        items.add(itemBlocks);
-                    }
-                }
-                out.add(new BlockNode.ListStack(true, orderedList.getMarkerStartNumber() != null ? orderedList.getMarkerStartNumber() : 1, items));
+                int start = orderedList.getMarkerStartNumber() != null ? orderedList.getMarkerStartNumber() : 1;
+                out.add(lowerListBlock(orderedList, true, start, baseLine));
             } else if (node instanceof BlockQuote quote) {
                 List<BlockNode> children = new ArrayList<>();
                 for (Node c = quote.getFirstChild(); c != null; c = c.getNext()) {
@@ -358,13 +341,13 @@ public final class DocumentParser {
                 }
                 out.add(new BlockNode.Box(BoxStyle.blockQuote(), children));
             } else if (node instanceof FencedCodeBlock fenced) {
-                out.add(new BlockNode.CodeBlock(fenced.getInfo() == null ? "" : fenced.getInfo(), fenced.getLiteral()));
+                out.add(lowerCodeBlock(fenced.getInfo() == null ? "" : fenced.getInfo(), fenced.getLiteral()));
             } else if (node instanceof IndentedCodeBlock indented) {
-                out.add(new BlockNode.CodeBlock("", indented.getLiteral()));
+                out.add(lowerCodeBlock("", indented.getLiteral()));
             } else if (node instanceof ThematicBreak) {
                 out.add(new BlockNode.Box(BoxStyle.divider(), List.of()));
             } else if (node instanceof CustomBlock custom && custom instanceof TableBlock tableBlock) {
-                out.add(convertTable(tableBlock, baseLine));
+                out.add(lowerTable(tableBlock, baseLine));
             } else if (node instanceof HtmlBlock htmlBlock) {
                 ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), baseLine, diagnostics);
                 for (TagNode tn : tagParser.parseAll()) {
@@ -375,22 +358,112 @@ public final class DocumentParser {
             }
         }
 
-        private BlockNode.Table convertTable(TableBlock tableBlock, int baseLine) {
-            List<List<List<InlineNode>>> headerRows = new ArrayList<>();
-            List<List<List<InlineNode>>> bodyRows = new ArrayList<>();
+        /**
+         * Lowers BulletList / OrderedList purely into Flex(VERTICAL) of Flex(HORIZONTAL, alignFirstLineBaseline=true).
+         */
+        private BlockNode.Flex lowerListBlock(Node listNode, boolean ordered, int startNumber, int baseLine) {
+            List<BlockNode.Flex.FlexChild> rows = new ArrayList<>();
+            int idx = startNumber;
+            for (Node item = listNode.getFirstChild(); item != null; item = item.getNext()) {
+                if (item instanceof ListItem li) {
+                    List<BlockNode> itemBlocks = new ArrayList<>();
+                    for (Node c = li.getFirstChild(); c != null; c = c.getNext()) {
+                        convertBlockNode(c, baseLine, itemBlocks);
+                    }
+                    String marker = ordered ? (idx++ + ".") : "\u2022";
+                    BlockNode markerFlow = new BlockNode.Flow(
+                            List.of(new InlineNode.TextSpan(marker, TextStyle.PLAIN, "muted", null, null)),
+                            "muted", 1.0f, false, false
+                    );
+                    BlockNode body = itemBlocks.size() == 1 ? itemBlocks.getFirst() : BlockNode.Flex.column(4, itemBlocks);
+                    BlockNode.Flex row = new BlockNode.Flex(
+                            BlockNode.Flex.Axis.HORIZONTAL,
+                            0,
+                            List.of(
+                                    new BlockNode.Flex.FlexChild(markerFlow, 14),
+                                    new BlockNode.Flex.FlexChild(body, 0)
+                            ),
+                            true
+                    );
+                    rows.add(new BlockNode.Flex.FlexChild(row));
+                }
+            }
+            return new BlockNode.Flex(BlockNode.Flex.Axis.VERTICAL, 3, rows, false);
+        }
+
+        /**
+         * Lowers a fenced/indented code block purely into Box + Flex(header with Copy Box) + divider Box + highlighted Flow.
+         */
+        private BlockNode.Box lowerCodeBlock(String info, String rawLiteral) {
+            String lang = CodeSyntaxHighlighter.normalizeLanguage(info);
+            String literal = rawLiteral == null ? "" : rawLiteral.stripTrailing();
+
+            // Header bar: left language label + right Copy button Box
+            BlockNode langNode = new BlockNode.Flow(
+                    lang.isEmpty()
+                            ? List.of()
+                            : List.of(new InlineNode.TextSpan(lang.toUpperCase(java.util.Locale.ROOT), TextStyle.PLAIN, "muted", null, null)),
+                    "muted", 1.0f, false, false
+            );
+            BlockNode copyBtn = new BlockNode.Box(
+                    new BoxStyle("table.header", "code.border", null, 0, 1, 4, 1, 4, 11),
+                    List.of(BlockNode.Flow.paragraph(List.of(new InlineNode.TextSpan("Copy", TextStyle.PLAIN)))),
+                    new HoverAttachment.TextTooltip("复制代码"),
+                    new ClickAttachment.CopyText(literal)
+            );
+            BlockNode header = new BlockNode.Flex(
+                    BlockNode.Flex.Axis.HORIZONTAL,
+                    4,
+                    List.of(
+                            new BlockNode.Flex.FlexChild(langNode, 0),
+                            new BlockNode.Flex.FlexChild(copyBtn, 32)
+                    ),
+                    false
+            );
+            BlockNode divider = new BlockNode.Box(new BoxStyle("code.border", null, null, 0, 0, 0, 0, 0, 1), List.of());
+
+            // Highlighted code lines lowered into atomic TextSpan + HardBreak Flow
+            List<InlineNode> codeInlines = new ArrayList<>();
+            String[] lines = literal.isEmpty() ? new String[]{""} : literal.split("\n", -1);
+            TextStyle codeStyle = TextStyle.PLAIN.withCode(true);
+            for (int i = 0; i < lines.length; i++) {
+                if (i > 0) {
+                    codeInlines.add(InlineNode.HardBreak.INSTANCE);
+                }
+                for (CodeSyntaxHighlighter.Token tok : CodeSyntaxHighlighter.tokenizeLine(lang, lines[i])) {
+                    String colorRef = "syntax." + tok.kind().name().toLowerCase(java.util.Locale.ROOT);
+                    codeInlines.add(new InlineNode.TextSpan(tok.text(), codeStyle, colorRef, null, null));
+                }
+            }
+            BlockNode codeFlow = new BlockNode.Flow(codeInlines, "syntax.plain", 1.0f, false, false);
+
+            return new BlockNode.Box(
+                    new BoxStyle("code.bg", "code.border", null, 0, 4, 5, 5, 5, 0),
+                    List.of(header, divider, codeFlow)
+            );
+        }
+
+        /**
+         * Lowers GFM TableBlock into unified Grid(cols, gap=0, drawTableLines=true, headerRowCount, cellFlows).
+         */
+        private BlockNode.Grid lowerTable(TableBlock tableBlock, int baseLine) {
+            List<List<BlockNode>> headerRows = new ArrayList<>();
+            List<List<BlockNode>> bodyRows = new ArrayList<>();
+            int cols = 0;
             for (Node section = tableBlock.getFirstChild(); section != null; section = section.getNext()) {
                 boolean isHeader = section instanceof TableHead;
                 if (isHeader || section instanceof TableBody) {
                     for (Node rowNode = section.getFirstChild(); rowNode != null; rowNode = rowNode.getNext()) {
                         if (rowNode instanceof TableRow row) {
-                            List<List<InlineNode>> cells = new ArrayList<>();
+                            List<BlockNode> cells = new ArrayList<>();
                             for (Node cellNode = row.getFirstChild(); cellNode != null; cellNode = cellNode.getNext()) {
                                 if (cellNode instanceof TableCell cell) {
                                     List<InlineNode> cellInlines = new ArrayList<>();
                                     collectInlines(cell, isHeader ? TextStyle.PLAIN.withBold(true) : TextStyle.PLAIN, baseLine, cellInlines);
-                                    cells.add(cellInlines);
+                                    cells.add(BlockNode.Flow.paragraph(cellInlines));
                                 }
                             }
+                            cols = Math.max(cols, cells.size());
                             if (isHeader) {
                                 headerRows.add(cells);
                             } else {
@@ -400,7 +473,21 @@ public final class DocumentParser {
                     }
                 }
             }
-            return new BlockNode.Table(headerRows, bodyRows);
+            int safeCols = Math.max(1, cols);
+            List<BlockNode> flatCells = new ArrayList<>();
+            for (List<BlockNode> row : headerRows) {
+                appendPaddedRow(row, safeCols, flatCells);
+            }
+            for (List<BlockNode> row : bodyRows) {
+                appendPaddedRow(row, safeCols, flatCells);
+            }
+            return new BlockNode.Grid(safeCols, 0, true, headerRows.size(), flatCells);
+        }
+
+        private static void appendPaddedRow(List<BlockNode> row, int cols, List<BlockNode> out) {
+            for (int c = 0; c < cols; c++) {
+                out.add(c < row.size() ? row.get(c) : BlockNode.Flow.paragraph(List.of()));
+            }
         }
 
         private void collectInlines(Node container, TextStyle baseStyle, int baseLine, List<InlineNode> out) {
