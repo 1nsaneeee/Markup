@@ -12,7 +12,7 @@
     "energy": { "color": "energy", "icon": "icon:energy", "bold": true },
     "heat": { "color": "heat", "icon": "icon:heat", "bold": true },
     "danger": { "color": "danger", "icon": "icon:danger", "bold": true },
-    "material": { "color": "material", "icon": "item:minecraft:cobblestone", "bold": true }
+    "material": { "color": "material", "icon": "icon:material", "bold": true }
   },
   "spacing": {
     "paragraph": 6,

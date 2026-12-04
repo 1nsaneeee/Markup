@@ -123,8 +123,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
                     ));
                 }
         );
-        // Place neatly to the left of the pin & close buttons in the title bar
-        pickerBtn.setPosAndSize(Math.max(24, this.width - 52), 4, 14, 14);
+        // Match FTB Quests' Pin/Close title-bar buttons (10x10 at y=4, 2px gap: close=w-12, pin=w-24, picker=w-36)
+        pickerBtn.setPosAndSize(Math.max(24, this.width - 36), 4, 10, 10);
         this.add(pickerBtn);
     }
 
