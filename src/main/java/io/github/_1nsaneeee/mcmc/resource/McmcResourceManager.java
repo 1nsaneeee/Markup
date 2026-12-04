@@ -17,36 +17,49 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Client-side resource manager loading external pack documents, globals.json, semantic tokens,
- * and JSON themes from assets/<ns>/mcmc/, with full F3+T reload cache invalidation.
+ * JSON themes, and FTB Quests bindings from BOTH:
+ *   1. Resource packs: assets/<ns>/mcmc/...
+ *   2. Local config directory (higher priority, no pack.mcmeta required): config/mcmc/... (namespace "local")
+ * Fully supports F3+T hot-reload cache invalidation.
  */
 public final class McmcResourceManager implements ResourceManagerReloadListener {
     public static final McmcResourceManager INSTANCE = new McmcResourceManager();
+    public static final String LOCAL_NAMESPACE = "local";
+    private static final Pattern LANG_PREFIX_PATTERN = Pattern.compile("^[a-z]{2}_[a-z]{2}/");
 
     private final ComponentRegistry componentRegistry = BuiltinComponents.createDefaultRegistry();
     private final AtomicInteger reloadGeneration = new AtomicInteger(0);
 
     private volatile VariableStore variableStore = VariableStore.EMPTY;
     private volatile SemanticTokenRegistry tokenRegistry = SemanticTokenRegistry.EMPTY;
+    private volatile FtbQuestsBindings ftbQuestsBindings = FtbQuestsBindings.EMPTY;
     private volatile Map<String, DocumentTheme> themes = Map.of(
             DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA,
             DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST
     );
-    // key: "<ns>:<relativePathUnderDocuments>" (e.g. "mcmc:zh_cn/demo" or "mcmc:demo") -> raw markdown
+    // key: "<ns>:<relativePathUnderDocuments>" (e.g. "mcmc:zh_cn/demo", "local:steam") -> raw markdown
     private volatile Map<String, String> rawDocuments = Map.of();
     private final Map<String, Document> compiledCache = new ConcurrentHashMap<>();
 
@@ -69,6 +82,10 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         return tokenRegistry;
     }
 
+    public FtbQuestsBindings ftbQuestsBindings() {
+        return ftbQuestsBindings;
+    }
+
     public List<DocumentTheme> availableThemes() {
         return new ArrayList<>(themes.values());
     }
@@ -80,19 +97,70 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         return themes.getOrDefault(themeId.trim(), DocumentTheme.VANILLA);
     }
 
+    /**
+     * Lists all deduplicated, language-stripped document IDs (e.g. "local:guide", "mcmc:demo") sorted alphabetically.
+     */
+    public List<String> listAvailableDocumentIds() {
+        Set<String> ids = new TreeSet<>();
+        for (String key : rawDocuments.keySet()) {
+            int colon = key.indexOf(':');
+            if (colon <= 0) {
+                continue;
+            }
+            String ns = key.substring(0, colon);
+            String rel = key.substring(colon + 1);
+            if (LANG_PREFIX_PATTERN.matcher(rel).find()) {
+                rel = rel.substring(6); // strip "<xx_yy>/"
+            }
+            if (!rel.isBlank()) {
+                ids.add(ns + ":" + rel);
+            }
+        }
+        return new ArrayList<>(ids);
+    }
+
     @Override
     public void onResourceManagerReload(ResourceManager resourceManager) {
         Map<String, Map<String, TypedValue>> globalsByNs = new LinkedHashMap<>();
         Map<String, SemanticToken> loadedTokens = new LinkedHashMap<>();
         Map<String, String> rawThemeJsons = new LinkedHashMap<>();
         Map<String, String> loadedDocs = new LinkedHashMap<>();
+        Map<String, FtbQuestsBindings.BindingEntry> loadedBindings = new LinkedHashMap<>();
 
-        // 1. Load assets/<ns>/mcmc/data/globals.json
-        Map<ResourceLocation, Resource> dataResources = resourceManager.listResources(
-                "mcmc/data",
-                rl -> rl.getPath().endsWith("/globals.json")
+        // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
+        loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings);
+
+        // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
+        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings);
+
+        this.variableStore = new VariableStore(globalsByNs);
+        this.tokenRegistry = new SemanticTokenRegistry(loadedTokens);
+        this.themes = ThemeJsonLoader.loadAll(rawThemeJsons);
+        this.rawDocuments = Map.copyOf(loadedDocs);
+        this.ftbQuestsBindings = new FtbQuestsBindings(loadedBindings);
+        this.compiledCache.clear();
+        int gen = this.reloadGeneration.incrementAndGet();
+
+        McmcMod.LOGGER.info(
+                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}",
+                gen,
+                loadedDocs.size(),
+                globalsByNs.size(),
+                loadedTokens.size(),
+                this.themes.size(),
+                loadedBindings.size()
         );
-        for (Map.Entry<ResourceLocation, Resource> entry : dataResources.entrySet()) {
+    }
+
+    private void loadFromResourcePacks(
+            ResourceManager resourceManager,
+            Map<String, Map<String, TypedValue>> globalsByNs,
+            Map<String, SemanticToken> loadedTokens,
+            Map<String, String> rawThemeJsons,
+            Map<String, String> loadedDocs,
+            Map<String, FtbQuestsBindings.BindingEntry> loadedBindings
+    ) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
@@ -103,12 +171,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // 2. Load assets/<ns>/mcmc/tokens/*.json
-        Map<ResourceLocation, Resource> tokenResources = resourceManager.listResources(
-                "mcmc/tokens",
-                rl -> rl.getPath().endsWith(".json")
-        );
-        for (Map.Entry<ResourceLocation, Resource> entry : tokenResources.entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/tokens", rl -> rl.getPath().endsWith(".json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             String tokenName = stripPrefixAndSuffix(rl.getPath(), "mcmc/tokens/", ".json");
             String tokenId = rl.getNamespace() + ":" + tokenName;
@@ -121,49 +184,110 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // 3. Load assets/<ns>/mcmc/themes/*.json
-        Map<ResourceLocation, Resource> themeResources = resourceManager.listResources(
-                "mcmc/themes",
-                rl -> rl.getPath().endsWith(".json")
-        );
-        for (Map.Entry<ResourceLocation, Resource> entry : themeResources.entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/themes", rl -> rl.getPath().endsWith(".json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             String themeName = stripPrefixAndSuffix(rl.getPath(), "mcmc/themes/", ".json");
             String themeId = rl.getNamespace() + ":" + themeName;
             readUtf8(entry.getValue()).ifPresent(json -> rawThemeJsons.put(themeId, json));
         }
 
-        // 4. Load assets/<ns>/mcmc/documents/**/*.md
-        Map<ResourceLocation, Resource> docResources = resourceManager.listResources(
-                "mcmc/documents",
-                rl -> rl.getPath().endsWith(".md")
-        );
-        for (Map.Entry<ResourceLocation, Resource> entry : docResources.entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/documents", rl -> rl.getPath().endsWith(".md")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             String relPath = stripPrefixAndSuffix(rl.getPath(), "mcmc/documents/", ".md");
-            String docKey = rl.getNamespace() + ":" + relPath;
-            readUtf8(entry.getValue()).ifPresent(md -> loadedDocs.put(docKey, md));
+            readUtf8(entry.getValue()).ifPresent(md -> loadedDocs.put(rl.getNamespace() + ":" + relPath, md));
         }
 
-        this.variableStore = new VariableStore(globalsByNs);
-        this.tokenRegistry = new SemanticTokenRegistry(loadedTokens);
-        this.themes = ThemeJsonLoader.loadAll(rawThemeJsons);
-        this.rawDocuments = Map.copyOf(loadedDocs);
-        this.compiledCache.clear();
-        int gen = this.reloadGeneration.incrementAndGet();
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/ftbquests.json")).entrySet()) {
+            ResourceLocation rl = entry.getKey();
+            readUtf8(entry.getValue()).ifPresent(json -> {
+                try {
+                    loadedBindings.putAll(FtbQuestsBindings.parseJson(rl.getNamespace(), json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse MCMC bindings at {}: {}", rl, ex.getMessage());
+                }
+            });
+        }
+    }
 
-        McmcMod.LOGGER.info(
-                "MCMC resources reloaded (gen={}): docs={}, globalsNamespaces={}, tokens={}, themes={}",
-                gen,
-                loadedDocs.size(),
-                globalsByNs.size(),
-                loadedTokens.size(),
-                this.themes.size()
-        );
+    private void loadFromConfigDirectory(
+            Map<String, Map<String, TypedValue>> globalsByNs,
+            Map<String, SemanticToken> loadedTokens,
+            Map<String, String> rawThemeJsons,
+            Map<String, String> loadedDocs,
+            Map<String, FtbQuestsBindings.BindingEntry> loadedBindings
+    ) {
+        Path root;
+        try {
+            root = FMLPaths.CONFIGDIR.get().resolve("mcmc");
+            Files.createDirectories(root.resolve("documents"));
+        } catch (Throwable ex) {
+            return;
+        }
+        if (!Files.isDirectory(root)) {
+            return;
+        }
+
+        // config/mcmc/data/globals.json -> namespace "local"
+        Path globalsFile = root.resolve("data").resolve("globals.json");
+        if (Files.isRegularFile(globalsFile)) {
+            readFileUtf8(globalsFile).ifPresent(json -> {
+                try {
+                    globalsByNs.put(LOCAL_NAMESPACE, VariableStore.parseGlobalsJson(json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse {}: {}", globalsFile, ex.getMessage());
+                }
+            });
+        }
+
+        // config/mcmc/tokens/*.json
+        Path tokensDir = root.resolve("tokens");
+        if (Files.isDirectory(tokensDir)) {
+            walkFiles(tokensDir, ".json").forEach(file -> {
+                String rel = normalizeRel(tokensDir, file, ".json");
+                String tokenId = LOCAL_NAMESPACE + ":" + rel;
+                readFileUtf8(file).ifPresent(json -> {
+                    try {
+                        loadedTokens.put(tokenId, SemanticToken.parseJson(tokenId, json));
+                    } catch (Exception ex) {
+                        McmcMod.LOGGER.warn("Failed to parse local token {}: {}", file, ex.getMessage());
+                    }
+                });
+            });
+        }
+
+        // config/mcmc/themes/*.json
+        Path themesDir = root.resolve("themes");
+        if (Files.isDirectory(themesDir)) {
+            walkFiles(themesDir, ".json").forEach(file -> {
+                String rel = normalizeRel(themesDir, file, ".json");
+                readFileUtf8(file).ifPresent(json -> rawThemeJsons.put(LOCAL_NAMESPACE + ":" + rel, json));
+            });
+        }
+
+        // config/mcmc/documents/**/*.md
+        Path docsDir = root.resolve("documents");
+        if (Files.isDirectory(docsDir)) {
+            walkFiles(docsDir, ".md").forEach(file -> {
+                String rel = normalizeRel(docsDir, file, ".md");
+                readFileUtf8(file).ifPresent(md -> loadedDocs.put(LOCAL_NAMESPACE + ":" + rel, md));
+            });
+        }
+
+        // config/mcmc/bindings/ftbquests.json
+        Path bindingsFile = root.resolve("bindings").resolve("ftbquests.json");
+        if (Files.isRegularFile(bindingsFile)) {
+            readFileUtf8(bindingsFile).ifPresent(json -> {
+                try {
+                    loadedBindings.putAll(FtbQuestsBindings.parseJson(LOCAL_NAMESPACE, json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse {}: {}", bindingsFile, ex.getMessage());
+                }
+            });
+        }
     }
 
     /**
-     * Loads and compiles a resource-pack document by id (e.g. "mcmc:demo"),
+     * Loads and compiles a document by id (e.g. "mcmc:demo" or "local:my_guide"),
      * resolving current language -> en_us -> language-agnostic fallback.
      */
     public Optional<Document> loadDocument(String documentId) {
@@ -219,6 +343,35 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             return byEnUs;
         }
         return rawDocuments.get(ns + ":" + path);
+    }
+
+    private static List<Path> walkFiles(Path dir, String suffix) {
+        List<Path> result = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(dir, 6)) {
+            stream.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(suffix))
+                    .forEach(result::add);
+        } catch (IOException ex) {
+            McmcMod.LOGGER.warn("Failed to scan local MCMC directory {}: {}", dir, ex.getMessage());
+        }
+        return result;
+    }
+
+    private static String normalizeRel(Path baseDir, Path file, String suffix) {
+        String rel = baseDir.relativize(file).toString().replace('\\', '/');
+        if (rel.toLowerCase(Locale.ROOT).endsWith(suffix)) {
+            rel = rel.substring(0, rel.length() - suffix.length());
+        }
+        return rel;
+    }
+
+    private static Optional<String> readFileUtf8(Path path) {
+        try {
+            return Optional.of(Files.readString(path, StandardCharsets.UTF_8));
+        } catch (IOException ex) {
+            McmcMod.LOGGER.warn("Failed to read local MCMC file {}: {}", path, ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     private static String currentClientLanguage() {
