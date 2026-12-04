@@ -32,15 +32,16 @@ class FtbQuestsHeaderParserTest {
     }
 
     @Test
-    void parsesExternalResourceReferenceWithThemeAndNamespace() {
+    void parsesExternalResourceReferenceWithThemeWidthAndNamespace() {
         Optional<FtbQuestsHeaderParser.ParsedHeader> opt = FtbQuestsHeaderParser.parse(List.of(
-                "#!mcmc resource=mcmc:demo theme=\"mcmc:industrial\" namespace=examplepack"
+                "#!mcmc resource=mcmc:demo theme=\"mcmc:industrial\" width=380 namespace=examplepack"
         ));
         assertTrue(opt.isPresent());
         FtbQuestsHeaderParser.ParsedHeader h = opt.get();
         assertTrue(h.isExternalResource());
         assertEquals("mcmc:demo", h.resourceId());
         assertEquals("mcmc:industrial", h.themeId());
+        assertEquals(380, h.preferredWidth());
         assertEquals("examplepack", h.namespace());
     }
 }

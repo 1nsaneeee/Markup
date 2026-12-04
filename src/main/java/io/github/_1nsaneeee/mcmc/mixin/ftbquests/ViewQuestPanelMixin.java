@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbquests.util.TextUtils;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsDocumentWidget;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsHeaderParser;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,17 +17,21 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Optional;
 
 /**
  * Optional FTB Quests host adapter mixin (only applied when ftbquests is loaded via McmcMixinPlugin).
- * Intercepts ViewQuestPanel.addDescriptionText only when quest raw description opts in with "#!mcmc".
+ * Intercepts ViewQuestPanel.addDescriptionText and adapts quest panel width only when quest opts in with "#!mcmc".
  * Any failure falls back safely to FTB Quests' native description rendering.
  */
 @Mixin(value = ViewQuestPanel.class, remap = false)
 public abstract class ViewQuestPanelMixin {
+    @Unique
+    private static final int MCMC_DEFAULT_QUEST_WIDTH = 340;
+
     @Shadow
     private Quest quest;
 
@@ -35,6 +40,24 @@ public abstract class ViewQuestPanelMixin {
 
     @Unique
     private FtbQuestsDocumentWidget mcmc$activeWidget;
+
+    @Redirect(
+            method = "addWidgets()V",
+            at = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/quest/Quest;getMinWidth()I")
+    )
+    private int mcmc$adaptQuestPanelWidth(Quest targetQuest) {
+        int original = targetQuest.getMinWidth();
+        Optional<FtbQuestsHeaderParser.ParsedHeader> headerOpt = FtbQuestsHeaderParser.parse(targetQuest.getRawDescription());
+        if (headerOpt.isEmpty()) {
+            return original;
+        }
+        int screenWidth = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int maxSafeWidth = Math.max(200, screenWidth - 40);
+        int requested = headerOpt.get().preferredWidth() > 0
+                ? headerOpt.get().preferredWidth()
+                : Math.max(original, MCMC_DEFAULT_QUEST_WIDTH);
+        return Math.min(requested, maxSafeWidth);
+    }
 
     @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true)
     private void mcmc$injectDocumentDescription(boolean canEdit, Component subtitle, CallbackInfo ci) {

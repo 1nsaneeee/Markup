@@ -19,6 +19,7 @@ public final class FtbQuestsHeaderParser {
             String resourceId,
             String themeId,
             String namespace,
+            int preferredWidth,
             String inlineBody
     ) {
         public boolean isExternalResource() {
@@ -42,6 +43,7 @@ public final class FtbQuestsHeaderParser {
         String resourceId = null;
         String themeId = null;
         String namespace = "mcmc";
+        int preferredWidth = 0;
 
         String rest = trimmed.length() > "#!mcmc".length() ? trimmed.substring("#!mcmc".length()).trim() : "";
         if (!rest.isEmpty()) {
@@ -59,6 +61,15 @@ public final class FtbQuestsHeaderParser {
                     case "resource", "src", "doc" -> resourceId = val;
                     case "theme" -> themeId = val;
                     case "namespace", "ns" -> namespace = val;
+                    case "width", "w" -> {
+                        try {
+                            int parsed = Integer.parseInt(val);
+                            if (parsed >= 160) {
+                                preferredWidth = Math.min(640, parsed);
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
                     default -> {
                     }
                 }
@@ -68,7 +79,7 @@ public final class FtbQuestsHeaderParser {
         String body = rawDescription.size() <= 1
                 ? ""
                 : String.join("\n", rawDescription.subList(1, rawDescription.size()));
-        return Optional.of(new ParsedHeader(resourceId, themeId, namespace, body));
+        return Optional.of(new ParsedHeader(resourceId, themeId, namespace, preferredWidth, body));
     }
 
     private static String stripQuotes(String s) {
