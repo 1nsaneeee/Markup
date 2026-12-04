@@ -1,0 +1,319 @@
+package io.github._1nsaneeee.mcmc.integration.ftbquests;
+
+import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
+import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+/**
+ * Visual external-document picker opened from FTB Quests edit mode.
+ * Lists all documents from config/mcmc/documents/ and resource packs, supports search, theme & width selection,
+ * one-click Quest ID copy, and writes a clean "#!mcmc resource=..." header back via FTB Quests' native sync.
+ */
+public final class SelectMcmcDocumentScreen extends Screen {
+    private static final int ITEM_HEIGHT = 18;
+
+    private final Screen returnScreen;
+    private final String questId;
+    private final String questTitle;
+    private final Consumer<List<String>> onApplyDescription;
+
+    private final List<String> allDocuments;
+    private final List<String> filteredDocuments = new ArrayList<>();
+    private final List<String> themeOptions = new ArrayList<>();
+
+    private EditBox searchBox;
+    private EditBox widthBox;
+    private Button bindButton;
+
+    private String selectedDocId;
+    private int selectedThemeIndex = 0; // 0 = default (host dark)
+    private double scrollOffset = 0.0;
+    private int maxScroll = 0;
+    private long lastClickMs = 0L;
+    private String lastClickedDoc;
+    private long copiedIdAtMs = 0L;
+
+    // Cached list viewport bounds for mouse interaction
+    private int listLeft;
+    private int listTop;
+    private int listWidth;
+    private int listHeight;
+
+    public SelectMcmcDocumentScreen(
+            Screen returnScreen,
+            String questId,
+            String questTitle,
+            FtbQuestsHeaderParser.ParsedHeader existing,
+            Consumer<List<String>> onApplyDescription
+    ) {
+        super(Component.literal("选择 MCMC 外部文档"));
+        this.returnScreen = returnScreen;
+        this.questId = questId == null ? "" : questId;
+        this.questTitle = questTitle == null ? "" : questTitle;
+        this.onApplyDescription = onApplyDescription;
+
+        this.allDocuments = McmcResourceManager.INSTANCE.listAvailableDocumentIds();
+        this.themeOptions.add(""); // index 0 -> host default
+        for (DocumentTheme theme : McmcResourceManager.INSTANCE.availableThemes()) {
+            this.themeOptions.add(theme.id());
+        }
+
+        if (existing != null) {
+            if (existing.isExternalResource()) {
+                this.selectedDocId = existing.resourceId();
+            }
+            if (existing.themeId() != null) {
+                int idx = this.themeOptions.indexOf(existing.themeId());
+                if (idx >= 0) {
+                    this.selectedThemeIndex = idx;
+                }
+            }
+        }
+        if (this.selectedDocId == null && !this.allDocuments.isEmpty()) {
+            this.selectedDocId = this.allDocuments.getFirst();
+        }
+        rebuildFilter("");
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        int panelW = Math.min(360, this.width - 28);
+        int panelH = Math.min(280, this.height - 28);
+        int left = (this.width - panelW) / 2;
+        int top = (this.height - panelH) / 2;
+
+        // Copy Quest ID button (for authors using bindings/ftbquests.json)
+        this.addRenderableWidget(
+                Button.builder(Component.literal("复制 ID"), btn -> {
+                            Minecraft.getInstance().keyboardHandler.setClipboard(this.questId);
+                            this.copiedIdAtMs = System.currentTimeMillis();
+                        })
+                        .bounds(left + panelW - 64, top + 8, 54, 16)
+                        .build()
+        );
+
+        // Search input
+        String prevQuery = this.searchBox != null ? this.searchBox.getValue() : "";
+        this.searchBox = new EditBox(this.font, left + 10, top + 30, panelW - 20, 18, Component.literal("搜索文档"));
+        this.searchBox.setHint(Component.literal("输入关键词过滤 (如 local: / mcmc:demo)"));
+        this.searchBox.setValue(prevQuery);
+        this.searchBox.setResponder(this::rebuildFilter);
+        this.addRenderableWidget(this.searchBox);
+        this.setInitialFocus(this.searchBox);
+
+        this.listLeft = left + 10;
+        this.listTop = top + 54;
+        this.listWidth = panelW - 20;
+        this.listHeight = Math.max(48, panelH - 114);
+
+        // Options row: Theme toggle + Width box
+        int optY = top + panelH - 54;
+        this.addRenderableWidget(
+                Button.builder(Component.literal(themeButtonLabel()), btn -> {
+                            this.selectedThemeIndex = (this.selectedThemeIndex + 1) % this.themeOptions.size();
+                            btn.setMessage(Component.literal(themeButtonLabel()));
+                        })
+                        .bounds(left + 10, optY, panelW - 110, 20)
+                        .build()
+        );
+
+        String prevWidth = this.widthBox != null ? this.widthBox.getValue() : "340";
+        this.widthBox = new EditBox(this.font, left + panelW - 62, optY + 1, 52, 18, Component.literal("宽度"));
+        this.widthBox.setMaxLength(4);
+        this.widthBox.setValue(prevWidth);
+        this.addRenderableWidget(this.widthBox);
+
+        // Action row: Bind / Unbind / Cancel
+        int btnY = top + panelH - 28;
+        int btnW = (panelW - 28) / 3;
+        this.bindButton = this.addRenderableWidget(
+                Button.builder(Component.literal("绑定到任务"), btn -> applyBinding())
+                        .bounds(left + 10, btnY, btnW, 20)
+                        .build()
+        );
+        this.bindButton.active = this.selectedDocId != null && !this.selectedDocId.isBlank();
+
+        this.addRenderableWidget(
+                Button.builder(Component.literal("解除绑定"), btn -> {
+                            this.onApplyDescription.accept(List.of());
+                            onClose();
+                        })
+                        .bounds(left + 14 + btnW, btnY, btnW, 20)
+                        .build()
+        );
+
+        this.addRenderableWidget(
+                Button.builder(Component.translatable("gui.cancel"), btn -> onClose())
+                        .bounds(left + 18 + btnW * 2, btnY, btnW, 20)
+                        .build()
+        );
+    }
+
+    private String themeButtonLabel() {
+        String id = this.themeOptions.get(this.selectedThemeIndex);
+        return id.isEmpty() ? "主题: 默认 (暗色宿主)" : "主题: " + id;
+    }
+
+    private void rebuildFilter(String query) {
+        this.filteredDocuments.clear();
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        for (String id : this.allDocuments) {
+            if (q.isEmpty() || id.toLowerCase(Locale.ROOT).contains(q)) {
+                this.filteredDocuments.add(id);
+            }
+        }
+        this.scrollOffset = 0.0;
+        if (this.bindButton != null) {
+            this.bindButton.active = this.selectedDocId != null && !this.selectedDocId.isBlank();
+        }
+    }
+
+    private void applyBinding() {
+        if (this.selectedDocId == null || this.selectedDocId.isBlank()) {
+            return;
+        }
+        StringBuilder header = new StringBuilder("#!mcmc resource=").append(this.selectedDocId);
+        String themeId = this.themeOptions.get(this.selectedThemeIndex);
+        if (!themeId.isEmpty()) {
+            header.append(" theme=").append(themeId);
+        }
+        if (this.widthBox != null) {
+            String rawW = this.widthBox.getValue().trim();
+            try {
+                int w = Integer.parseInt(rawW);
+                if (w >= 160 && w <= 640 && w != 340) {
+                    header.append(" width=").append(w);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        this.onApplyDescription.accept(List.of(header.toString()));
+        onClose();
+    }
+
+    @Override
+    public void onClose() {
+        Minecraft.getInstance().setScreen(this.returnScreen);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.maxScroll > 0 && isInsideList(mouseX, mouseY)) {
+            this.scrollOffset = Mth.clamp(this.scrollOffset - scrollY * ITEM_HEIGHT, 0.0, this.maxScroll);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && isInsideList(mouseX, mouseY)) {
+            int relY = (int) (mouseY - this.listTop + this.scrollOffset);
+            int idx = relY / ITEM_HEIGHT;
+            if (idx >= 0 && idx < this.filteredDocuments.size()) {
+                String clicked = this.filteredDocuments.get(idx);
+                this.selectedDocId = clicked;
+                if (this.bindButton != null) {
+                    this.bindButton.active = true;
+                }
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                long now = System.currentTimeMillis();
+                if (clicked.equals(this.lastClickedDoc) && (now - this.lastClickMs) < 350L) {
+                    applyBinding();
+                } else {
+                    this.lastClickedDoc = clicked;
+                    this.lastClickMs = now;
+                }
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private boolean isInsideList(double mx, double my) {
+        return mx >= this.listLeft && mx < this.listLeft + this.listWidth
+                && my >= this.listTop && my < this.listTop + this.listHeight;
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+
+        int panelW = Math.min(360, this.width - 28);
+        int panelH = Math.min(280, this.height - 28);
+        int left = (this.width - panelW) / 2;
+        int top = (this.height - panelH) / 2;
+
+        // Dark FTB-harmonized panel surface
+        graphics.fill(left, top, left + panelW, top + panelH, 0xF022252C);
+        graphics.renderOutline(left, top, panelW, panelH, 0xFF4B5263);
+
+        // Header title & Quest ID
+        String title = "绑定 MCMC 文档" + (this.questTitle.isEmpty() ? "" : " - " + this.questTitle);
+        graphics.drawString(this.font, title, left + 10, top + 8, 0xFFF2C97D, true);
+        boolean justCopied = (System.currentTimeMillis() - this.copiedIdAtMs) < 1500L;
+        String idLine = justCopied ? "已复制 Quest ID: " + this.questId : "ID: " + this.questId + " (目录: config/mcmc/documents/)";
+        graphics.drawString(this.font, idLine, left + 10, top + 19, justCopied ? 0xFF8BE28B : 0xFF9AA5B8, false);
+
+        // Width label
+        graphics.drawString(this.font, "宽:", left + panelW - 82, top + panelH - 48, 0xFFDCE2EC, false);
+
+        // Document list box
+        graphics.fill(this.listLeft, this.listTop, this.listLeft + this.listWidth, this.listTop + this.listHeight, 0xFF17191F);
+        graphics.renderOutline(this.listLeft, this.listTop, this.listWidth, this.listHeight, 0xFF3A404D);
+
+        int totalH = this.filteredDocuments.size() * ITEM_HEIGHT;
+        this.maxScroll = Math.max(0, totalH - this.listHeight);
+        this.scrollOffset = Mth.clamp(this.scrollOffset, 0.0, this.maxScroll);
+
+        graphics.enableScissor(this.listLeft + 1, this.listTop + 1, this.listLeft + this.listWidth - 1, this.listTop + this.listHeight - 1);
+        if (this.filteredDocuments.isEmpty()) {
+            graphics.drawString(this.font, "未找到匹配文档（将 .md 放入 config/mcmc/documents/ 后按 F3+T）", this.listLeft + 6, this.listTop + 8, 0xFF8A94A6, false);
+        } else {
+            for (int i = 0; i < this.filteredDocuments.size(); i++) {
+                String docId = this.filteredDocuments.get(i);
+                int rowY = this.listTop + i * ITEM_HEIGHT - (int) Math.round(this.scrollOffset);
+                if (rowY + ITEM_HEIGHT < this.listTop || rowY > this.listTop + this.listHeight) {
+                    continue;
+                }
+                boolean selected = docId.equals(this.selectedDocId);
+                boolean hovered = isInsideList(mouseX, mouseY) && mouseY >= rowY && mouseY < rowY + ITEM_HEIGHT;
+                if (selected) {
+                    graphics.fill(this.listLeft + 1, rowY, this.listLeft + this.listWidth - 1, rowY + ITEM_HEIGHT, 0xFF2F4766);
+                } else if (hovered) {
+                    graphics.fill(this.listLeft + 1, rowY, this.listLeft + this.listWidth - 1, rowY + ITEM_HEIGHT, 0xFF252A36);
+                }
+                int textColor = docId.startsWith("local:") ? 0xFFA5E087 : 0xFFE2E6EE;
+                graphics.drawString(this.font, docId, this.listLeft + 8, rowY + 5, textColor, false);
+            }
+        }
+        graphics.disableScissor();
+
+        // Scrollbar
+        if (this.maxScroll > 0) {
+            int trackX = this.listLeft + this.listWidth - 4;
+            int thumbH = Math.max(14, (int) ((double) this.listHeight / totalH * (this.listHeight - 4)));
+            int thumbY = this.listTop + 2 + (int) ((this.scrollOffset / this.maxScroll) * (this.listHeight - 4 - thumbH));
+            graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, 0xFF8A96AD);
+        }
+
+        // Re-render widgets on top of our panel background
+        for (var renderable : this.renderables) {
+            renderable.render(graphics, mouseX, mouseY, partialTick);
+        }
+    }
+}

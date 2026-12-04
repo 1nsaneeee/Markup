@@ -1,6 +1,9 @@
 package io.github._1nsaneeee.mcmc.mixin.ftbquests;
 
+import dev.ftb.mods.ftblibrary.icon.Icons;
 import dev.ftb.mods.ftblibrary.ui.BlankPanel;
+import dev.ftb.mods.ftblibrary.ui.Panel;
+import dev.ftb.mods.ftblibrary.ui.SimpleButton;
 import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftblibrary.ui.VerticalSpaceWidget;
 import dev.ftb.mods.ftbquests.client.gui.quests.ViewQuestPanel;
@@ -9,8 +12,12 @@ import dev.ftb.mods.ftbquests.util.TextUtils;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsDocumentWidget;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsHeaderParser;
+import io.github._1nsaneeee.mcmc.integration.ftbquests.SelectMcmcDocumentScreen;
+import io.github._1nsaneeee.mcmc.resource.FtbQuestsBindings;
+import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,11 +31,13 @@ import java.util.Optional;
 
 /**
  * Optional FTB Quests host adapter mixin (only applied when ftbquests is loaded via McmcMixinPlugin).
- * Intercepts ViewQuestPanel.addDescriptionText and adapts quest panel width only when quest opts in with "#!mcmc".
- * Any failure falls back safely to FTB Quests' native description rendering.
+ * - Resolves MCMC documents from explicit "#!mcmc" headers OR zero-intrusion bindings/ftbquests.json.
+ * - Adapts quest panel width automatically for MCMC quests.
+ * - Adds a visual document picker button in edit mode (invisible to normal players).
+ * - Renders hover tooltips & recipe bubbles outside FTB Quests' scissor clip.
  */
 @Mixin(value = ViewQuestPanel.class, remap = false)
-public abstract class ViewQuestPanelMixin {
+public abstract class ViewQuestPanelMixin extends Panel {
     @Unique
     private static final int MCMC_DEFAULT_QUEST_WIDTH = 340;
 
@@ -38,8 +47,37 @@ public abstract class ViewQuestPanelMixin {
     @Shadow
     private BlankPanel panelText;
 
+    @Shadow
+    private void syncQuestToServer() {
+    }
+
     @Unique
     private FtbQuestsDocumentWidget mcmc$activeWidget;
+
+    protected ViewQuestPanelMixin(Panel panel) {
+        super(panel);
+    }
+
+    @Unique
+    private Optional<FtbQuestsHeaderParser.ParsedHeader> mcmc$resolveQuestDocument(Quest targetQuest) {
+        if (targetQuest == null) {
+            return Optional.empty();
+        }
+        // Priority 1: explicit #!mcmc header in quest description (handwritten or bound via picker)
+        Optional<FtbQuestsHeaderParser.ParsedHeader> explicit = FtbQuestsHeaderParser.parse(targetQuest.getRawDescription());
+        if (explicit.isPresent()) {
+            return explicit;
+        }
+        // Priority 2: declarative zero-intrusion bindings/ftbquests.json matched by quest ID
+        Optional<FtbQuestsBindings.BindingEntry> bound = McmcResourceManager.INSTANCE.ftbQuestsBindings().resolve(targetQuest.getCodeString());
+        return bound.map(entry -> new FtbQuestsHeaderParser.ParsedHeader(
+                entry.resourceId(),
+                entry.themeId(),
+                entry.namespace(),
+                entry.preferredWidth(),
+                ""
+        ));
+    }
 
     @Redirect(
             method = "addWidgets()V",
@@ -47,7 +85,7 @@ public abstract class ViewQuestPanelMixin {
     )
     private int mcmc$adaptQuestPanelWidth(Quest targetQuest) {
         int original = targetQuest.getMinWidth();
-        Optional<FtbQuestsHeaderParser.ParsedHeader> headerOpt = FtbQuestsHeaderParser.parse(targetQuest.getRawDescription());
+        Optional<FtbQuestsHeaderParser.ParsedHeader> headerOpt = mcmc$resolveQuestDocument(targetQuest);
         if (headerOpt.isEmpty()) {
             return original;
         }
@@ -59,13 +97,44 @@ public abstract class ViewQuestPanelMixin {
         return Math.min(requested, maxSafeWidth);
     }
 
+    @Inject(method = "addWidgets()V", at = @At("TAIL"))
+    private void mcmc$addEditModeDocumentPickerButton(CallbackInfo ci) {
+        if (this.quest == null || this.quest.getQuestFile() == null || !this.quest.getQuestFile().canEdit()) {
+            return;
+        }
+        SimpleButton pickerBtn = new SimpleButton(
+                this,
+                Component.literal("绑定 MCMC 外部文档"),
+                Icons.BOOK,
+                (btn, mouseButton) -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    Screen currentScreen = mc.screen;
+                    Optional<FtbQuestsHeaderParser.ParsedHeader> currentHeader = mcmc$resolveQuestDocument(this.quest);
+                    mc.setScreen(new SelectMcmcDocumentScreen(
+                            currentScreen,
+                            this.quest.getCodeString(),
+                            this.quest.getTitle().getString(),
+                            currentHeader.orElse(null),
+                            newLines -> {
+                                this.quest.setRawDescription(newLines);
+                                this.syncQuestToServer();
+                                this.refreshWidgets();
+                            }
+                    ));
+                }
+        );
+        // Place neatly to the left of the pin & close buttons in the title bar
+        pickerBtn.setPosAndSize(Math.max(24, this.width - 52), 4, 14, 14);
+        this.add(pickerBtn);
+    }
+
     @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true)
     private void mcmc$injectDocumentDescription(boolean canEdit, Component subtitle, CallbackInfo ci) {
         this.mcmc$activeWidget = null;
         if (this.quest == null || this.panelText == null) {
             return;
         }
-        Optional<FtbQuestsHeaderParser.ParsedHeader> headerOpt = FtbQuestsHeaderParser.parse(this.quest.getRawDescription());
+        Optional<FtbQuestsHeaderParser.ParsedHeader> headerOpt = mcmc$resolveQuestDocument(this.quest);
         if (headerOpt.isEmpty()) {
             return;
         }

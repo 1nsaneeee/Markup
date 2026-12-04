@@ -32,9 +32,10 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 .\gradlew.bat runClient -PwithFtbQuests=true
 ```
 
-在 FTB Quests 任务描述第一行写入以下任一头部即可启用 MCMC 渲染（未写 `#!mcmc` 或发生异常时自动回退原生描述）：
-- 内联文档：`#!mcmc`（下方直接写 Markdown + 受控标签，默认自动将任务框放宽至 340px 适配排版）
-- 外部资源包引用：`#!mcmc resource=mcmc:demo`（可选 `theme=mcmc:industrial`、`width=380`、`namespace=examplepack`）
+在 FTB Quests 中有三种绑定外部文档的方式（均支持 `config/mcmc/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
+- **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、一键复制 Quest ID 或解绑）。
+- **零侵入映射表**：在 `config/mcmc/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
+- **手写头部**：任务描述首行写 `#!mcmc`（内联）或 `#!mcmc resource=local:guide theme=mcmc:industrial width=380`。
 
 > 本地代理配置：编辑项目根目录的 `local.properties`（已加入 `.gitignore`，模板见 `local.properties.example`），开启 `proxy.enabled=true` 并填写 `proxy.host` / `proxy.port` 后，直接运行 `.\gradlew.bat runClient` 等命令即自动生效。
 
