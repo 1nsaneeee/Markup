@@ -19,6 +19,7 @@ sourceSets.main.resources {
 }
 
 repositories {
+    mavenLocal()
     mavenCentral()
     maven {
         name = 'FTB Maven'
