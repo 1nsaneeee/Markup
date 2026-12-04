@@ -9,11 +9,9 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.document.syntax.CodeSyntaxHighlighter;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
+import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.TokenStyle;
-import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,15 +29,15 @@ public final class DocumentLayoutEngine {
     private DocumentLayoutEngine() {
     }
 
-    public static RenderTree layout(Document document, int maxWidth, Font font, DocumentTheme theme) {
-        return layoutBlocks(document.blocks(), maxWidth, font, theme);
+    public static RenderTree layout(Document document, int maxWidth, TextRenderBackend textBackend, DocumentTheme theme) {
+        return layoutBlocks(document.blocks(), maxWidth, textBackend, theme);
     }
 
-    public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, Font font, DocumentTheme theme) {
+    public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, TextRenderBackend textBackend, DocumentTheme theme) {
         int safeWidth = Math.max(60, maxWidth);
         List<RenderTree.DrawOp> ops = new ArrayList<>();
         List<RenderTree.HitRegion> hits = new ArrayList<>();
-        int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, font, theme, ops, hits);
+        int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, textBackend, theme, ops, hits);
         return new RenderTree(safeWidth, Math.max(0, cursorY), ops, hits);
     }
 
@@ -48,7 +46,7 @@ public final class DocumentLayoutEngine {
             int originX,
             int startY,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             List<RenderTree.DrawOp> ops,
             List<RenderTree.HitRegion> hits
@@ -74,7 +72,7 @@ public final class DocumentLayoutEngine {
             int x,
             int y,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             List<RenderTree.DrawOp> ops,
             List<RenderTree.HitRegion> hits
@@ -234,7 +232,7 @@ public final class DocumentLayoutEngine {
             int x,
             int y,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             List<RenderTree.DrawOp> ops,
             List<RenderTree.HitRegion> hits
@@ -244,6 +242,7 @@ public final class DocumentLayoutEngine {
         String lang = CodeSyntaxHighlighter.normalizeLanguage(codeBlock.info());
         String literal = codeBlock.literal() == null ? "" : codeBlock.literal().stripTrailing();
         String[] rawLines = literal.isEmpty() ? new String[]{""} : literal.split("\n", -1);
+        TextStyle codeStyle = TextStyle.PLAIN.withCode(true);
 
         List<List<CodeSyntaxHighlighter.Token>> wrappedTokenLines = new ArrayList<>();
         for (String rawLine : rawLines) {
@@ -255,7 +254,7 @@ public final class DocumentLayoutEngine {
             List<CodeSyntaxHighlighter.Token> curLine = new ArrayList<>();
             int curW = 0;
             for (CodeSyntaxHighlighter.Token tok : tokens) {
-                int tw = font.width(tok.text());
+                int tw = font.measureWidth(tok.text(), codeStyle, theme, 1.0f);
                 if (curW > 0 && curW + tw > innerW) {
                     wrappedTokenLines.add(curLine);
                     curLine = new ArrayList<>();
@@ -268,7 +267,7 @@ public final class DocumentLayoutEngine {
                     StringBuilder part = new StringBuilder();
                     for (int k = 0; k < tok.text().length(); k++) {
                         char c = tok.text().charAt(k);
-                        if (!part.isEmpty() && curW + font.width(part.toString() + c) > innerW) {
+                        if (!part.isEmpty() && curW + font.measureWidth(part.toString() + c, codeStyle, theme, 1.0f) > innerW) {
                             curLine.add(new CodeSyntaxHighlighter.Token(part.toString(), tok.kind()));
                             wrappedTokenLines.add(curLine);
                             curLine = new ArrayList<>();
@@ -280,7 +279,7 @@ public final class DocumentLayoutEngine {
                     if (!part.isEmpty()) {
                         String rem = part.toString();
                         curLine.add(new CodeSyntaxHighlighter.Token(rem, tok.kind()));
-                        curW += font.width(rem);
+                        curW += font.measureWidth(rem, codeStyle, theme, 1.0f);
                     }
                 }
             }
@@ -304,7 +303,7 @@ public final class DocumentLayoutEngine {
         }
 
         String copyLabel = "Copy";
-        int copyBtnW = font.width(copyLabel) + 8;
+        int copyBtnW = font.measureWidth(copyLabel, TextStyle.PLAIN, theme, 1.0f) + 8;
         int copyBtnH = 11;
         int copyBtnX = x + maxWidth - pad - copyBtnW;
         int copyBtnY = y + 2;
@@ -321,8 +320,8 @@ public final class DocumentLayoutEngine {
         for (List<CodeSyntaxHighlighter.Token> tokenLine : wrappedTokenLines) {
             int drawX = x + pad;
             for (CodeSyntaxHighlighter.Token tok : tokenLine) {
-                ops.add(new RenderTree.DrawOp.TextRun(drawX, lineY, tok.text(), TextStyle.PLAIN.withCode(true), theme.syntaxColor(tok.kind()), false, 1.0f));
-                drawX += font.width(tok.text());
+                ops.add(new RenderTree.DrawOp.TextRun(drawX, lineY, tok.text(), codeStyle, theme.syntaxColor(tok.kind()), false, 1.0f));
+                drawX += font.measureWidth(tok.text(), codeStyle, theme, 1.0f);
             }
             lineY += 10;
         }
@@ -334,7 +333,7 @@ public final class DocumentLayoutEngine {
             int x,
             int y,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             List<RenderTree.DrawOp> ops,
             List<RenderTree.HitRegion> hits
@@ -432,7 +431,7 @@ public final class DocumentLayoutEngine {
             int startX,
             int startY,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             int defaultColor,
             float textScale,
@@ -480,7 +479,7 @@ public final class DocumentLayoutEngine {
             int curX = startX;
             for (FlowPiece p : line) {
                 if (p instanceof FlowPiece.TextPiece tp) {
-                    int textH = Math.round(9 * tp.scale());
+                    int textH = font.lineHeight(theme, tp.scale());
                     int py = curY + Math.max(0, (lineHeight - textH) / 2);
                     if (tp.style().code()) {
                         ops.add(new RenderTree.DrawOp.Rect(curX - 1, py - 1, tp.width() + 2, textH + 2, theme.codeBg()));
@@ -531,7 +530,7 @@ public final class DocumentLayoutEngine {
             HoverAttachment inheritedHover,
             ClickAttachment inheritedClick,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             int defaultColor,
             float textScale,
@@ -612,7 +611,7 @@ public final class DocumentLayoutEngine {
             HoverAttachment hover,
             ClickAttachment click,
             int maxWidth,
-            Font font,
+            TextRenderBackend font,
             DocumentTheme theme,
             int color,
             float textScale,
@@ -661,18 +660,6 @@ public final class DocumentLayoutEngine {
         }
     }
 
-    public static Style buildMcStyle(TextStyle style, DocumentTheme theme) {
-        Style mcStyle = Style.EMPTY
-                .withBold(style.bold())
-                .withItalic(style.italic())
-                .withStrikethrough(style.strikethrough())
-                .withUnderlined(style.underline());
-        if (theme != null && theme.fontId() != null) {
-            mcStyle = mcStyle.withFont(theme.fontId());
-        }
-        return mcStyle;
-    }
-
     private static int findFirstTextBaselineY(List<RenderTree.DrawOp> ops, int startIdx, int fallbackY) {
         for (int i = startIdx; i < ops.size(); i++) {
             if (ops.get(i) instanceof RenderTree.DrawOp.TextRun run) {
@@ -682,9 +669,8 @@ public final class DocumentLayoutEngine {
         return fallbackY;
     }
 
-    private static int measureStyledWidth(Font font, String text, TextStyle style, DocumentTheme theme, float textScale) {
-        int rawWidth = font.width(Component.literal(text).withStyle(buildMcStyle(style, theme)));
-        return Math.round(rawWidth * textScale);
+    private static int measureStyledWidth(TextRenderBackend font, String text, TextStyle style, DocumentTheme theme, float textScale) {
+        return font.measureWidth(text, style, theme, textScale);
     }
 
     private static boolean isCjkOrBreakable(char c) {

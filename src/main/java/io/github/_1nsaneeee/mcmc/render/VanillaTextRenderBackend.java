@@ -1,0 +1,92 @@
+package io.github._1nsaneeee.mcmc.render;
+
+import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
+import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+
+/**
+ * Default TextRenderBackend backed by Minecraft's native Font (respecting player resource packs and theme.fontId).
+ */
+public final class VanillaTextRenderBackend implements TextRenderBackend {
+    public static final VanillaTextRenderBackend INSTANCE = new VanillaTextRenderBackend();
+    private static volatile TextRenderBackend defaultBackend = INSTANCE;
+
+    private VanillaTextRenderBackend() {
+    }
+
+    public static TextRenderBackend getDefault() {
+        return defaultBackend;
+    }
+
+    public static void setDefault(TextRenderBackend backend) {
+        defaultBackend = backend != null ? backend : INSTANCE;
+    }
+
+    @Override
+    public String id() {
+        return "mcmc:vanilla_font";
+    }
+
+    @Override
+    public int measureWidth(String text, TextStyle style, DocumentTheme theme, float scale) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        Font font = Minecraft.getInstance().font;
+        int raw = font.width(Component.literal(text).withStyle(buildMcStyle(style, theme)));
+        return Math.round(raw * scale);
+    }
+
+    @Override
+    public int lineHeight(DocumentTheme theme, float scale) {
+        return Math.max(9, Math.round(9 * scale));
+    }
+
+    @Override
+    public void draw(
+            GuiGraphics graphics,
+            String text,
+            int x,
+            int y,
+            TextStyle style,
+            DocumentTheme theme,
+            int color,
+            boolean dropShadow,
+            float scale
+    ) {
+        Font font = Minecraft.getInstance().font;
+        Style mcStyle = buildMcStyle(style, theme);
+        MutableComponent comp = Component.literal(text).withStyle(mcStyle);
+        if (style.code() && !style.bold() && !style.italic()) {
+            comp = comp.withStyle(ChatFormatting.RESET).withStyle(mcStyle);
+        }
+
+        if (Math.abs(scale - 1.0f) > 0.01f) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(x, y, 0);
+            graphics.pose().scale(scale, scale, 1.0f);
+            graphics.drawString(font, comp, 0, 0, color, dropShadow);
+            graphics.pose().popPose();
+        } else {
+            graphics.drawString(font, comp, x, y, color, dropShadow);
+        }
+    }
+
+    public static Style buildMcStyle(TextStyle style, DocumentTheme theme) {
+        Style mcStyle = Style.EMPTY
+                .withBold(style.bold())
+                .withItalic(style.italic())
+                .withStrikethrough(style.strikethrough())
+                .withUnderlined(style.underline());
+        if (theme != null && theme.fontId() != null) {
+            mcStyle = mcStyle.withFont(theme.fontId());
+        }
+        return mcStyle;
+    }
+}

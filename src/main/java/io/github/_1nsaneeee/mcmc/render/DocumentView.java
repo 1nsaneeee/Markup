@@ -3,19 +3,15 @@ package io.github._1nsaneeee.mcmc.render;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
-import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.document.layout.DocumentLayoutEngine;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -38,12 +34,14 @@ public final class DocumentView {
     private Document document;
     private DocumentTheme theme = DocumentTheme.VANILLA;
     private TooltipSurfaceRenderer tooltipSurface = VanillaTooltipSurfaceRenderer.INSTANCE;
+    private TextRenderBackend textBackend = VanillaTextRenderBackend.getDefault();
     private Consumer<String> onDocumentLinkClick;
 
     private RenderTree cachedTree;
     private String cachedHash;
     private int cachedWidth = -1;
     private String cachedThemeId;
+    private String cachedTextBackendId;
 
     private double scrollOffset = 0.0;
     private int maxScroll = 0;
@@ -79,6 +77,14 @@ public final class DocumentView {
 
     public void setTooltipSurfaceRenderer(TooltipSurfaceRenderer renderer) {
         this.tooltipSurface = renderer != null ? renderer : VanillaTooltipSurfaceRenderer.INSTANCE;
+    }
+
+    public void setTextRenderBackend(TextRenderBackend backend) {
+        TextRenderBackend next = backend != null ? backend : VanillaTextRenderBackend.getDefault();
+        if (!Objects.equals(this.textBackend.id(), next.id())) {
+            this.textBackend = next;
+            this.cachedTree = null;
+        }
     }
 
     public void setOnDocumentLinkClick(Consumer<String> handler) {
@@ -129,7 +135,7 @@ public final class DocumentView {
 
         Font font = Minecraft.getInstance().font;
         int contentWidth = Math.max(40, width - 10);
-        RenderTree tree = ensureLayout(contentWidth, font);
+        RenderTree tree = ensureLayout(contentWidth);
 
         this.maxScroll = Math.max(0, tree.totalHeight() - height);
         this.scrollOffset = Mth.clamp(this.scrollOffset, 0.0, this.maxScroll);
@@ -138,7 +144,7 @@ public final class DocumentView {
         int originY = y - (int) Math.round(this.scrollOffset);
 
         graphics.enableScissor(x, y, x + width, y + height);
-        executeRenderTree(graphics, font, this.theme, tree, originX, originY, this.frameRecipeSlotHits);
+        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY, this.frameRecipeSlotHits);
         graphics.disableScissor();
 
         // Scrollbar indicator
@@ -243,13 +249,13 @@ public final class DocumentView {
                     null
             );
         } else if (hover instanceof HoverAttachment.DocumentTooltip docTooltip) {
-            RenderTree subTree = DocumentLayoutEngine.layoutBlocks(docTooltip.blocks(), TOOLTIP_MAX_WIDTH, font, DocumentTheme.VANILLA);
-            int contentW = computeTightContentWidth(subTree, DocumentTheme.VANILLA);
+            RenderTree subTree = DocumentLayoutEngine.layoutBlocks(docTooltip.blocks(), TOOLTIP_MAX_WIDTH, this.textBackend, DocumentTheme.VANILLA);
+            int contentW = computeTightContentWidth(subTree, this.textBackend, DocumentTheme.VANILLA);
             int boxW = Math.max(20, contentW) + TOOLTIP_PADDING * 2;
             int boxH = Math.max(14, subTree.totalHeight()) + TOOLTIP_PADDING * 2;
             BubblePos pos = computeBubblePosition(trigger, boxW, boxH, screenWidth, screenHeight, mouseX, mouseY);
             this.tooltipSurface.renderSurface(graphics, pos.x(), pos.y(), boxW, boxH, pos.pointerOnLeft(), pos.pointerY());
-            executeRenderTree(graphics, font, DocumentTheme.VANILLA, subTree, pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING, null);
+            executeRenderTree(graphics, font, this.textBackend, DocumentTheme.VANILLA, subTree, pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING, null);
         }
 
         graphics.pose().popPose();
@@ -287,17 +293,16 @@ public final class DocumentView {
         return new BubblePos(bx, by, pointerOnLeft, triggerMidY);
     }
 
-    private static int computeTightContentWidth(RenderTree tree, DocumentTheme theme) {
+    private static int computeTightContentWidth(RenderTree tree, TextRenderBackend textBackend, DocumentTheme theme) {
         int maxRight = 0;
-        Font font = Minecraft.getInstance().font;
         for (RenderTree.DrawOp op : tree.ops()) {
             if (op instanceof RenderTree.DrawOp.Rect r) {
                 maxRight = Math.max(maxRight, r.x() + r.width());
             } else if (op instanceof RenderTree.DrawOp.Outline o) {
                 maxRight = Math.max(maxRight, o.x() + o.width());
             } else if (op instanceof RenderTree.DrawOp.TextRun t) {
-                int w = font.width(Component.literal(t.text()).withStyle(DocumentLayoutEngine.buildMcStyle(t.style(), theme)));
-                maxRight = Math.max(maxRight, t.x() + Math.round(w * t.scale()));
+                int w = textBackend.measureWidth(t.text(), t.style(), theme, t.scale());
+                maxRight = Math.max(maxRight, t.x() + w);
             } else if (op instanceof RenderTree.DrawOp.ItemDraw item) {
                 int s = Math.round((item.slotFrame() ? 18 : 16) * item.scale());
                 maxRight = Math.max(maxRight, item.x() + s);
@@ -313,23 +318,26 @@ public final class DocumentView {
         return maxRight > 0 ? Math.min(tree.width(), maxRight) : tree.width();
     }
 
-    private RenderTree ensureLayout(int width, Font font) {
+    private RenderTree ensureLayout(int width) {
         if (this.cachedTree != null
                 && this.cachedWidth == width
                 && Objects.equals(this.cachedHash, this.document.sourceHash())
-                && Objects.equals(this.cachedThemeId, this.theme.id())) {
+                && Objects.equals(this.cachedThemeId, this.theme.id())
+                && Objects.equals(this.cachedTextBackendId, this.textBackend.id())) {
             return this.cachedTree;
         }
-        this.cachedTree = DocumentLayoutEngine.layout(this.document, width, font, this.theme);
+        this.cachedTree = DocumentLayoutEngine.layout(this.document, width, this.textBackend, this.theme);
         this.cachedWidth = width;
         this.cachedHash = this.document.sourceHash();
         this.cachedThemeId = this.theme.id();
+        this.cachedTextBackendId = this.textBackend.id();
         return this.cachedTree;
     }
 
     private static void executeRenderTree(
             GuiGraphics graphics,
             Font font,
+            TextRenderBackend textBackend,
             DocumentTheme theme,
             RenderTree tree,
             int originX,
@@ -354,7 +362,17 @@ public final class DocumentView {
                         outline.color()
                 );
             } else if (op instanceof RenderTree.DrawOp.TextRun textRun) {
-                drawStyledText(graphics, font, theme, textRun, originX, originY);
+                textBackend.draw(
+                        graphics,
+                        textRun.text(),
+                        originX + textRun.x(),
+                        originY + textRun.y(),
+                        textRun.style(),
+                        theme,
+                        textRun.color(),
+                        textRun.dropShadow(),
+                        textRun.scale()
+                );
             } else if (op instanceof RenderTree.DrawOp.ItemDraw itemDraw) {
                 drawItem(graphics, font, theme, itemDraw, originX, originY);
             } else if (op instanceof RenderTree.DrawOp.RecipeDraw recipeDraw) {
@@ -386,27 +404,6 @@ public final class DocumentView {
             } else if (op instanceof RenderTree.DrawOp.IconDraw iconDraw) {
                 drawSemanticIcon(graphics, iconDraw, originX, originY);
             }
-        }
-    }
-
-    private static void drawStyledText(GuiGraphics graphics, Font font, DocumentTheme theme, RenderTree.DrawOp.TextRun run, int originX, int originY) {
-        TextStyle s = run.style();
-        Style mcStyle = DocumentLayoutEngine.buildMcStyle(s, theme);
-        MutableComponent comp = Component.literal(run.text()).withStyle(mcStyle);
-        if (s.code() && !s.bold() && !s.italic()) {
-            comp = comp.withStyle(ChatFormatting.RESET).withStyle(mcStyle);
-        }
-
-        int drawX = originX + run.x();
-        int drawY = originY + run.y();
-        if (Math.abs(run.scale() - 1.0f) > 0.01f) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(drawX, drawY, 0);
-            graphics.pose().scale(run.scale(), run.scale(), 1.0f);
-            graphics.drawString(font, comp, 0, 0, run.color(), run.dropShadow());
-            graphics.pose().popPose();
-        } else {
-            graphics.drawString(font, comp, drawX, drawY, run.color(), run.dropShadow());
         }
     }
 
