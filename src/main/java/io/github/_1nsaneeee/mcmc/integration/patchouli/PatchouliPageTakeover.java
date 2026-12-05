@@ -1,0 +1,368 @@
+package io.github._1nsaneeee.mcmc.integration.patchouli;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import io.github._1nsaneeee.mcmc.McmcMod;
+import io.github._1nsaneeee.mcmc.document.ir.Document;
+import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsHeaderParser;
+import io.github._1nsaneeee.mcmc.render.DocumentView;
+import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
+import io.github._1nsaneeee.mcmc.resource.PatchouliBindings;
+import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
+import vazkii.patchouli.client.book.BookEntry;
+import vazkii.patchouli.client.book.BookPage;
+import vazkii.patchouli.client.book.gui.GuiBook;
+import vazkii.patchouli.client.book.gui.GuiBookEntry;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.WeakHashMap;
+
+/**
+ * Host controller for intrusive Patchouli page takeover.
+ * Supports three opt-in takeover sources (in priority order):
+ *   1. Custom page type "mcmc:document" (PageMcmcDocument)
+ *   2. Declarative bindings in assets/<ns>/mcmc/bindings/patchouli.json or config/mcmc/bindings/patchouli.json
+ *   3. Opt-in "#!mcmc" header inside any Patchouli page's "text" field
+ *
+ * Non-opted-in Patchouli pages remain 100% untouched.
+ */
+public final class PatchouliPageTakeover {
+    private static final int DOUBLE_PAGE_WIDTH = GuiBook.FULL_WIDTH - GuiBook.LEFT_PAGE_X * 2;
+    private static final Map<GuiBookEntry, EntryHostState> HOST_STATES = new WeakHashMap<>();
+
+    private PatchouliPageTakeover() {
+    }
+
+    public record TakeoverSpec(
+            String resourceId,
+            String inlineMarkdown,
+            String themeId,
+            String namespace,
+            boolean spanBoth
+    ) {
+        public boolean isExternalResource() {
+            return resourceId != null && !resourceId.isBlank();
+        }
+    }
+
+    private static final class PageSlotState {
+        private BookPage boundPage;
+        private int boundPageIndex = -1;
+        private int lastReloadGen = -1;
+        private String activeDocOverride;
+        private TakeoverSpec spec;
+        private final DocumentView view = new DocumentView();
+        private int x;
+        private int y;
+        private int width;
+        private int height;
+        private boolean renderedThisFrame;
+
+        boolean contains(double mouseX, double mouseY) {
+            return this.renderedThisFrame
+                    && mouseX >= this.x && mouseX < this.x + this.width
+                    && mouseY >= this.y && mouseY < this.y + this.height;
+        }
+    }
+
+    private static final class EntryHostState {
+        private final PageSlotState left = new PageSlotState();
+        private final PageSlotState right = new PageSlotState();
+    }
+
+    /**
+     * Intercepts GuiBookEntry.drawPage(...).
+     * Returns true if MCMC handled (or suppressed) this page and vanilla rendering should be cancelled.
+     */
+    public static boolean onDrawPage(
+            GuiBookEntry gui,
+            BookPage leftPage,
+            BookPage rightPage,
+            BookPage targetPage,
+            GuiGraphics graphics,
+            int mouseX,
+            int mouseY
+    ) {
+        if (gui == null || targetPage == null) {
+            return false;
+        }
+        EntryHostState host = HOST_STATES.computeIfAbsent(gui, k -> new EntryHostState());
+        boolean isLeft = targetPage == leftPage;
+        boolean isRight = targetPage == rightPage;
+        if (!isLeft && !isRight) {
+            return false;
+        }
+
+        int spread = gui.getSpread();
+        int leftIndex = spread * 2;
+        int rightIndex = leftIndex + 1;
+
+        if (isLeft) {
+            host.left.renderedThisFrame = false;
+            host.right.renderedThisFrame = false;
+        }
+
+        // If the left page spans across both pages, suppress rendering of the right page entirely
+        if (isRight && leftPage != null) {
+            Optional<TakeoverSpec> leftSpec = resolveSpec(gui.getEntry(), leftPage, leftIndex);
+            if (leftSpec.isPresent() && leftSpec.get().spanBoth()) {
+                host.right.renderedThisFrame = false;
+                return true;
+            }
+        }
+
+        int pageIndex = isLeft ? leftIndex : rightIndex;
+        Optional<TakeoverSpec> specOpt = resolveSpec(gui.getEntry(), targetPage, pageIndex);
+        if (specOpt.isEmpty()) {
+            PageSlotState slot = isLeft ? host.left : host.right;
+            slot.renderedThisFrame = false;
+            return false;
+        }
+
+        TakeoverSpec spec = specOpt.get();
+        PageSlotState slot = isLeft ? host.left : host.right;
+        syncSlot(gui, slot, targetPage, pageIndex, spec);
+
+        int drawX = targetPage.left;
+        int drawY = targetPage.top;
+        int drawW = (isLeft && spec.spanBoth()) ? DOUBLE_PAGE_WIDTH : GuiBook.PAGE_WIDTH;
+        int drawH = GuiBook.PAGE_HEIGHT;
+
+        slot.x = drawX;
+        slot.y = drawY;
+        slot.width = drawW;
+        slot.height = drawH;
+        slot.renderedThisFrame = true;
+
+        try {
+            slot.view.render(graphics, drawX, drawY, drawW, drawH, mouseX, mouseY);
+        } catch (Throwable ex) {
+            McmcMod.LOGGER.error("MCMC failed to render Patchouli page {}#{}: {}",
+                    gui.getEntry() != null ? gui.getEntry().getId() : "unknown", pageIndex, ex.getMessage(), ex);
+            slot.renderedThisFrame = false;
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Suppresses Patchouli's right-page filler graphic when the left page is an MCMC span="both" document.
+     */
+    public static boolean isLeftSpanningBoth(GuiBookEntry gui, BookPage leftPage) {
+        if (gui == null || leftPage == null) {
+            return false;
+        }
+        Optional<TakeoverSpec> leftSpec = resolveSpec(gui.getEntry(), leftPage, gui.getSpread() * 2);
+        return leftSpec.isPresent() && leftSpec.get().spanBoth();
+    }
+
+    /**
+     * Renders hover overlays (item tooltips, recipe popups, copy feedback) above both book pages.
+     */
+    public static void onDrawForegroundOverlay(GuiBookEntry gui, GuiGraphics graphics, int mouseX, int mouseY) {
+        EntryHostState host = HOST_STATES.get(gui);
+        if (host == null) {
+            return;
+        }
+        if (host.left.renderedThisFrame) {
+            host.left.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
+        }
+        if (host.right.renderedThisFrame) {
+            host.right.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
+        }
+    }
+
+    public static boolean onMouseClicked(GuiBookEntry gui, double mouseX, double mouseY, int button) {
+        EntryHostState host = HOST_STATES.get(gui);
+        if (host == null) {
+            return false;
+        }
+        if (host.left.contains(mouseX, mouseY) && host.left.view.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+        return host.right.contains(mouseX, mouseY) && host.right.view.mouseClicked(mouseX, mouseY, button);
+    }
+
+    public static boolean onMouseScrolled(GuiBookEntry gui, double scaledMouseX, double scaledMouseY, double scrollY) {
+        EntryHostState host = HOST_STATES.get(gui);
+        if (host == null) {
+            return false;
+        }
+        if (host.left.contains(scaledMouseX, scaledMouseY) && host.left.view.mouseScrolled(scrollY)) {
+            return true;
+        }
+        return host.right.contains(scaledMouseX, scaledMouseY) && host.right.view.mouseScrolled(scrollY);
+    }
+
+    public static boolean onKeyPressed(GuiBookEntry gui, int keyCode, int scanCode, int modifiers) {
+        EntryHostState host = HOST_STATES.get(gui);
+        if (host == null) {
+            return false;
+        }
+        if (host.left.renderedThisFrame && host.left.view.keyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        return host.right.renderedThisFrame && host.right.view.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    public static Optional<TakeoverSpec> resolveSpec(BookEntry entry, BookPage page, int pageIndex) {
+        if (page == null) {
+            return Optional.empty();
+        }
+
+        // 1. Explicit custom page type "mcmc:document"
+        if (page instanceof PageMcmcDocument mcmcPage) {
+            return Optional.of(new TakeoverSpec(
+                    mcmcPage.resolvedResourceId(),
+                    mcmcPage.resolvedInlineMarkdown(),
+                    mcmcPage.resolvedThemeId(),
+                    mcmcPage.resolvedNamespace(),
+                    mcmcPage.isSpanBoth()
+            ));
+        }
+
+        // 2. Zero-intrusion declarative bindings (config/mcmc/bindings/patchouli.json or resource packs)
+        if (entry != null && entry.getId() != null) {
+            Optional<PatchouliBindings.BindingEntry> bound = McmcResourceManager.INSTANCE
+                    .patchouliBindings()
+                    .resolve(entry.getId().toString(), pageIndex);
+            if (bound.isPresent()) {
+                PatchouliBindings.BindingEntry b = bound.get();
+                return Optional.of(new TakeoverSpec(b.resourceId(), "", b.themeId(), b.namespace(), b.spanBoth()));
+            }
+        }
+
+        // 3. Opt-in "#!mcmc" header in page JSON "text" field
+        String rawText = extractSourceText(page.sourceObject);
+        if (rawText != null && rawText.trim().startsWith("#!mcmc")) {
+            List<String> lines = Arrays.asList(rawText.replace("\r\n", "\n").split("\n", -1));
+            Optional<FtbQuestsHeaderParser.ParsedHeader> parsedOpt = FtbQuestsHeaderParser.parse(lines);
+            if (parsedOpt.isPresent()) {
+                FtbQuestsHeaderParser.ParsedHeader parsed = parsedOpt.get();
+                boolean spanBoth = hasSpanBothFlag(lines.getFirst());
+                return Optional.of(new TakeoverSpec(
+                        parsed.resourceId(),
+                        parsed.inlineBody(),
+                        parsed.themeId(),
+                        parsed.namespace(),
+                        spanBoth
+                ));
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    private static void syncSlot(
+            GuiBookEntry gui,
+            PageSlotState slot,
+            BookPage page,
+            int pageIndex,
+            TakeoverSpec spec
+    ) {
+        int gen = McmcResourceManager.INSTANCE.reloadGeneration();
+        boolean pageChanged = slot.boundPage != page || slot.boundPageIndex != pageIndex;
+        boolean specChanged = !Objects.equals(slot.spec, spec);
+        if (!pageChanged && !specChanged && slot.lastReloadGen == gen) {
+            return;
+        }
+        if (pageChanged) {
+            slot.activeDocOverride = null;
+        }
+        slot.boundPage = page;
+        slot.boundPageIndex = pageIndex;
+        slot.spec = spec;
+        slot.lastReloadGen = gen;
+
+        DocumentTheme theme = (spec.themeId() != null && !spec.themeId().isBlank())
+                ? McmcResourceManager.INSTANCE.getTheme(spec.themeId())
+                : DocumentTheme.VANILLA;
+        slot.view.setTheme(theme);
+        slot.view.setOnDocumentLinkClick(target -> handleLinkClick(gui, slot, target));
+
+        Document doc = resolveDocument(spec, slot.activeDocOverride);
+        slot.view.setDocument(doc);
+    }
+
+    private static Document resolveDocument(TakeoverSpec spec, String activeDocOverride) {
+        String targetRes = (activeDocOverride != null && !activeDocOverride.isBlank())
+                ? activeDocOverride
+                : spec.resourceId();
+        if (targetRes != null && !targetRes.isBlank()) {
+            return McmcResourceManager.INSTANCE.loadDocument(targetRes)
+                    .orElseGet(() -> McmcResourceManager.INSTANCE.compileSource(
+                            "## Missing MCMC Document\n\nResource `" + targetRes + "` was not found.",
+                            spec.namespace()
+                    ));
+        }
+        return McmcResourceManager.INSTANCE.compileSource(
+                spec.inlineMarkdown(),
+                spec.namespace()
+        );
+    }
+
+    private static void handleLinkClick(GuiBookEntry gui, PageSlotState slot, String target) {
+        if (target == null || target.isBlank()) {
+            return;
+        }
+        String trimmed = target.trim();
+        if (trimmed.toLowerCase(Locale.ROOT).startsWith("patchouli:")) {
+            String entryPart = trimmed.substring("patchouli:".length()).trim();
+            int pageNum = 0;
+            int hash = entryPart.indexOf('#');
+            if (hash > 0) {
+                try {
+                    pageNum = Math.max(0, Integer.parseInt(entryPart.substring(hash + 1).trim()));
+                } catch (NumberFormatException ignored) {
+                }
+                entryPart = entryPart.substring(0, hash).trim();
+            }
+            ResourceLocation entryRl = ResourceLocation.tryParse(entryPart);
+            if (entryRl != null) {
+                gui.navigateToEntry(entryRl, pageNum, true);
+            }
+            return;
+        }
+
+        // Navigate in-place to another MCMC document inside this Patchouli page
+        slot.activeDocOverride = trimmed;
+        slot.lastReloadGen = -1;
+        if (slot.spec != null) {
+            slot.view.setDocument(resolveDocument(slot.spec, trimmed));
+        }
+    }
+
+    private static String extractSourceText(JsonObject sourceObject) {
+        if (sourceObject == null || !sourceObject.has("text")) {
+            return null;
+        }
+        JsonElement el = sourceObject.get("text");
+        return (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString())
+                ? el.getAsString()
+                : null;
+    }
+
+    private static boolean hasSpanBothFlag(String headerLine) {
+        if (headerLine == null) {
+            return false;
+        }
+        for (String token : headerLine.trim().split("\\s+")) {
+            int eq = token.indexOf('=');
+            if (eq > 0 && eq < token.length() - 1) {
+                String k = token.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+                String v = token.substring(eq + 1).trim().replace("\"", "").replace("'", "");
+                if (k.equals("span")) {
+                    return PatchouliBindings.parseSpanBoth(v);
+                }
+            }
+        }
+        return false;
+    }
+}

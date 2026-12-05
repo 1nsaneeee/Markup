@@ -3,6 +3,8 @@ package io.github._1nsaneeee.mcmc.client;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github._1nsaneeee.mcmc.McmcMod;
+import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
+import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
@@ -11,6 +13,7 @@ import net.minecraft.commands.Commands;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -22,8 +25,15 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod(value = McmcMod.MOD_ID, dist = Dist.CLIENT)
 public final class McmcClient {
     public McmcClient(IEventBus modEventBus) {
+        modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::onRegisterReloadListeners);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+    }
+
+    private void onClientSetup(FMLClientSetupEvent event) {
+        if (IntegrationBootstrap.isPatchouliLoaded()) {
+            event.enqueueWork(PatchouliIntegration::registerClient);
+        }
     }
 
     private void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {

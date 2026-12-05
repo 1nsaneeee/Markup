@@ -9,6 +9,7 @@ import net.neoforged.fml.ModList;
 public final class IntegrationBootstrap {
     public static final String FTB_QUESTS_MOD_ID = "ftbquests";
     public static final String JEI_MOD_ID = "jei";
+    public static final String PATCHOULI_MOD_ID = "patchouli";
     public static final String PONDER_MOD_ID = "ponder";
     public static final String GUIDEME_MOD_ID = "guideme";
 
@@ -23,6 +24,10 @@ public final class IntegrationBootstrap {
         return ModList.get().isLoaded(JEI_MOD_ID);
     }
 
+    public static boolean isPatchouliLoaded() {
+        return ModList.get().isLoaded(PATCHOULI_MOD_ID);
+    }
+
     public static boolean isPonderLoaded() {
         return ModList.get().isLoaded(PONDER_MOD_ID);
     }
@@ -33,9 +38,10 @@ public final class IntegrationBootstrap {
 
     public static void logDetectedIntegrations() {
         McmcMod.LOGGER.info(
-                "Optional integrations detected -> ftbquests={}, jei={}, ponder={}, guideme={}",
+                "Optional integrations detected -> ftbquests={}, jei={}, patchouli={}, ponder={}, guideme={}",
                 isFtbQuestsLoaded(),
                 isJeiLoaded(),
+                isPatchouliLoaded(),
                 isPonderLoaded(),
                 isGuideMeLoaded()
         );

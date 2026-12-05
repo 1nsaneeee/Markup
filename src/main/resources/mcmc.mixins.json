@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "io.github._1nsaneeee.mcmc.mixin.McmcMixinPlugin",
   "client": [
-    "ftbquests.ViewQuestPanelMixin"
+    "ftbquests.ViewQuestPanelMixin",
+    "patchouli.GuiBookEntryMixin",
+    "patchouli.GuiBookMixin"
   ],
   "injectors": {
     "defaultRequire": 1

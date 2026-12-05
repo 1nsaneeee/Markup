@@ -36,11 +36,12 @@ repositories {
         }
     }
     maven {
-        name = 'BlameJared Maven (JEI)'
+        name = 'BlameJared Maven (JEI & Patchouli)'
         url = 'https://maven.blamejared.com'
         content {
             includeGroup 'mezz.jei'
             includeGroup 'net.mezzdev.config'
+            includeGroup 'vazkii.patchouli'
         }
     }
 }
@@ -129,6 +130,7 @@ configurations {
 
 def withFtbQuests = (findProperty('withFtbQuests') ?: 'false').toString().toBoolean()
 def withJei = (findProperty('withJei') ?: 'false').toString().toBoolean()
+def withPatchouli = (findProperty('withPatchouli') ?: 'false').toString().toBoolean()
 
 dependencies {
     // Core Markdown parser (bundled via Jar-in-Jar so Core works standalone)
@@ -162,6 +164,12 @@ dependencies {
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     if (withJei) {
         localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    }
+
+    // Optional Patchouli host integration (compileOnly by default; enable runtime via -PwithPatchouli=true)
+    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
+    if (withPatchouli) {
+        localRuntime "vazkii.patchouli:Patchouli:${patchouli_version}"
     }
 
     // Unit testing

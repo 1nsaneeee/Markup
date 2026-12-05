@@ -55,6 +55,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private volatile VariableStore variableStore = VariableStore.EMPTY;
     private volatile SemanticTokenRegistry tokenRegistry = SemanticTokenRegistry.EMPTY;
     private volatile FtbQuestsBindings ftbQuestsBindings = FtbQuestsBindings.EMPTY;
+    private volatile PatchouliBindings patchouliBindings = PatchouliBindings.EMPTY;
     private volatile Map<String, DocumentTheme> themes = Map.of(
             DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA,
             DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST
@@ -84,6 +85,10 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     public FtbQuestsBindings ftbQuestsBindings() {
         return ftbQuestsBindings;
+    }
+
+    public PatchouliBindings patchouliBindings() {
+        return patchouliBindings;
     }
 
     public List<DocumentTheme> availableThemes() {
@@ -126,29 +131,32 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Map<String, String> rawThemeJsons = new LinkedHashMap<>();
         Map<String, String> loadedDocs = new LinkedHashMap<>();
         Map<String, FtbQuestsBindings.BindingEntry> loadedBindings = new LinkedHashMap<>();
+        Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings = new LinkedHashMap<>();
 
         // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
-        loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings);
+        loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings);
 
         // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
-        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings);
+        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings);
 
         this.variableStore = new VariableStore(globalsByNs);
         this.tokenRegistry = new SemanticTokenRegistry(loadedTokens);
         this.themes = ThemeJsonLoader.loadAll(rawThemeJsons);
         this.rawDocuments = Map.copyOf(loadedDocs);
         this.ftbQuestsBindings = new FtbQuestsBindings(loadedBindings);
+        this.patchouliBindings = new PatchouliBindings(loadedPatchouliBindings);
         this.compiledCache.clear();
         int gen = this.reloadGeneration.incrementAndGet();
 
         McmcMod.LOGGER.info(
-                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}",
+                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}, patchouliBindings={}",
                 gen,
                 loadedDocs.size(),
                 globalsByNs.size(),
                 loadedTokens.size(),
                 this.themes.size(),
-                loadedBindings.size()
+                loadedBindings.size(),
+                loadedPatchouliBindings.size()
         );
     }
 
@@ -158,7 +166,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, SemanticToken> loadedTokens,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
-            Map<String, FtbQuestsBindings.BindingEntry> loadedBindings
+            Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
+            Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings
     ) {
         for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
@@ -207,6 +216,17 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 }
             });
         }
+
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/patchouli.json")).entrySet()) {
+            ResourceLocation rl = entry.getKey();
+            readUtf8(entry.getValue()).ifPresent(json -> {
+                try {
+                    loadedPatchouliBindings.putAll(PatchouliBindings.parseJson(rl.getNamespace(), json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse MCMC Patchouli bindings at {}: {}", rl, ex.getMessage());
+                }
+            });
+        }
     }
 
     private void loadFromConfigDirectory(
@@ -214,7 +234,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, SemanticToken> loadedTokens,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
-            Map<String, FtbQuestsBindings.BindingEntry> loadedBindings
+            Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
+            Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings
     ) {
         Path root;
         try {
@@ -281,6 +302,18 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                     loadedBindings.putAll(FtbQuestsBindings.parseJson(LOCAL_NAMESPACE, json));
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse {}: {}", bindingsFile, ex.getMessage());
+                }
+            });
+        }
+
+        // config/mcmc/bindings/patchouli.json
+        Path patchouliBindingsFile = root.resolve("bindings").resolve("patchouli.json");
+        if (Files.isRegularFile(patchouliBindingsFile)) {
+            readFileUtf8(patchouliBindingsFile).ifPresent(json -> {
+                try {
+                    loadedPatchouliBindings.putAll(PatchouliBindings.parseJson(LOCAL_NAMESPACE, json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse {}: {}", patchouliBindingsFile, ex.getMessage());
                 }
             });
         }
