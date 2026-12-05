@@ -12,6 +12,7 @@
 | **FTB Quests** (`2101.1.39`) | 基础完成 | `#!mcmc` 头部接管、条件 Mixin 面板宽度自适应、`config/mcmc/ftbquests_bindings.json` 声明式绑定、编辑态可视化文档选择器、悬停气泡前景层 | `integration/ftbquests/`, `mixin/ftbquests/` |
 | **JEI** (`19.76.1.484`) | 基础完成 | 任意原版/Mod 配方渲染（含外框、游戏刻动画与默认 1.0 缩放）、悬停 `R`/`U`/`A`（跟随 JEI 按键配置）与 `Shift+左键` 快捷书签 | `integration/jei/` |
 | **Patchouli** (`1.21.1-93`) | 基础完成 | 按需侵入接管 `GuiBookEntry` / `GuiBook`：支持 `mcmc:document` 自定义页型、`config/mcmc/bindings/patchouli.json` 零侵入覆盖、`#!mcmc` 文本标头、`span="both"` 跨双页、页内滚动、前景气泡与 JEI 联动 | `integration/patchouli/`, `mixin/patchouli/` |
+| **GuideME** (`21.1.22`) | 基础完成 | 按需侵入接管 `DocumentScreen` / `GuideScreen` / `PageCompiler`：支持 `<McmcDoc>` / `<McmcDocument>` 组件级嵌入（`LytMcmcDocument` 保留 `<GameScene>`）、`config/mcmc/bindings/guideme.json` 整页接管、前景气泡、`guideme:` 双向跳转与 JEI 快捷键 | `integration/guideme/`, `mixin/guideme/` |
 
 ---
 
@@ -95,12 +96,11 @@
   - 允许 KubeJS 启动脚本注册自定义 Tag 组件与语义 Token。
   - 允许客户端脚本注入动态变量数据源，以及监听 `<Link>` / 自定义交互点击事件。
 
-#### 1.4 GuideME 侵入接管与组件融合 (`integration/guideme`, `mixin/guideme`)
-- **目标**：与 FTB Quests / Patchouli 保持一致的按需侵入模式，在 GuideME 页面内无缝嵌入或整页接管 MCMC 渲染。
+#### 1.4 GuideME / Patchouli 进阶打磨（按需）
+- **目标**：在现有按需侵入接管基础上，视整合包反馈继续补强。
 - **能力范围**：
-  - **组件级嵌入**：向 GuideME 注册自定义标签（如 `<McmcDoc src="..." />`）并以 `LytBlock` 包装 `DocumentView`，保留 GuideME 原生 `<GameScene>` 等能力。
-  - **页面级按需接管**：通过 `config/mcmc/bindings/guideme.json` 或 `#!mcmc` 标头按需接管指定 `LytDocument` 页面渲染、悬停气泡与 JEI 交互。
-  - **双向跳转**：支持 `<Link to="guideme:<page_id>">` 与 MCMC 文档间跳转。
+  - 支持在 GuideME `.md` 中通过 `#!mcmc` 标头整页切换。
+  - 为 Patchouli / GuideME 补充可视化绑定辅助入口或离线迁移脚本。
 
 ---
 

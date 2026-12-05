@@ -131,6 +131,7 @@ configurations {
 def withFtbQuests = (findProperty('withFtbQuests') ?: 'false').toString().toBoolean()
 def withJei = (findProperty('withJei') ?: 'false').toString().toBoolean()
 def withPatchouli = (findProperty('withPatchouli') ?: 'false').toString().toBoolean()
+def withGuideMe = (findProperty('withGuideMe') ?: 'false').toString().toBoolean()
 
 dependencies {
     // Core Markdown parser (bundled via Jar-in-Jar so Core works standalone)
@@ -170,6 +171,12 @@ dependencies {
     compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
     if (withPatchouli) {
         localRuntime "vazkii.patchouli:Patchouli:${patchouli_version}"
+    }
+
+    // Optional GuideME host integration (compileOnly by default; enable runtime via -PwithGuideMe=true)
+    compileOnly "org.appliedenergistics:guideme:${guideme_version}"
+    if (withGuideMe) {
+        localRuntime "org.appliedenergistics:guideme:${guideme_version}"
     }
 
     // Unit testing

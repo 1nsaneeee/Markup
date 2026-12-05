@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
+import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
@@ -33,6 +34,9 @@ public final class McmcClient {
     private void onClientSetup(FMLClientSetupEvent event) {
         if (IntegrationBootstrap.isPatchouliLoaded()) {
             event.enqueueWork(PatchouliIntegration::registerClient);
+        }
+        if (IntegrationBootstrap.isGuideMeLoaded()) {
+            event.enqueueWork(GuideMeIntegration::registerClient);
         }
     }
 

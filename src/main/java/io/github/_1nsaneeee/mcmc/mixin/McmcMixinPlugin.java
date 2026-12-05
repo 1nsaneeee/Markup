@@ -15,14 +15,17 @@ import java.util.Set;
 public final class McmcMixinPlugin implements IMixinConfigPlugin {
     private static final String FTB_QUESTS_MOD_ID = "ftbquests";
     private static final String PATCHOULI_MOD_ID = "patchouli";
+    private static final String GUIDEME_MOD_ID = "guideme";
     private boolean ftbQuestsPresent;
     private boolean patchouliPresent;
+    private boolean guideMePresent;
 
     @Override
     public void onLoad(String mixinPackage) {
         LoadingModList modList = LoadingModList.get();
         this.ftbQuestsPresent = modList != null && modList.getModFileById(FTB_QUESTS_MOD_ID) != null;
         this.patchouliPresent = modList != null && modList.getModFileById(PATCHOULI_MOD_ID) != null;
+        this.guideMePresent = modList != null && modList.getModFileById(GUIDEME_MOD_ID) != null;
     }
 
     @Override
@@ -37,6 +40,9 @@ public final class McmcMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.contains(".mixin.patchouli.")) {
             return this.patchouliPresent;
+        }
+        if (mixinClassName.contains(".mixin.guideme.")) {
+            return this.guideMePresent;
         }
         return true;
     }
