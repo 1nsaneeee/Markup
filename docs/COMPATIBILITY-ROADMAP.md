@@ -13,6 +13,7 @@
 | **JEI** (`19.76.1.484`) | 基础完成 | 任意原版/Mod 配方渲染（含外框、游戏刻动画与默认 1.0 缩放）、悬停 `R`/`U`/`A`（跟随 JEI 按键配置）与 `Shift+左键` 快捷书签 | `integration/jei/` |
 | **Patchouli** (`1.21.1-93`) | 基础完成 | 按需侵入接管 `GuiBookEntry` / `GuiBook`：支持 `mcmc:document` 自定义页型、`config/mcmc/bindings/patchouli.json` 零侵入覆盖、`#!mcmc` 文本标头、`span="both"` 跨双页、页内滚动、前景气泡与 JEI 联动 | `integration/patchouli/`, `mixin/patchouli/` |
 | **GuideME** (`21.1.22`) | 基础完成 | 按需侵入接管 `DocumentScreen` / `GuideScreen` / `PageCompiler`：支持 `<McmcDoc>` / `<McmcDocument>` 组件级嵌入（`LytMcmcDocument` 保留 `<GameScene>`）、`config/mcmc/bindings/guideme.json` 整页接管、前景气泡、`guideme:` 双向跳转与 JEI 快捷键 | `integration/guideme/`, `mixin/guideme/` |
+| **EMI** (`1.1.24+1.21.1`) | 基础完成 | 高优先级 `EmiRecipeRenderProvider` 配方渲染、`EmiItemInteractionHandler` 悬停 `R`/`U`/收藏与 `Shift+左键`（自动持久化与侧边栏刷新）、与 JEI 共存按优先级去重防双触发 | `integration/emi/` |
 
 ---
 
@@ -36,13 +37,11 @@
 
 ### P1 · 生态核心增强（高优先级）
 
-#### 1.1 EMI 兼容 (`integration/emi`)
-- **目标**：支持纯 EMI 或 JEI+EMI 并存环境，与 JEI 保持一致的作者写法与玩家交互体验。
+#### 1.1 EMI 进阶增强（按需）
+- **目标**：在基础配方渲染与 R/U/收藏之上，视需求补齐合成树快捷键与流体槽位交互。
 - **能力范围**：
-  - 实现 `EmiRecipeRenderProvider`（接入 `RecipeRenderProvider`，通过 EMI 配方 API 渲染原版及 Mod 机器配方，支持低 `scale` 离屏 FBO 缩放）。
-  - 实现 `EmiItemInteractionHandler`（对接 EMI 的配方查询、用途查询、收藏与合成树快捷键）。
-  - 处理与 JEI 共存时的优先级与事件去重（避免按一次 `R`/`U` 触发两次界面）。
-- **验证点**：纯 EMI 环境、JEI+EMI 共存环境、无 EMI 环境均可正常启动与交互。
+  - 绑定 `EmiConfig.viewTree` 快捷键查看合成树。
+  - 补全 `TankWidget` / 流体槽位的悬停 Tooltip 与查询。
 
 #### 1.2 FTB Quests 深度联动 (`integration/ftbquests`)
 - **目标**：在现有“文档嵌入宿主”基础上，打通任务体系本身的上下文与导航。

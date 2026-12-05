@@ -44,6 +44,13 @@ repositories {
             includeGroup 'vazkii.patchouli'
         }
     }
+    maven {
+        name = 'TerraformersMC Maven'
+        url = 'https://maven.terraformersmc.com/'
+        content {
+            includeGroup 'dev.emi'
+        }
+    }
 }
 
 base {
@@ -77,6 +84,8 @@ neoForge {
         mappingsVersion = project.parchment_mappings_version
         minecraftVersion = project.parchment_minecraft_version
     }
+
+    addModdingDependenciesTo sourceSets.test
 
     runs {
         client {
@@ -130,6 +139,7 @@ configurations {
 
 def withFtbQuests = (findProperty('withFtbQuests') ?: 'false').toString().toBoolean()
 def withJei = (findProperty('withJei') ?: 'false').toString().toBoolean()
+def withEmi = (findProperty('withEmi') ?: 'false').toString().toBoolean()
 def withPatchouli = (findProperty('withPatchouli') ?: 'false').toString().toBoolean()
 def withGuideMe = (findProperty('withGuideMe') ?: 'false').toString().toBoolean()
 
@@ -165,6 +175,12 @@ dependencies {
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     if (withJei) {
         localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    }
+
+    // Optional EMI integration (compileOnly by default; enable runtime via -PwithEmi=true)
+    compileOnly "dev.emi:emi-neoforge:${emi_version}"
+    if (withEmi) {
+        localRuntime "dev.emi:emi-neoforge:${emi_version}"
     }
 
     // Optional Patchouli host integration (compileOnly by default; enable runtime via -PwithPatchouli=true)
