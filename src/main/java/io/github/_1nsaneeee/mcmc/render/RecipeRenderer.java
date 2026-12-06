@@ -1,9 +1,12 @@
 package io.github._1nsaneeee.mcmc.render;
 
+import com.mojang.brigadier.StringReader;
+import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -13,7 +16,9 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Shared native recipe renderer for both embedded document blocks/inlines and hover tooltip cards.
@@ -30,6 +35,8 @@ public final class RecipeRenderer {
     private static final int MISSING_BASE_HEIGHT = 18;
 
     private static volatile List<RecipeRenderProvider> providers = List.of();
+    private static final Map<String, ItemStack> COMPONENT_ITEM_CACHE = new ConcurrentHashMap<>();
+    private static final int MAX_COMPONENT_CACHE = 256;
 
     static {
         registerProvider(new VanillaRecipeRenderProvider());
@@ -63,6 +70,14 @@ public final class RecipeRenderer {
     }
 
     public static ItemStack resolveItemStack(String itemId, int count) {
+        return resolveItemStack(itemId, count, null);
+    }
+
+    /**
+     * Resolves an ItemStack by registry ID and optional 1.21.1 SNBT Data Components string
+     * (e.g. "[damage=900,enchantments={levels:{\"minecraft:sharpness\":5}}]" or without outer brackets).
+     */
+    public static ItemStack resolveItemStack(String itemId, int count, String componentsSpec) {
         ResourceLocation rl = ResourceLocation.tryParse(itemId);
         if (rl == null) {
             return ItemStack.EMPTY;
@@ -71,7 +86,51 @@ public final class RecipeRenderer {
         if (itemOpt.isEmpty() || itemOpt.get() == Items.AIR) {
             return ItemStack.EMPTY;
         }
-        return new ItemStack(itemOpt.get(), Math.max(1, count));
+        int safeCount = Math.max(1, count);
+        if (componentsSpec == null || componentsSpec.isBlank()) {
+            return new ItemStack(itemOpt.get(), safeCount);
+        }
+
+        String normalized = normalizeComponentsSpec(componentsSpec);
+        String cacheKey = rl + "|" + safeCount + "|" + normalized;
+        ItemStack cached = COMPONENT_ITEM_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached.copy();
+        }
+
+        ItemStack parsed = parseItemWithComponents(rl.toString(), safeCount, normalized)
+                .orElseGet(() -> new ItemStack(itemOpt.get(), safeCount));
+        if (COMPONENT_ITEM_CACHE.size() >= MAX_COMPONENT_CACHE) {
+            COMPONENT_ITEM_CACHE.clear();
+        }
+        COMPONENT_ITEM_CACHE.put(cacheKey, parsed.copy());
+        return parsed;
+    }
+
+    private static String normalizeComponentsSpec(String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            return trimmed;
+        }
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            return "[" + trimmed.substring(1, trimmed.length() - 1).trim() + "]";
+        }
+        return "[" + trimmed + "]";
+    }
+
+    private static Optional<ItemStack> parseItemWithComponents(String itemId, int count, String bracketedComponents) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) {
+            return Optional.empty();
+        }
+        try {
+            ItemParser parser = new ItemParser(mc.level.registryAccess());
+            ItemParser.ItemResult result = parser.parse(new StringReader(itemId + bracketedComponents));
+            return Optional.of(new ItemStack(result.item(), count, result.components()));
+        } catch (Exception ex) {
+            McmcMod.LOGGER.warn("Invalid MCMC <Item> components '{}' for {}: {}", bracketedComponents, itemId, ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     public static boolean isRegisteredItem(String itemId) {

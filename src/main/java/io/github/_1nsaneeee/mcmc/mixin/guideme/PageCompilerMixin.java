@@ -22,7 +22,7 @@ public abstract class PageCompilerMixin {
     @Final
     private Map<String, TagCompiler> tagCompilers;
 
-    @Inject(method = "<init>", at = @At("RETURN"))
+    @Inject(method = "<init>", at = @At("RETURN"), require = 0)
     private void mcmc$registerMcmcDocTag(CallbackInfo ci) {
         for (String tag : McmcDocTagCompiler.INSTANCE.getTagNames()) {
             this.tagCompilers.putIfAbsent(tag, McmcDocTagCompiler.INSTANCE);

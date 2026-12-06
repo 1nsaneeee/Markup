@@ -77,7 +77,9 @@
     {"scope":"inline","name":"Item","attributes":[
       {"name":"id","type":"item-id-or-self"}, {"name":"self","type":"boolean","defaultValue":"false"},
       {"name":"count","type":"integer","defaultValue":"1"}, {"name":"slot","type":"boolean","defaultValue":"false"},
-      {"name":"scale","type":"number","defaultValue":"1"}
+      {"name":"scale","type":"number","defaultValue":"1"},
+      {"name":"components","type":"snbt","defaultValue":""},
+      {"name":"nbt","type":"snbt","defaultValue":""}
     ]},
     {"scope":"inline","name":"Icon","attributes":[
       {"name":"src","type":"icon-spec","defaultFrom":"name"}, {"name":"name","type":"icon-spec"},

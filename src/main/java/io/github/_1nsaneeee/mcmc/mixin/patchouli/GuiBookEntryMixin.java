@@ -27,7 +27,7 @@ public abstract class GuiBookEntryMixin {
     @Shadow
     private BookPage rightPage;
 
-    @Inject(method = "drawPage", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "drawPage", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onDrawPage(
             GuiGraphics graphics,
             BookPage page,
@@ -57,7 +57,7 @@ public abstract class GuiBookEntryMixin {
         }
     }
 
-    @Inject(method = "drawForegroundElements", at = @At("TAIL"))
+    @Inject(method = "drawForegroundElements", at = @At("TAIL"), require = 0)
     private void mcmc$drawHoveredOverlay(
             GuiGraphics graphics,
             int mouseX,
@@ -69,7 +69,7 @@ public abstract class GuiBookEntryMixin {
         PatchouliPageTakeover.onDrawForegroundOverlay(self, graphics, mouseX, mouseY);
     }
 
-    @Inject(method = "mouseClickedScaled", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "mouseClickedScaled", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onMouseClickedScaled(
             double mouseX,
             double mouseY,
@@ -82,7 +82,7 @@ public abstract class GuiBookEntryMixin {
         }
     }
 
-    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onKeyPressed(
             int keyCode,
             int scanCode,

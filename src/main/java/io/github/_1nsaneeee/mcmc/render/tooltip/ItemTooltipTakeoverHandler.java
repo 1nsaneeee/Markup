@@ -163,7 +163,7 @@ public final class ItemTooltipTakeoverHandler {
             });
         }
         return new ItemContextData(itemId, stack.getHoverName().getString(), stack.getCount(),
-                stack.getDamageValue(), stack.getMaxDamage(), modifiers).variables();
+                stack.getDamageValue(), stack.getMaxDamage(), stack.isEnchanted(), modifiers).variables();
     }
 
     static void apply(

@@ -22,7 +22,7 @@ public abstract class DocumentScreenMixin {
     @Shadow
     protected abstract LytDocument getDocument();
 
-    @Inject(method = "renderDocument", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderDocument", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onRenderDocument(RenderContext context, CallbackInfo ci) {
         DocumentScreen self = (DocumentScreen) (Object) this;
         if (GuideMePageTakeover.onRenderDocument(self, context)) {
@@ -30,7 +30,7 @@ public abstract class DocumentScreenMixin {
         }
     }
 
-    @Inject(method = "renderDocumentTooltip", at = @At("TAIL"))
+    @Inject(method = "renderDocumentTooltip", at = @At("TAIL"), require = 0)
     private void mcmc$onRenderDocumentTooltip(
             GuiGraphics graphics,
             int mouseX,
@@ -42,7 +42,7 @@ public abstract class DocumentScreenMixin {
         GuideMePageTakeover.onRenderDocumentTooltip(self, this.getDocument(), graphics, mouseX, mouseY);
     }
 
-    @Inject(method = "scaledMouseClicked", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "scaledMouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onScaledMouseClicked(
             double x,
             double y,
@@ -55,7 +55,7 @@ public abstract class DocumentScreenMixin {
         }
     }
 
-    @Inject(method = "scaledMouseScrolled", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "scaledMouseScrolled", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onScaledMouseScrolled(
             double x,
             double y,

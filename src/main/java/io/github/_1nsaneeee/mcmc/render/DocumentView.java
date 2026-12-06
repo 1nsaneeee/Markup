@@ -22,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -47,6 +48,7 @@ public final class DocumentView {
     private double scrollOffset = 0.0;
     private int maxScroll = 0;
 
+    private final List<Document> navigationHistory = new ArrayList<>();
     private final List<RecipeRenderer.SlotHit> frameRecipeSlotHits = new ArrayList<>();
     private final List<RecipeRenderer.SlotHit> frameStandaloneItemHits = new ArrayList<>();
     private RenderTree.HitRegion hoveredRegion;
@@ -62,11 +64,34 @@ public final class DocumentView {
 
     public void setDocument(Document document) {
         if (this.document != document) {
+            if (this.document != null && document != null && !Objects.equals(this.document.sourceHash(), document.sourceHash())) {
+                if (this.navigationHistory.size() >= 16) {
+                    this.navigationHistory.removeFirst();
+                }
+                this.navigationHistory.add(this.document);
+            }
             this.document = document;
             this.cachedTree = null;
             this.bubbleLayout = null;
             this.scrollOffset = 0.0;
         }
+    }
+
+    public boolean canNavigateBack() {
+        return !this.navigationHistory.isEmpty();
+    }
+
+    public boolean navigateBack() {
+        if (this.navigationHistory.isEmpty()) {
+            return false;
+        }
+        Document prev = this.navigationHistory.removeLast();
+        this.document = prev;
+        this.cachedTree = null;
+        this.bubbleLayout = null;
+        this.scrollOffset = 0.0;
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.9F));
+        return true;
     }
 
     public void setTheme(DocumentTheme theme) {
@@ -157,12 +182,22 @@ public final class DocumentView {
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!this.hoveredAnyItemStack.isEmpty()) {
-            return ItemInteractionHandler.dispatchKeyPressed(this.hoveredAnyItemStack, keyCode, scanCode, modifiers);
+            if (ItemInteractionHandler.dispatchKeyPressed(this.hoveredAnyItemStack, keyCode, scanCode, modifiers)) {
+                return true;
+            }
+        }
+        // Backspace navigates back to previous document when in-place link history exists
+        if (keyCode == 259 && navigateBack()) {
+            return true;
         }
         return false;
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // Mouse Back side button (GLFW_MOUSE_BUTTON_4 == 3)
+        if (button == 3 && navigateBack()) {
+            return true;
+        }
         // Shift+Click on any hovered item triggers optional enhancers (e.g. JEI bookmark)
         if (!this.hoveredAnyItemStack.isEmpty() && Screen.hasShiftDown()) {
             if (ItemInteractionHandler.dispatchItemClicked(this.hoveredAnyItemStack, button, true)) {
@@ -344,7 +379,7 @@ public final class DocumentView {
             }
         }
         if (this.hoveredRegion != null && this.hoveredRegion.hover() instanceof HoverAttachment.ItemTooltip it) {
-            this.hoveredAnyItemStack = RecipeRenderer.resolveItemStack(it.itemId(), it.count());
+            this.hoveredAnyItemStack = RecipeRenderer.resolveItemStack(it.itemId(), it.count(), it.componentsSpec());
         }
     }
 
@@ -375,7 +410,7 @@ public final class DocumentView {
             int mouseY
     ) {
         if (hover instanceof HoverAttachment.ItemTooltip itemTooltip) {
-            ItemStack stack = RecipeRenderer.resolveItemStack(itemTooltip.itemId(), itemTooltip.count());
+            ItemStack stack = RecipeRenderer.resolveItemStack(itemTooltip.itemId(), itemTooltip.count(), itemTooltip.componentsSpec());
             if (!stack.isEmpty()) {
                 graphics.renderTooltip(font, stack, mouseX, mouseY);
             }
@@ -623,7 +658,7 @@ public final class DocumentView {
             List<RecipeRenderer.SlotHit> outStandaloneItemHits, ItemStack contextStack
     ) {
         ItemStack stack = InlineNode.Item.SELF.equals(draw.itemId()) ? contextStack
-                : RecipeRenderer.resolveItemStack(draw.itemId(), draw.count());
+                : RecipeRenderer.resolveItemStack(draw.itemId(), draw.count(), draw.componentsSpec());
         if (stack == null || stack.isEmpty()) {
             return;
         }

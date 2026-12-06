@@ -45,11 +45,16 @@ public sealed interface InlineNode permits
             int count,
             boolean slotFrame,
             float scale,
+            String componentsSpec,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
         /** Resolved from the host stack at draw time, never via the item registry. */
         public static final String SELF = "@self";
+
+        public Item(String itemId, int count, boolean slotFrame, float scale, HoverAttachment hover, ClickAttachment click) {
+            this(itemId, count, slotFrame, scale, null, hover, click);
+        }
     }
 
     /**

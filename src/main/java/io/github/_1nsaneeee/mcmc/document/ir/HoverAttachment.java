@@ -12,7 +12,10 @@ public sealed interface HoverAttachment permits
         HoverAttachment.TextTooltip,
         HoverAttachment.DocumentTooltip {
 
-    record ItemTooltip(String itemId, int count) implements HoverAttachment {
+    record ItemTooltip(String itemId, int count, String componentsSpec) implements HoverAttachment {
+        public ItemTooltip(String itemId, int count) {
+            this(itemId, count, null);
+        }
     }
 
     record RecipeTooltip(String recipeId, float scale) implements HoverAttachment {

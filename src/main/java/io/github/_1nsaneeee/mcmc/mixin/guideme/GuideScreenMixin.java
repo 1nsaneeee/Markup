@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(value = GuideScreen.class, remap = false)
 public abstract class GuideScreenMixin {
-    @Inject(method = "scaledRender", at = @At("HEAD"))
+    @Inject(method = "scaledRender", at = @At("HEAD"), require = 0)
     private void mcmc$captureScaledMouse(
             GuiGraphics graphics,
             RenderContext context,

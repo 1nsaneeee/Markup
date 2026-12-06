@@ -119,8 +119,12 @@ public record RenderTree(
                 String itemId,
                 int count,
                 boolean slotFrame,
-                float scale
+                float scale,
+                String componentsSpec
         ) implements DrawOp {
+            public ItemDraw(int x, int y, String itemId, int count, boolean slotFrame, float scale) {
+                this(x, y, itemId, count, slotFrame, scale, null);
+            }
         }
 
         record ExternalDraw(

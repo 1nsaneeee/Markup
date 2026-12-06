@@ -18,7 +18,7 @@ public abstract class GuiBookMixin {
     @Shadow
     private float scaleFactor;
 
-    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onMouseScrolled(
             double mouseX,
             double mouseY,

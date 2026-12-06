@@ -88,4 +88,22 @@ class TemplateExpressionComponentsTest {
         assertEquals("callout.warning.accent", span.colorRef());
         assertEquals("callout.warning.bg", span.bgColorRef());
     }
+
+    @Test
+    void itemPreservesComponentsSpecAndEnchantedContextFlag() {
+        var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), id -> true);
+        var doc = parser.parse(
+                "<Item id=\"minecraft:diamond_sword\" components='[damage=900,enchantments={levels:{\"minecraft:sharpness\":5}}]' tooltip=\"item\" />",
+                "local"
+        );
+        var flow = (BlockNode.Flow) doc.blocks().getFirst();
+        var item = (InlineNode.Item) flow.children().getFirst();
+        assertEquals("[damage=900,enchantments={levels:{\"minecraft:sharpness\":5}}]", item.componentsSpec());
+        assertTrue(item.hover() instanceof io.github._1nsaneeee.mcmc.document.ir.HoverAttachment.ItemTooltip it
+                && item.componentsSpec().equals(it.componentsSpec()));
+
+        var enchanted = new ItemContextData("minecraft:diamond_sword", "Magic", 1, 0, 1561, true, List.of());
+        var whenDoc = parser.parse("<When has=\"item.enchanted\">Glow</When>", "local", enchanted.variables());
+        assertTrue(whenDoc.blocks().toString().contains("Glow"));
+    }
 }

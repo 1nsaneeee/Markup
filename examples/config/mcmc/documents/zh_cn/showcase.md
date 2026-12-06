@@ -27,6 +27,7 @@
 **语法加固验证**
 
 - 粗体嵌套图标：**强化版 <Item id="minecraft:blast_furnace" tooltip="item" /> 熔核高炉**
+- 附魔/耐久组件直绘：<Item id="minecraft:diamond_sword" components='[damage=900,enchantments={levels:{"minecraft:sharpness":5}}]' tooltip="item" />（带附魔光效与耐久条，悬停可看完整附魔属性）
 - 链接嵌套图标：[**前往 <Item id="minecraft:iron_ingot" /> 熔炉专题页**](local:furnace_guide)
 - 转义标签原样显示：\<Item id="minecraft:diamond_sword" /> 与 \<Include src="local:skill_block" />
 </Column>

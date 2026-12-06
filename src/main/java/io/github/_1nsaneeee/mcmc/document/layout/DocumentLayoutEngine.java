@@ -376,7 +376,7 @@ public final class DocumentLayoutEngine {
         record TextPiece(String text, int width, int height, TextStyle style, int color, Integer bgColor, float scale, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
-        record ItemPiece(String itemId, int count, boolean slotFrame, float scale, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
+        record ItemPiece(String itemId, int count, boolean slotFrame, float scale, String componentsSpec, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
         record GraphicPiece(String sourceSpec, int width, int height, int tintColor, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
@@ -463,7 +463,7 @@ public final class DocumentLayoutEngine {
                     curX += tp.width();
                 } else if (p instanceof FlowPiece.ItemPiece ip) {
                     int py = curY + Math.max(0, (lineHeight - ip.height()) / 2 - 1);
-                    ops.add(new RenderTree.DrawOp.ItemDraw(curX, py, ip.itemId(), ip.count(), ip.slotFrame(), ip.scale()));
+                    ops.add(new RenderTree.DrawOp.ItemDraw(curX, py, ip.itemId(), ip.count(), ip.slotFrame(), ip.scale(), ip.componentsSpec()));
                     if (ip.hover() != null || ip.click() != null) {
                         hits.add(new RenderTree.HitRegion(curX, py, ip.width(), ip.height(), ip.hover(), ip.click()));
                     }
@@ -544,7 +544,7 @@ public final class DocumentLayoutEngine {
                 int base = item.slotFrame() ? (BASE_ITEM_SIZE + 2) : BASE_ITEM_SIZE;
                 float scale = Math.min(item.scale(), (float) maxWidth / base);
                 int size = Math.max(1, Math.round(base * scale));
-                out.add(new FlowPiece.ItemPiece(item.itemId(), item.count(), item.slotFrame(), scale, size, size, effHover, effClick));
+                out.add(new FlowPiece.ItemPiece(item.itemId(), item.count(), item.slotFrame(), scale, item.componentsSpec(), size, size, effHover, effClick));
             } else if (node instanceof InlineNode.Graphic graphic) {
                 HoverAttachment effHover = graphic.hover() != null ? graphic.hover() : inheritedHover;
                 ClickAttachment effClick = graphic.click() != null ? graphic.click() : inheritedClick;

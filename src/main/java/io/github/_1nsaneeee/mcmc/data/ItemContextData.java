@@ -5,7 +5,12 @@ import java.util.Map;
 
 /** Read-only values used to compile an item card. No game objects enter the document cache. */
 public record ItemContextData(String id, String name, int count, int damage, int maxDamage,
-                              List<ModifierEntry> modifiers) {
+                              boolean enchanted, List<ModifierEntry> modifiers) {
+    public ItemContextData(String id, String name, int count, int damage, int maxDamage,
+                           List<ModifierEntry> modifiers) {
+        this(id, name, count, damage, maxDamage, false, modifiers);
+    }
+
     public ItemContextData {
         maxDamage = Math.max(0, maxDamage);
         damage = Math.clamp(damage, 0, maxDamage);
@@ -28,6 +33,7 @@ public record ItemContextData(String id, String name, int count, int damage, int
                 "item.maxDamage", new TypedValue.IntVal(maxDamage),
                 "item.durability", new TypedValue.IntVal(durability()),
                 "item.durabilityPercent", new TypedValue.DecimalVal(durabilityPercent()),
+                "item.enchanted", new TypedValue.BoolVal(enchanted),
                 "item.modifiers", new ModifierList(modifiers));
     }
 

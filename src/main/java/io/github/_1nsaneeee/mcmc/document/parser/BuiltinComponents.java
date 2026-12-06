@@ -86,7 +86,7 @@ public final class BuiltinComponents {
         // Inline-level primitives & lowered components
         registry.registerInline("Item", BuiltinComponents::createInlineItem, attr("id", "item-id-or-self"),
                 attr("self", "boolean", "false"), attr("count", "integer", "1"), attr("slot", "boolean", "false"),
-                attr("scale", "number", "1"));
+                attr("scale", "number", "1"), attr("components", "snbt", ""), attr("nbt", "snbt", ""));
         registry.registerInline("Icon", BuiltinComponents::createInlineIcon, derived("src", "icon-spec", "name"),
                 attr("name", "icon-spec"), attr("size", "integer", "9"), attr("color", "color"));
         registry.registerInline("Recipe", BuiltinComponents::createInlineRecipe, attr("id", "resource-id"), attr("scale", "number", "0.75"));
@@ -115,14 +115,19 @@ public final class BuiltinComponents {
         String resolved = ctx.resolveStringAttr(rawValue, el.span());
         String selfItemId = null;
         int selfCount = 1;
+        String selfComponents = null;
         if (el.name().equals("Item")) {
             selfItemId = resolveResourceIdAttr(isSelfItem(el) ? "{{ item.id }}" : el.attr("id"), el.span(), ctx);
             int c = parsePositiveIntStrict(el.attr("count"), 1, el.span(), ctx);
             if (c > 0) {
                 selfCount = c;
             }
+            String compRaw = resolveStr(el.attr("components"), resolveStr(el.attr("nbt"), "", el.span(), ctx), el.span(), ctx).trim();
+            if (!compRaw.isEmpty()) {
+                selfComponents = compRaw;
+            }
         }
-        HoverAttachment hover = parseTooltipAttr(resolved, selfItemId, selfCount, el.span(), ctx);
+        HoverAttachment hover = parseTooltipAttr(resolved, selfItemId, selfCount, selfComponents, el.span(), ctx);
         return current.withHover(hover);
     }
 
@@ -478,10 +483,12 @@ public final class BuiltinComponents {
         }
         boolean slotFrame = "true".equalsIgnoreCase(resolveStr(el.attr("slot"), "false", el.span(), ctx));
         float scale = parseScale(el.attr("scale"), 1.0f, 0.5f, 3.0f, el.span(), ctx);
+        String compRaw = resolveStr(el.attr("components"), resolveStr(el.attr("nbt"), "", el.span(), ctx), el.span(), ctx).trim();
+        String componentsSpec = compRaw.isEmpty() ? null : compRaw;
 
         // Pure carrier by default: attachments come exclusively from TagPropertyHandlers.
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new InlineNode.Item(id, count, slotFrame, scale, att.hover(), att.click()));
+        return Optional.of(new InlineNode.Item(id, count, slotFrame, scale, componentsSpec, att.hover(), att.click()));
     }
 
     private static boolean isSelfItem(TagNode.Element el) {
@@ -790,6 +797,17 @@ public final class BuiltinComponents {
             SourceSpan span,
             CompileContext ctx
     ) {
+        return parseTooltipAttr(raw, selfItemId, selfCount, null, span, ctx);
+    }
+
+    static HoverAttachment parseTooltipAttr(
+            String raw,
+            String selfItemId,
+            int selfCount,
+            String selfComponentsSpec,
+            SourceSpan span,
+            CompileContext ctx
+    ) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -799,7 +817,7 @@ public final class BuiltinComponents {
         }
         if (trimmed.equalsIgnoreCase("item") || trimmed.equalsIgnoreCase("true")) {
             if (selfItemId != null) {
-                return new HoverAttachment.ItemTooltip(selfItemId, selfCount);
+                return new HoverAttachment.ItemTooltip(selfItemId, selfCount, selfComponentsSpec);
             }
             ctx.report(Diagnostic.warn("INVALID_TOOLTIP_ATTR", "tooltip='item' requires an <Item> carrier or explicit 'item:<id>'.", span));
             return null;
