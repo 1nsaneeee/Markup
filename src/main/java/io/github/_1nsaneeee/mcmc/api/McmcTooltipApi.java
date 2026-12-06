@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -41,13 +42,16 @@ public final class McmcTooltipApi {
     private static final List<PredicateRule> PREDICATE_RULES = new CopyOnWriteArrayList<>();
     private static final Map<String, StampedEntry> RUNTIME_BY_INSTANCE = new ConcurrentHashMap<>();
     private static final Map<String, StampedEntry> RUNTIME_BY_ITEM = new ConcurrentHashMap<>();
-    private static final Map<String, StampedEntry> RUNTIME_BY_TAG = new ConcurrentHashMap<>();
-    private static final List<Function<ItemStack, Map<String, Object>>> CONTEXT_PROVIDERS = new CopyOnWriteArrayList<>();
+    private static final Map<String, StampedEntry> RUNTIME_BY_TAG = new ConcurrentSkipListMap<>();
+    private static final List<ContextProvider> CONTEXT_PROVIDERS = new CopyOnWriteArrayList<>();
 
     private record StampedEntry(long token, BindingEntry entry) {
     }
 
-    private record PredicateRule(Predicate<ItemStack> matcher, BindingEntry entry) {
+    private record PredicateRule(long token, Predicate<ItemStack> matcher, BindingEntry entry) {
+    }
+
+    private record ContextProvider(long token, Function<ItemStack, Map<String, Object>> callback) {
     }
 
     private McmcTooltipApi() {
@@ -136,9 +140,7 @@ public final class McmcTooltipApi {
             return () -> { };
         }
         String key = normalizeInstanceId(instanceId);
-        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), spec.toBindingEntry("runtime:id:" + key));
-        RUNTIME_BY_INSTANCE.put(key, entry);
-        return () -> RUNTIME_BY_INSTANCE.remove(key, entry);
+        return registerBinding(RUNTIME_BY_INSTANCE, key, spec.toBindingEntry("runtime:id:" + key));
     }
 
     public static void unbindInstanceId(String instanceId) {
@@ -156,9 +158,7 @@ public final class McmcTooltipApi {
             return () -> { };
         }
         String key = itemId.trim().toLowerCase(Locale.ROOT);
-        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), spec.toBindingEntry("runtime:item:" + key));
-        RUNTIME_BY_ITEM.put(key, entry);
-        return () -> RUNTIME_BY_ITEM.remove(key, entry);
+        return registerBinding(RUNTIME_BY_ITEM, key, spec.toBindingEntry("runtime:item:" + key));
     }
 
     public static void unbindItem(String itemId) {
@@ -177,9 +177,7 @@ public final class McmcTooltipApi {
         }
         String norm = tagId.trim().toLowerCase(Locale.ROOT);
         String key = norm.startsWith("#") ? norm.substring(1) : norm;
-        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), spec.toBindingEntry("runtime:tag:#" + key));
-        RUNTIME_BY_TAG.put(key, entry);
-        return () -> RUNTIME_BY_TAG.remove(key, entry);
+        return registerBinding(RUNTIME_BY_TAG, key, spec.toBindingEntry("runtime:tag:#" + key));
     }
 
     public static void unbindTag(String tagId) {
@@ -197,7 +195,11 @@ public final class McmcTooltipApi {
         if (matcher == null || spec == null) {
             return () -> { };
         }
-        PredicateRule rule = new PredicateRule(matcher, spec.toBindingEntry("runtime:predicate"));
+        BindingEntry entry = spec.toBindingEntry("runtime:predicate");
+        if (!canRegister(entry)) {
+            return () -> { };
+        }
+        PredicateRule rule = new PredicateRule(NEXT_TOKEN.getAndIncrement(), matcher, entry);
         PREDICATE_RULES.add(rule);
         return () -> PREDICATE_RULES.remove(rule);
     }
@@ -206,8 +208,25 @@ public final class McmcTooltipApi {
         if (provider == null) {
             return () -> { };
         }
-        CONTEXT_PROVIDERS.add(provider);
-        return () -> CONTEXT_PROVIDERS.remove(provider);
+        ContextProvider registration = new ContextProvider(NEXT_TOKEN.getAndIncrement(), provider);
+        CONTEXT_PROVIDERS.add(registration);
+        return () -> CONTEXT_PROVIDERS.remove(registration);
+    }
+
+    private static Runnable registerBinding(Map<String, StampedEntry> bindings, String key, BindingEntry binding) {
+        if (key.isBlank() || !canRegister(binding)) {
+            return () -> { };
+        }
+        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), binding);
+        bindings.put(key, entry);
+        return () -> bindings.remove(key, entry);
+    }
+
+    private static boolean canRegister(BindingEntry binding) {
+        if (!binding.enabled()) {
+            McmcMod.LOGGER.warn("Ignoring MCMC tooltip binding without a document ({})", binding.source());
+        }
+        return binding.enabled();
     }
 
     public static void clearRuntimeRegistrations() {
@@ -258,19 +277,18 @@ public final class McmcTooltipApi {
         if (stack == null || stack.isEmpty() || options == null || options.isEmpty()) {
             return stack;
         }
-        TooltipSpec spec = TooltipSpec.fromMap(options, "replace");
-        String normDoc = McmcDocumentApi.normalizeId(spec.resourceId());
-        if (normDoc == null) {
+        BindingEntry binding = TooltipSpec.fromMap(options).toBindingEntry("custom_data");
+        if (!binding.enabled()) {
             return stack;
         }
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
-            tag.putString(KEY_DOC, normDoc);
-            tag.putString(KEY_MODE, spec.mode());
-            tag.putInt(KEY_WIDTH, Math.max(120, Math.min(360, spec.width())));
-            tag.putString(KEY_THEME, spec.themeId());
-            tag.putBoolean(KEY_SHIFT, spec.requireShift());
-            if (spec.shiftHint() != null && !spec.shiftHint().isBlank()) {
-                tag.putString(KEY_SHIFT_HINT, spec.shiftHint());
+            tag.putString(KEY_DOC, binding.resourceId());
+            tag.putString(KEY_MODE, binding.mode().name().toLowerCase(Locale.ROOT));
+            tag.putInt(KEY_WIDTH, binding.width());
+            tag.putString(KEY_THEME, binding.themeId());
+            tag.putBoolean(KEY_SHIFT, binding.requireShift());
+            if (binding.shiftHint() != null && !binding.shiftHint().isBlank()) {
+                tag.putString(KEY_SHIFT_HINT, binding.shiftHint());
             } else {
                 tag.remove(KEY_SHIFT_HINT);
             }
@@ -387,9 +405,9 @@ public final class McmcTooltipApi {
             return Map.of();
         }
         Map<String, TypedValue> out = new LinkedHashMap<>();
-        for (Function<ItemStack, Map<String, Object>> provider : CONTEXT_PROVIDERS) {
+        for (ContextProvider provider : CONTEXT_PROVIDERS) {
             try {
-                Map<String, Object> supplied = provider.apply(stack);
+                Map<String, Object> supplied = provider.callback().apply(stack);
                 if (supplied == null || supplied.isEmpty()) {
                     continue;
                 }
@@ -416,7 +434,13 @@ public final class McmcTooltipApi {
             return new TypedValue.IntVal(((Number) value).longValue());
         }
         if (value instanceof Number n) {
-            return new TypedValue.DecimalVal(n.doubleValue());
+            double number = n.doubleValue();
+            // Script numbers can arrive as doubles even when they represent integer arguments.
+            if ((n instanceof Double || n instanceof Float) && number == Math.rint(number)
+                    && number >= Long.MIN_VALUE && number < 0x1.0p63) {
+                return new TypedValue.IntVal((long) number);
+            }
+            return new TypedValue.DecimalVal(number);
         }
         return new TypedValue.TextVal(String.valueOf(value));
     }

@@ -44,7 +44,7 @@ public final class McmcDocumentApi {
     private record Stamped<T>(long token, T value) {
     }
 
-    private record LinkRule(String documentId, String pattern, boolean prefixMatch, Consumer<String> handler) {
+    private record LinkRule(long token, String documentId, String pattern, boolean prefixMatch, Consumer<String> handler) {
     }
 
     private McmcDocumentApi() {
@@ -266,13 +266,13 @@ public final class McmcDocumentApi {
             return () -> { };
         }
         String ns = namespace.trim();
-        String fullKey = key.startsWith("pack.") ? key.trim() : "pack." + key.trim();
+        String variableKey = packKey(key);
         Map<String, Stamped<TypedValue>> nsMap = RUNTIME_GLOBALS.computeIfAbsent(ns, ignored -> new ConcurrentHashMap<>());
         Stamped<TypedValue> entry = stamp(McmcTooltipApi.toTypedValue(value));
-        nsMap.put(fullKey, entry);
+        nsMap.put(variableKey, entry);
         REVISION.incrementAndGet();
         return () -> {
-            if (nsMap.remove(fullKey, entry)) {
+            if (nsMap.remove(variableKey, entry)) {
                 REVISION.incrementAndGet();
             }
         };
@@ -284,8 +284,7 @@ public final class McmcDocumentApi {
         }
         Map<String, Stamped<TypedValue>> nsMap = RUNTIME_GLOBALS.get(namespace.trim());
         if (nsMap != null) {
-            String fullKey = key.startsWith("pack.") ? key.trim() : "pack." + key.trim();
-            if (nsMap.remove(fullKey) != null) {
+            if (nsMap.remove(packKey(key)) != null) {
                 REVISION.incrementAndGet();
             }
         }
@@ -308,6 +307,11 @@ public final class McmcDocumentApi {
         Map<String, TypedValue> out = new LinkedHashMap<>(nsMap.size());
         nsMap.forEach((k, v) -> out.put(k, v.value()));
         return out;
+    }
+
+    private static String packKey(String key) {
+        String trimmed = key.trim();
+        return trimmed.startsWith("pack.") ? trimmed : "pack." + trimmed;
     }
 
     // ---- Custom link handlers (per-document exact/prefix -> global exact -> global prefix) ----
@@ -335,7 +339,7 @@ public final class McmcDocumentApi {
         }
         String cleanPattern = targetOrPrefix.trim();
         boolean isPrefix = cleanPattern.endsWith(":");
-        LinkRule rule = new LinkRule(cleanDoc, cleanPattern, isPrefix, handler);
+        LinkRule rule = new LinkRule(NEXT_TOKEN.getAndIncrement(), cleanDoc, cleanPattern, isPrefix, handler);
         LINK_HANDLERS.add(rule);
         return () -> LINK_HANDLERS.remove(rule);
     }

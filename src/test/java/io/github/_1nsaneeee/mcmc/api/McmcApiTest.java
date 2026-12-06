@@ -175,4 +175,110 @@ class McmcApiTest {
             McmcTagPresetApi.clearRuntimeRegistrations();
         }
     }
+
+    @Test
+    void kubeJsUnregisterByIdLeavesCurrentJavaRegistrationAlone() {
+        var bindings = McmcKubeJSBindings.INSTANCE;
+        try {
+            bindings.registerDocument("kjs:shared", "# Script");
+            McmcDocumentApi.registerDocument("kjs:shared", "# Java");
+            bindings.unregisterDocument("kjs:shared.md");
+            assertEquals("# Java", McmcDocumentApi.findRuntimeDocument("kjs:shared").orElseThrow());
+
+            bindings.registerDocument("private.md", "# Script");
+            bindings.unregisterDocument("local:private");
+            assertTrue(McmcDocumentApi.findRuntimeDocument("private").isEmpty());
+        } finally {
+            bindings.clearAll();
+            McmcDocumentApi.clearRuntimeRegistrations();
+        }
+    }
+
+    @Test
+    void cancellingTheSameLinkHandleTwiceLeavesTheSecondRegistration() {
+        var calls = new ArrayList<String>();
+        java.util.function.Consumer<String> callback = calls::add;
+        var first = McmcDocumentApi.registerLinkHandler("kjs:same", callback);
+        var second = McmcDocumentApi.registerLinkHandler("kjs:same", callback);
+        try {
+            first.run();
+            first.run();
+            assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:same"));
+            assertEquals(List.of("kjs:same"), calls);
+            second.run();
+            assertFalse(McmcDocumentApi.dispatchCustomLink("kjs:same"));
+        } finally {
+            first.run();
+            second.run();
+        }
+    }
+
+    @Test
+    void runtimeThemeLookupAcceptsTheSameBareIdAsRegistration() {
+        var bindings = McmcKubeJSBindings.INSTANCE;
+        var undo = bindings.registerTheme("test_theme", Map.of("colors", Map.of("heading", "#12ABCD")));
+        try {
+            var theme = io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE.getTheme("test_theme");
+            assertEquals("local:test_theme", theme.id());
+            assertEquals(0xFF12ABCD, theme.resolveColorRef("heading"));
+        } finally {
+            undo.run();
+        }
+    }
+
+    @Test
+    void tooltipRegistrationWithoutAResourceDoesNotMaskAnExistingBinding() {
+        var bindings = McmcKubeJSBindings.INSTANCE;
+        try {
+            bindings.bindItem("minecraft:stick", "kjs:card");
+            bindings.bindItem("minecraft:stick", Map.of("width", 250));
+            var entry = McmcTooltipApi.resolveBinding(null, "minecraft:stick", null,
+                    io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.EMPTY).orElseThrow();
+            assertEquals("kjs:card", entry.resourceId());
+        } finally {
+            bindings.clearAll();
+        }
+    }
+
+    @Test
+    void overlappingRuntimeTooltipTagsUseTheSamePriorityAsJsonTags() {
+        var bindings = McmcKubeJSBindings.INSTANCE;
+        try {
+            for (String tag : List.of("test:z", "test:hidden", "test:first", "test:alpha", "test:omega")) {
+                bindings.bindTag(tag, tag);
+            }
+            var entry = McmcTooltipApi.resolveBinding(null, "minecraft:stick", tag -> true,
+                    io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.EMPTY).orElseThrow();
+            assertEquals("test:alpha", entry.resourceId());
+        } finally {
+            bindings.clearAll();
+        }
+    }
+
+    @Test
+    void integralScriptNumbersCanBeUsedAsIntegerPresetAttributesAndTemplateParameters() {
+        var bindings = McmcKubeJSBindings.INSTANCE;
+        try {
+            bindings.registerPreset("ScriptBox", "Box", Map.of("pad", 4.0));
+            bindings.registerTemplate("kjs:count", "<Template params=\"count:int\">Count: {{ param.count }}</Template>");
+            bindings.setGlobal("kjs", "count", 42.0);
+            var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), id -> true,
+                    io.github._1nsaneeee.mcmc.data.VariableStore.EMPTY,
+                    new io.github._1nsaneeee.mcmc.data.TagPresetRegistry(McmcTagPresetApi.snapshot()),
+                    McmcDocumentApi::findRuntimeTemplate, java.util.Locale.ROOT, java.util.function.UnaryOperator.identity());
+
+            var doc = parser.parse("""
+                    <ScriptBox>Content</ScriptBox>
+
+                    <Include src="kjs:count" count="{{ pack.count }}" />
+                    """, "kjs");
+
+            assertTrue(doc.diagnostics().isEmpty(), doc.diagnostics().toString());
+            var box = assertInstanceOf(BlockNode.Box.class, doc.blocks().getFirst());
+            assertEquals(4, box.style().padTop());
+            assertTrue(doc.blocks().getLast().toString().contains("Count: 42"));
+        } finally {
+            bindings.clearAll();
+        }
+    }
 }

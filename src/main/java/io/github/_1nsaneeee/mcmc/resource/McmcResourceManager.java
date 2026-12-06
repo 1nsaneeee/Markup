@@ -115,7 +115,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     private DocumentTheme resolveTheme(Snapshot current, String themeId) {
-        String key = themeId == null ? null : themeId.trim();
+        String key = McmcDocumentApi.normalizeId(themeId);
         Map<String, String> runtime = McmcDocumentApi.runtimeThemeJsons();
         if (runtime.isEmpty()) {
             return current.theme(key);

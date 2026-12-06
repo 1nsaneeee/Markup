@@ -13,19 +13,29 @@ Mcmc.registerTheme('kjs:frost_theme', {
   }
 })
 
-// 2. Register a custom tag preset dynamically
+// 2. Register the presets used below; no separate example resource pack is needed
 Mcmc.registerPreset('Mana', 'Stat', {
   icon: 'fluid',
   color: '#6BC5FF',
   bold: 'true',
   unit: 'MP'
 })
+Mcmc.registerPreset('FrostBadge', 'Span', {
+  bg: '#16293D',
+  color: 'heading'
+})
+Mcmc.registerPreset('FrostCard', 'Box', {
+  bg: 'callout.info.bg',
+  accent: 'callout.info.accent',
+  border: 'table.border',
+  pad: 4
+})
 
 // 3. Register a dynamic Item Tooltip card (hover-only; no clickable links inside tooltips)
 Mcmc.registerDocument('kjs:frost_blade', `
 <Item self="true" scale="1.2" /> **霜星秘刃**
 
-<Legendary bg="#16293D" color="#7AD7FF"> ✦ 秘境特武 </Legendary>
+<FrostBadge> ✦ 秘境特武 </FrostBadge>
 
 <Separator color="table.border" />
 
@@ -34,9 +44,9 @@ Mcmc.registerDocument('kjs:frost_blade', `
 <Stat icon="star" color="#FFD166" bold="true" value="{{ custom.tier }}" /> <Span color="text.muted">强化阶位</Span>
 </StatList>
 
-<SkillCard bg="callout.info.bg" accent="#7AD7FF">
+<FrostCard>
 <Span color="text.muted">当前活动掉率倍率：</Span>**{{ pack.event.rate }}x**
-</SkillCard>
+</FrostCard>
 `)
 
 // 4. Bind to a single item instance with full options (theme / width / requireShift / shiftHint)
@@ -58,9 +68,9 @@ Mcmc.addItemVariables(stack => ({
 Mcmc.registerDocument('kjs:welcome_guide', `
 # KubeJS 动态手册示例
 
-<SkillCard bg="callout.info.bg" accent="#7AD7FF">
+<FrostCard>
 点击 [触发演示事件](kjs:ping) 测试单文档精确链接回调。
-</SkillCard>
+</FrostCard>
 `)
 
 Mcmc.onDocLink('kjs:welcome_guide', 'kjs:ping', target => {

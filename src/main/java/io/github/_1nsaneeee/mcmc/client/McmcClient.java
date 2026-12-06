@@ -1,7 +1,6 @@
 package io.github._1nsaneeee.mcmc.client;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
@@ -88,17 +87,13 @@ public final class McmcClient {
         event.getDispatcher().register(
                 Commands.literal("mcmc")
                         .then(AuthorCommands.check())
+                        .then(AuthorCommands.list())
                         .then(AuthorCommands.tooltip())
                         .then(Commands.literal("preview").executes(ctx -> {
                             openPreview("local:demo");
                             return Command.SINGLE_SUCCESS;
                         }))
-                        .then(Commands.literal("open")
-                                .then(Commands.argument("docId", StringArgumentType.greedyString()).executes(ctx -> {
-                                    String docId = StringArgumentType.getString(ctx, "docId");
-                                    openPreview(docId);
-                                    return Command.SINGLE_SUCCESS;
-                                })))
+                        .then(AuthorCommands.open(McmcClient::openPreview))
                         .then(Commands.literal("probe").executes(ctx -> {
                             Minecraft mc = Minecraft.getInstance();
                             mc.execute(() -> mc.setScreen(new ProbeDocumentScreen()));

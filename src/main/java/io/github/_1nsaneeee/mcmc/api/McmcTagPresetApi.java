@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.api;
 
 import io.github._1nsaneeee.mcmc.data.TagPreset;
+import io.github._1nsaneeee.mcmc.data.TypedValue;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,7 +39,9 @@ public final class McmcTagPresetApi {
         if (defaults != null) {
             defaults.forEach((k, v) -> {
                 if (k != null && !k.isBlank() && v != null) {
-                    strDefaults.put(k, String.valueOf(v));
+                    String text = v instanceof Number && McmcTooltipApi.toTypedValue(v) instanceof TypedValue.IntVal number
+                            ? number.asDisplayString() : String.valueOf(v);
+                    strDefaults.put(k, text);
                 }
             });
         }

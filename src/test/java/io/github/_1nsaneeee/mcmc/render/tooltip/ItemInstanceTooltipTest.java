@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.render.tooltip;
 
 import com.mojang.datafixers.util.Either;
+import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.data.ItemContextData;
 import io.github._1nsaneeee.mcmc.data.ItemContextData.ModifierEntry;
 import io.github._1nsaneeee.mcmc.data.ItemContextData.Operation;
@@ -10,6 +11,7 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
+import io.github._1nsaneeee.mcmc.integration.kubejs.McmcKubeJSBindings;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.render.VanillaTextRenderBackend;
@@ -69,11 +71,7 @@ class ItemInstanceTooltipTest {
 
     @Test
     void aSharedLayoutRendersWithTheOriginalStackAndPreservesForeignLines() {
-        if (LoadingModList.get() == null) {
-            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        bootstrapItems();
         var first = new ItemStack(Items.DIAMOND_SWORD);
         var second = first.copy();
         var enchantment = Enchantment.enchantment(Enchantment.definition(HolderSet.direct(Items.DIAMOND_SWORD.builtInRegistryHolder()),
@@ -137,5 +135,49 @@ class ItemInstanceTooltipTest {
         assertEquals(ItemTooltipTakeoverPlanner.Decision.APPEND_CARD, ItemTooltipTakeoverPlanner.plan(binding, tree, true));
         var append = new ItemTooltipBindings.BindingEntry("sword", null, "local", ItemTooltipBindings.Mode.APPEND, 180, false, null);
         assertFalse(ItemTooltipTakeoverPlanner.shouldSkipVanillaAttributes(append, tree, true));
+    }
+
+    @Test
+    void cancellingOneOfTwoIdenticalItemCallbacksLeavesTheOtherRegistered() {
+        bootstrapItems();
+        var stack = new ItemStack(Items.STICK);
+        java.util.function.Predicate<ItemStack> matcher = item -> true;
+        java.util.function.Function<ItemStack, Map<String, Object>> provider = item -> Map.of("custom.tier", "Rare");
+        var firstRule = McmcTooltipApi.bindPredicate(matcher, "kjs:card", "replace", 200);
+        var secondRule = McmcTooltipApi.bindPredicate(matcher, "kjs:card", "replace", 200);
+        var firstProvider = McmcTooltipApi.registerContextProvider(provider);
+        var secondProvider = McmcTooltipApi.registerContextProvider(provider);
+        try {
+            firstRule.run();
+            firstRule.run();
+            firstProvider.run();
+            firstProvider.run();
+            assertTrue(McmcTooltipApi.resolveBinding(stack, "minecraft:stick", null, ItemTooltipBindings.EMPTY).isPresent());
+            assertEquals(new TypedValue.TextVal("Rare"), McmcTooltipApi.collectExtraVariables(stack).get("custom.tier"));
+        } finally {
+            secondRule.run();
+            secondProvider.run();
+        }
+    }
+
+    @Test
+    void attachedDocumentsUseTheRegisteredTooltipWidthDefault() {
+        bootstrapItems();
+        var stack = new ItemStack(Items.STICK);
+        McmcKubeJSBindings.COMMON.attachDocument(stack,
+                Map.of("resource", "local:card", "width", 0, "requireShift", true, "shiftHint", "Expand"));
+
+        var binding = McmcTooltipApi.resolveInlineCustomData(stack).orElseThrow();
+        assertEquals(ItemTooltipBindings.DEFAULT_WIDTH, binding.width());
+        assertTrue(binding.requireShift());
+        assertEquals("Expand", binding.shiftHint());
+    }
+
+    private static void bootstrapItems() {
+        if (LoadingModList.get() == null) {
+            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        }
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
     }
 }

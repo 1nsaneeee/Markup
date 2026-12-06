@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.client;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
@@ -21,15 +22,33 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 
 final class AuthorCommands {
     private static final int MAX_CHAT_DIAGNOSTICS = 12;
+    private static final int MAX_CHAT_DOCUMENTS = 24;
 
     private AuthorCommands() {
     }
 
+    static LiteralArgumentBuilder<CommandSourceStack> open(Consumer<String> openDocument) {
+        return Commands.literal("open").then(documentArgument("docId").executes(ctx -> {
+            openDocument.accept(StringArgumentType.getString(ctx, "docId"));
+            return Command.SINGLE_SUCCESS;
+        }));
+    }
+
+    static LiteralArgumentBuilder<CommandSourceStack> list() {
+        return Commands.literal("list")
+                .executes(ctx -> listDocuments(ctx.getSource(), ""))
+                .then(documentArgument("prefix").executes(ctx ->
+                        listDocuments(ctx.getSource(), StringArgumentType.getString(ctx, "prefix"))));
+    }
+
     static LiteralArgumentBuilder<CommandSourceStack> check() {
-        return Commands.literal("check").then(Commands.argument("docId", StringArgumentType.greedyString()).executes(ctx -> {
+        return Commands.literal("check").then(documentArgument("docId").executes(ctx -> {
             String id = StringArgumentType.getString(ctx, "docId");
             var document = McmcResourceManager.INSTANCE.loadDocument(id);
             if (document.isEmpty()) {
@@ -39,6 +58,36 @@ final class AuthorCommands {
             report(ctx.getSource(), id, document.get());
             return Command.SINGLE_SUCCESS;
         }));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> documentArgument(String name) {
+        return Commands.argument(name, StringArgumentType.greedyString()).suggests((ctx, builder) -> {
+            matchingDocumentIds(builder.getRemaining()).forEach(builder::suggest);
+            return builder.buildFuture();
+        });
+    }
+
+    private static List<String> matchingDocumentIds(String query) {
+        String prefix = query.trim().toLowerCase(Locale.ROOT);
+        return McmcResourceManager.INSTANCE.listAvailableDocumentIds().stream().filter(id -> {
+            String lowerId = id.toLowerCase(Locale.ROOT);
+            return lowerId.startsWith(prefix) || lowerId.substring(lowerId.indexOf(':') + 1).startsWith(prefix);
+        }).toList();
+    }
+
+    private static int listDocuments(CommandSourceStack source, String prefix) {
+        List<String> ids = matchingDocumentIds(prefix);
+        if (ids.isEmpty()) {
+            source.sendFailure(Component.translatable("mcmc.author.list.empty"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("mcmc.author.list.summary", ids.size()), false);
+        int shown = Math.min(ids.size(), MAX_CHAT_DOCUMENTS);
+        source.sendSuccess(() -> Component.literal(String.join(", ", ids.subList(0, shown))), false);
+        if (shown < ids.size()) {
+            source.sendSuccess(() -> Component.translatable("mcmc.author.list.more", ids.size() - shown), false);
+        }
+        return ids.size();
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> tooltip() {

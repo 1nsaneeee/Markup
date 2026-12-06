@@ -4,6 +4,7 @@ import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
+import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -32,7 +34,10 @@ public final class McmcKubeJSBindings {
     public static final McmcKubeJSBindings INSTANCE = new McmcKubeJSBindings();
     public static final CommonBindings COMMON = new CommonBindings();
 
-    private final List<Runnable> ownedCleanups = new CopyOnWriteArrayList<>();
+    private final List<OwnedRegistration> ownedRegistrations = new CopyOnWriteArrayList<>();
+
+    private record OwnedRegistration(String kind, String id, Runnable undo) {
+    }
 
     private McmcKubeJSBindings() {
     }
@@ -66,11 +71,38 @@ public final class McmcKubeJSBindings {
     }
 
     private Runnable track(Runnable undo) {
-        ownedCleanups.add(undo);
-        return () -> {
-            ownedCleanups.remove(undo);
-            undo.run();
-        };
+        return track(null, null, undo);
+    }
+
+    private Runnable track(String kind, String id, Runnable undo) {
+        var registration = new OwnedRegistration(kind, id, undo);
+        ownedRegistrations.add(registration);
+        return () -> dispose(registration);
+    }
+
+    private void dispose(OwnedRegistration registration) {
+        if (ownedRegistrations.remove(registration)) {
+            registration.undo().run();
+        }
+    }
+
+    private void removeOwned(String kind, String id) {
+        for (var registration : ownedRegistrations) {
+            if (kind.equals(registration.kind()) && Objects.equals(id, registration.id())) {
+                dispose(registration);
+            }
+        }
+    }
+
+    private static String matchKey(String id, String prefix) {
+        String normalized = id == null ? "" : id.trim().toLowerCase(Locale.ROOT);
+        return normalized.startsWith(prefix) ? normalized.substring(prefix.length()) : normalized;
+    }
+
+    private static String globalKey(String namespace, String key) {
+        String ns = namespace == null ? "" : namespace.trim();
+        String name = key == null ? "" : key.trim();
+        return ns + '\0' + (name.startsWith("pack.") ? name : "pack." + name);
     }
 
     // ---- Tooltip bindings ----
@@ -80,15 +112,16 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindItem(String itemId, String docId, String mode, int width) {
-        return track(McmcTooltipApi.bindItem(itemId, docId, mode, width));
+        return track("item", matchKey(itemId, ""), McmcTooltipApi.bindItem(itemId, docId, mode, width));
     }
 
     public Runnable bindItem(String itemId, Map<String, Object> options) {
-        return track(McmcTooltipApi.bindItem(itemId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
+        return track("item", matchKey(itemId, ""),
+                McmcTooltipApi.bindItem(itemId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
     }
 
     public void unbindItem(String itemId) {
-        McmcTooltipApi.unbindItem(itemId);
+        removeOwned("item", matchKey(itemId, ""));
     }
 
     public Runnable bindTag(String tagId, String docId) {
@@ -96,15 +129,16 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindTag(String tagId, String docId, String mode, int width) {
-        return track(McmcTooltipApi.bindTag(tagId, docId, mode, width));
+        return track("tag", matchKey(tagId, "#"), McmcTooltipApi.bindTag(tagId, docId, mode, width));
     }
 
     public Runnable bindTag(String tagId, Map<String, Object> options) {
-        return track(McmcTooltipApi.bindTag(tagId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace_attributes")));
+        return track("tag", matchKey(tagId, "#"),
+                McmcTooltipApi.bindTag(tagId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace_attributes")));
     }
 
     public void unbindTag(String tagId) {
-        McmcTooltipApi.unbindTag(tagId);
+        removeOwned("tag", matchKey(tagId, "#"));
     }
 
     public Runnable bindInstance(String instanceId, String docId) {
@@ -112,15 +146,17 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindInstance(String instanceId, String docId, String mode, int width) {
-        return track(McmcTooltipApi.bindInstanceId(instanceId, docId, mode, width));
+        return track("instance", matchKey(instanceId, ItemTooltipBindings.INSTANCE_PREFIX),
+                McmcTooltipApi.bindInstanceId(instanceId, docId, mode, width));
     }
 
     public Runnable bindInstance(String instanceId, Map<String, Object> options) {
-        return track(McmcTooltipApi.bindInstanceId(instanceId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
+        return track("instance", matchKey(instanceId, ItemTooltipBindings.INSTANCE_PREFIX),
+                McmcTooltipApi.bindInstanceId(instanceId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
     }
 
     public void unbindInstance(String instanceId) {
-        McmcTooltipApi.unbindInstanceId(instanceId);
+        removeOwned("instance", matchKey(instanceId, ItemTooltipBindings.INSTANCE_PREFIX));
     }
 
     public Runnable bindWhen(Predicate<ItemStack> matcher, String docId, String mode, int width) {
@@ -158,25 +194,25 @@ public final class McmcKubeJSBindings {
     // ---- Tag presets ----
 
     public Runnable registerPreset(String tag, String base, Map<String, Object> defaults) {
-        return track(McmcTagPresetApi.register(tag, base, defaults));
+        return track("preset", tag == null ? null : tag.trim(), McmcTagPresetApi.register(tag, base, defaults));
     }
 
     public void unregisterPreset(String tag) {
-        McmcTagPresetApi.unregister(tag);
+        removeOwned("preset", tag == null ? null : tag.trim());
     }
 
     // ---- Themes & host bindings ----
 
     public Runnable registerTheme(String themeId, Map<String, Object> themeSpec) {
-        return track(McmcDocumentApi.registerTheme(themeId, themeSpec));
+        return track("theme", McmcDocumentApi.normalizeId(themeId), McmcDocumentApi.registerTheme(themeId, themeSpec));
     }
 
     public Runnable registerThemeJson(String themeId, String json) {
-        return track(McmcDocumentApi.registerTheme(themeId, json));
+        return track("theme", McmcDocumentApi.normalizeId(themeId), McmcDocumentApi.registerTheme(themeId, json));
     }
 
     public void unregisterTheme(String themeId) {
-        McmcDocumentApi.unregisterTheme(themeId);
+        removeOwned("theme", McmcDocumentApi.normalizeId(themeId));
     }
 
     public Runnable bindFtbQuest(String questId, String docId) {
@@ -184,11 +220,11 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindFtbQuest(String questId, String docId, String themeId, int width) {
-        return track(McmcDocumentApi.bindFtbQuest(questId, docId, themeId, width));
+        return track("ftbQuest", matchKey(questId, ""), McmcDocumentApi.bindFtbQuest(questId, docId, themeId, width));
     }
 
     public void unbindFtbQuest(String questId) {
-        McmcDocumentApi.unbindFtbQuest(questId);
+        removeOwned("ftbQuest", matchKey(questId, ""));
     }
 
     public Runnable bindPatchouli(String pageKey, String docId) {
@@ -196,11 +232,12 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindPatchouli(String pageKey, String docId, String themeId, boolean spanBoth) {
-        return track(McmcDocumentApi.bindPatchouliPage(pageKey, docId, themeId, spanBoth));
+        return track("patchouli", matchKey(pageKey, ""),
+                McmcDocumentApi.bindPatchouliPage(pageKey, docId, themeId, spanBoth));
     }
 
     public void unbindPatchouli(String pageKey) {
-        McmcDocumentApi.unbindPatchouliPage(pageKey);
+        removeOwned("patchouli", matchKey(pageKey, ""));
     }
 
     public Runnable bindGuideMe(String pageId, String docId) {
@@ -208,37 +245,38 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindGuideMe(String pageId, String docId, String themeId) {
-        return track(McmcDocumentApi.bindGuideMePage(pageId, docId, themeId));
+        return track("guideMe", matchKey(pageId, ""), McmcDocumentApi.bindGuideMePage(pageId, docId, themeId));
     }
 
     public void unbindGuideMe(String pageId) {
-        McmcDocumentApi.unbindGuideMePage(pageId);
+        removeOwned("guideMe", matchKey(pageId, ""));
     }
 
     // ---- Documents, templates, globals, custom links ----
 
     public Runnable registerDocument(String docId, String markdown) {
-        return track(McmcDocumentApi.registerDocument(docId, markdown));
+        return track("document", McmcDocumentApi.normalizeId(docId), McmcDocumentApi.registerDocument(docId, markdown));
     }
 
     public void unregisterDocument(String docId) {
-        McmcDocumentApi.unregisterDocument(docId);
+        removeOwned("document", McmcDocumentApi.normalizeId(docId));
     }
 
     public Runnable registerTemplate(String templateId, String markdown) {
-        return track(McmcDocumentApi.registerTemplate(templateId, markdown));
+        return track("template", McmcDocumentApi.normalizeId(templateId),
+                McmcDocumentApi.registerTemplate(templateId, markdown));
     }
 
     public void unregisterTemplate(String templateId) {
-        McmcDocumentApi.unregisterTemplate(templateId);
+        removeOwned("template", McmcDocumentApi.normalizeId(templateId));
     }
 
     public Runnable setGlobal(String namespace, String key, Object value) {
-        return track(McmcDocumentApi.setGlobal(namespace, key, value));
+        return track("global", globalKey(namespace, key), McmcDocumentApi.setGlobal(namespace, key, value));
     }
 
     public void removeGlobal(String namespace, String key) {
-        McmcDocumentApi.removeGlobal(namespace, key);
+        removeOwned("global", globalKey(namespace, key));
     }
 
     public Runnable onLink(String targetOrPrefix, Consumer<String> handler) {
@@ -327,7 +365,8 @@ public final class McmcKubeJSBindings {
             return Map.of("bound", false, "documentFound", false, "item", itemId);
         }
         var b = bindingOpt.get();
-        var docOpt = McmcResourceManager.INSTANCE.loadDocument(b.documentId());
+        var docOpt = McmcResourceManager.INSTANCE.loadDocument(
+                b.resourceId(), b.namespace(), ItemTooltipTakeoverHandler.itemVariables(itemId, stack));
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("bound", true);
         info.put("documentFound", docOpt.isPresent());
@@ -344,10 +383,8 @@ public final class McmcKubeJSBindings {
     }
 
     public void clearOwnedRegistrations() {
-        List<Runnable> snapshot = List.copyOf(ownedCleanups);
-        ownedCleanups.clear();
-        for (Runnable undo : snapshot) {
-            undo.run();
+        for (var registration : ownedRegistrations) {
+            dispose(registration);
         }
     }
 
