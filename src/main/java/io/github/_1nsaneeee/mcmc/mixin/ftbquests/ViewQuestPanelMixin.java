@@ -83,7 +83,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
     @Redirect(
             method = "addWidgets()V",
-            at = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/quest/Quest;getMinWidth()I")
+            at = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/quest/Quest;getMinWidth()I"),
+            require = 0
     )
     private int mcmc$adaptQuestPanelWidth(Quest targetQuest) {
         int original = targetQuest.getMinWidth();
@@ -99,7 +100,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         return Math.min(requested, maxSafeWidth);
     }
 
-    @Inject(method = "addWidgets()V", at = @At("TAIL"))
+    @Inject(method = "addWidgets()V", at = @At("TAIL"), require = 0)
     private void mcmc$addEditModeDocumentPickerButton(CallbackInfo ci) {
         this.mcmc$generation = McmcResourceManager.INSTANCE.reloadGeneration();
         if (this.quest == null || this.quest.getQuestFile() == null || !this.quest.getQuestFile().canEdit()) {
@@ -131,7 +132,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         this.add(pickerBtn);
     }
 
-    @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$injectDocumentDescription(boolean canEdit, Component subtitle, CallbackInfo ci) {
         this.mcmc$activeWidget = null;
         if (this.quest == null || this.panelText == null) {
@@ -143,7 +144,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         }
 
         try {
-            FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(this.panelText, headerOpt.get());
+            FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(this.panelText, this.quest, headerOpt.get());
             if (!widget.hasContent()) {
                 return;
             }
@@ -165,7 +166,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
     @Inject(
             method = "draw(Lnet/minecraft/client/gui/GuiGraphics;Ldev/ftb/mods/ftblibrary/ui/Theme;IIII)V",
-            at = @At("HEAD")
+            at = @At("HEAD"),
+            require = 0
     )
     private void mcmc$refreshOnResourceReload(GuiGraphics graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
         int generation = McmcResourceManager.INSTANCE.reloadGeneration();
@@ -179,7 +181,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
     @Inject(
             method = "draw(Lnet/minecraft/client/gui/GuiGraphics;Ldev/ftb/mods/ftblibrary/ui/Theme;IIII)V",
-            at = @At("TAIL")
+            at = @At("TAIL"),
+            require = 0
     )
     private void mcmc$renderForegroundOverlay(GuiGraphics graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
         if (this.mcmc$activeWidget != null && this.mcmc$activeWidget.shouldDraw()) {

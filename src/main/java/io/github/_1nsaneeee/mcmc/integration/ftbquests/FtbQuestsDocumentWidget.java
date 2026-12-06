@@ -5,13 +5,20 @@ import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftblibrary.ui.Widget;
 import dev.ftb.mods.ftblibrary.ui.input.Key;
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
+import dev.ftb.mods.ftbquests.client.ClientQuestFile;
+import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
+import dev.ftb.mods.ftbquests.quest.Quest;
+import dev.ftb.mods.ftbquests.quest.TeamData;
+import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.gui.GuiGraphics;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * Production FTB Quests host Widget embedding DocumentView directly inside ViewQuestPanel.panelText.
@@ -23,12 +30,16 @@ public final class FtbQuestsDocumentWidget extends Widget {
     private static final int VERTICAL_PADDING = 4;
 
     private final DocumentView documentView = new DocumentView();
+    private final Quest quest;
     private final FtbQuestsHeaderParser.ParsedHeader initialHeader;
     private String activeResourceId;
     private int loadedGeneration = -1;
+    private boolean lastCompleted = false;
+    private int lastProgress = -1;
 
-    public FtbQuestsDocumentWidget(Panel panel, FtbQuestsHeaderParser.ParsedHeader header) {
+    public FtbQuestsDocumentWidget(Panel panel, Quest quest, FtbQuestsHeaderParser.ParsedHeader header) {
         super(panel);
+        this.quest = quest;
         this.initialHeader = header;
         this.activeResourceId = header.isExternalResource() ? header.resourceId() : null;
 
@@ -42,27 +53,76 @@ public final class FtbQuestsDocumentWidget extends Widget {
         if (targetDocId == null || targetDocId.isBlank()) {
             return;
         }
-        Optional<Document> target = McmcResourceManager.INSTANCE.loadDocument(targetDocId.trim());
+        String trimmed = targetDocId.trim();
+        OptionalLong questLink = FtbQuestsContext.parseQuestLinkTarget(trimmed);
+        if (questLink.isPresent()) {
+            if (this.quest != null && this.quest.getQuestFile() != null) {
+                Quest targetQuest = this.quest.getQuestFile().getQuest(questLink.getAsLong());
+                if (targetQuest != null && getGui() instanceof QuestScreen questScreen) {
+                    questScreen.open(targetQuest, true);
+                }
+            }
+            return;
+        }
+
+        Optional<Document> target = McmcResourceManager.INSTANCE.loadDocument(
+                trimmed,
+                this.initialHeader.namespace(),
+                currentQuestVariables()
+        );
         if (target.isEmpty() || target.get().blocks().isEmpty()) {
             return;
         }
-        this.activeResourceId = targetDocId.trim();
+        this.activeResourceId = trimmed;
         this.documentView.setDocument(target.get());
         updateMeasuredSize();
         this.parent.alignWidgets();
     }
 
+    private Map<String, TypedValue> currentQuestVariables() {
+        if (this.quest == null) {
+            return Map.of();
+        }
+        boolean completed = isQuestCompleted();
+        int progress = questProgress();
+        return FtbQuestsContext.buildVariables(
+                this.quest.getCodeString(),
+                this.quest.getTitle().getString(),
+                completed,
+                progress
+        );
+    }
+
+    private boolean isQuestCompleted() {
+        if (this.quest == null || !(this.quest.getQuestFile() instanceof ClientQuestFile clientFile)) {
+            return false;
+        }
+        TeamData data = clientFile.selfTeamData;
+        return data != null && data.isCompleted(this.quest);
+    }
+
+    private int questProgress() {
+        if (this.quest == null || !(this.quest.getQuestFile() instanceof ClientQuestFile clientFile)) {
+            return 0;
+        }
+        TeamData data = clientFile.selfTeamData;
+        return data != null ? data.getRelativeProgress(this.quest) : 0;
+    }
+
     private void reloadDocument() {
         McmcResourceManager rm = McmcResourceManager.INSTANCE;
         this.loadedGeneration = rm.reloadGeneration();
+        this.lastCompleted = isQuestCompleted();
+        this.lastProgress = questProgress();
         this.documentView.setTheme(this.initialHeader.themeId() != null
                 ? rm.getTheme(this.initialHeader.themeId()) : DocumentTheme.DARK_HOST);
 
+        Map<String, TypedValue> vars = currentQuestVariables();
         Document doc;
         if (this.activeResourceId != null) {
-            doc = rm.loadDocument(this.activeResourceId).orElse(null);
+            doc = rm.loadDocument(this.activeResourceId, this.initialHeader.namespace(), vars).orElse(null);
         } else {
-            doc = rm.compileSource(this.initialHeader.inlineBody(), this.initialHeader.namespace());
+            doc = rm.compileSource(this.initialHeader.inlineBody(), this.initialHeader.namespace(), vars);
         }
         this.documentView.setDocument(doc);
     }
@@ -79,9 +139,14 @@ public final class FtbQuestsDocumentWidget extends Widget {
 
     @Override
     public void draw(GuiGraphics graphics, Theme theme, int x, int y, int w, int h) {
-        if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()) {
+        boolean completedNow = isQuestCompleted();
+        int progressNow = questProgress();
+        if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
+                || this.lastCompleted != completedNow
+                || this.lastProgress != progressNow) {
             reloadDocument();
             updateMeasuredSize();
+            this.parent.alignWidgets();
         }
         int contentW = Math.max(1, w - HORIZONTAL_PADDING * 2);
         this.documentView.renderEmbedded(

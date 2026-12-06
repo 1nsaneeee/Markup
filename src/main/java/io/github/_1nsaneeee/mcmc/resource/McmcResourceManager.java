@@ -410,6 +410,10 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         return loadDocument(this.snapshot, documentId, McmcMod.MOD_ID, itemVariables);
     }
 
+    public Optional<Document> loadDocument(String documentId, String defaultNamespace, Map<String, TypedValue> contextVariables) {
+        return loadDocument(this.snapshot, documentId, defaultNamespace, contextVariables != null ? contextVariables : Map.of());
+    }
+
     public Optional<BoundItemTooltip> loadItemTooltip(String itemId) {
         return loadItemTooltip(itemId, Map.of());
     }
@@ -480,6 +484,11 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     public Document compileSource(String markdown, String namespace) {
         return compileSource(this.snapshot, markdown, namespace, currentClientLanguage(), Map.of());
+    }
+
+    public Document compileSource(String markdown, String namespace, Map<String, TypedValue> contextVariables) {
+        return compileSource(this.snapshot, markdown, namespace, currentClientLanguage(),
+                contextVariables != null ? contextVariables : Map.of());
     }
 
     private Document compileSource(Snapshot current, String markdown, String namespace, String language,

@@ -1,7 +1,10 @@
 package io.github._1nsaneeee.mcmc.mixin;
 
 import net.neoforged.fml.loading.LoadingModList;
+import net.neoforged.fml.loading.moddiscovery.ModFileInfo;
 import org.objectweb.asm.tree.ClassNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
@@ -10,9 +13,10 @@ import java.util.Set;
 
 /**
  * Conditional Mixin plugin so optional-host mixins are never applied when the host mod is absent.
- * Kept inside the dedicated mixin package so non-mixin classes under integration.* remain freely referenceable.
+ * Logs detected host versions at startup for clear diagnostics if a host mod changes internal signatures.
  */
 public final class McmcMixinPlugin implements IMixinConfigPlugin {
+    private static final Logger LOGGER = LoggerFactory.getLogger("mcmc/mixins");
     private static final String FTB_QUESTS_MOD_ID = "ftbquests";
     private static final String PATCHOULI_MOD_ID = "patchouli";
     private static final String GUIDEME_MOD_ID = "guideme";
@@ -23,9 +27,22 @@ public final class McmcMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         LoadingModList modList = LoadingModList.get();
-        this.ftbQuestsPresent = modList != null && modList.getModFileById(FTB_QUESTS_MOD_ID) != null;
-        this.patchouliPresent = modList != null && modList.getModFileById(PATCHOULI_MOD_ID) != null;
-        this.guideMePresent = modList != null && modList.getModFileById(GUIDEME_MOD_ID) != null;
+        this.ftbQuestsPresent = detectHost(modList, FTB_QUESTS_MOD_ID);
+        this.patchouliPresent = detectHost(modList, PATCHOULI_MOD_ID);
+        this.guideMePresent = detectHost(modList, GUIDEME_MOD_ID);
+    }
+
+    private static boolean detectHost(LoadingModList modList, String modId) {
+        if (modList == null) {
+            return false;
+        }
+        ModFileInfo info = modList.getModFileById(modId);
+        if (info == null) {
+            return false;
+        }
+        String version = info.versionString();
+        LOGGER.info("Detected optional host mod '{}' (version={}); enabling conditional mixins.", modId, version);
+        return true;
     }
 
     @Override

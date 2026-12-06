@@ -1,5 +1,6 @@
 package io.github._1nsaneeee.mcmc.integration.ftbquests;
 
+import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
@@ -11,7 +12,12 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.neoforged.fml.loading.FMLPaths;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -96,6 +102,13 @@ public final class SelectMcmcDocumentScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
+        // Create local template button (writes config/mcmc/documents/quest_<id>.md without leaving game)
+        this.addRenderableWidget(
+                Button.builder(Component.literal("新建模板"), btn -> createLocalQuestTemplate())
+                        .bounds(left + panelW - 126, top + 8, 58, 16)
+                        .build()
+        );
+
         // Copy Quest ID button (for authors using bindings/ftbquests.json)
         this.addRenderableWidget(
                 Button.builder(Component.literal("复制 ID"), btn -> {
@@ -161,6 +174,45 @@ public final class SelectMcmcDocumentScreen extends Screen {
                         .bounds(left + 18 + btnW * 2, btnY, btnW, 20)
                         .build()
         );
+    }
+
+    private void createLocalQuestTemplate() {
+        String safeId = this.questId.replaceAll("[^a-zA-Z0-9_-]", "").toLowerCase(Locale.ROOT);
+        if (safeId.isEmpty()) {
+            safeId = "untitled";
+        }
+        String fileName = "quest_" + safeId;
+        String docId = McmcResourceManager.LOCAL_NAMESPACE + ":" + fileName;
+        Path docsDir = FMLPaths.CONFIGDIR.get().resolve("mcmc").resolve("documents");
+        Path targetFile = docsDir.resolve(fileName + ".md");
+        try {
+            Files.createDirectories(docsDir);
+            if (!Files.exists(targetFile)) {
+                String template = "# " + this.questTitle + "\n\n"
+                        + "<When var=\"quest.completed\" eq=\"false\">\n"
+                        + "当前进度：{{ quest.progress }}%\n\n"
+                        + "在这里编写任务指引、材料清单或 `<Recipe>` 配方。\n"
+                        + "</When>\n\n"
+                        + "<When var=\"quest.completed\" eq=\"true\">\n"
+                        + "<Span bg=\"callout.info.bg\" color=\"callout.info.accent\"> 已完成 </Span> 本任务已达成！\n"
+                        + "</When>\n";
+                Files.writeString(targetFile, template, StandardCharsets.UTF_8);
+            }
+            if (!this.allDocuments.contains(docId)) {
+                this.allDocuments.addFirst(docId);
+            }
+            this.selectedDocId = docId;
+            if (this.searchBox != null) {
+                this.searchBox.setValue("");
+            }
+            rebuildFilter("");
+            if (this.bindButton != null) {
+                this.bindButton.active = true;
+            }
+            Minecraft.getInstance().reloadResourcePacks();
+        } catch (IOException ex) {
+            McmcMod.LOGGER.warn("Failed to create local MCMC quest template {}: {}", targetFile, ex.getMessage());
+        }
     }
 
     private String themeButtonLabel() {

@@ -230,7 +230,7 @@ public final class DocumentParser {
                 return Optional.empty();
             }
             String trimmed = expression.trim();
-            if (trimmed.startsWith("item.")) {
+            if (trimmed.startsWith("item.") || trimmed.startsWith("quest.")) {
                 return Optional.ofNullable(itemVariables.get(trimmed));
             }
             if (trimmed.startsWith("param.")) {
