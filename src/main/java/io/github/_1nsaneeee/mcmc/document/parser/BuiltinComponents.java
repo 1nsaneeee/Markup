@@ -47,6 +47,8 @@ public final class BuiltinComponents {
         registry.registerBlock("Row", BuiltinComponents::createRow);
         registry.registerBlock("Column", BuiltinComponents::createColumn);
         registry.registerBlock("Grid", BuiltinComponents::createGrid);
+        registry.registerBlock("StatList", BuiltinComponents::createStatList);
+        registry.registerBlock("Stats", BuiltinComponents::createStatList);
         registry.registerBlock("Image", BuiltinComponents::createBlockImage);
 
         // Inline-level primitives & lowered components
@@ -148,6 +150,41 @@ public final class BuiltinComponents {
             return Optional.empty();
         }
         return Optional.of(BlockNode.Grid.simple(cols, gap, children));
+    }
+
+    /**
+     * <StatList> / <Stats> lowers into a bullet-free compact vertical Flex (cols=1) or Grid (cols>=2),
+     * turning each non-empty line into a clean RPG/LOL-style stat entry without Markdown list bullets.
+     */
+    private static Optional<BlockNode> createStatList(TagNode.Element el, CompileContext ctx) {
+        int cols = clampInt(parsePositiveIntStrict(el.attr("cols"), 1, el.span(), ctx), 1, 4);
+        int gap = clampInt(parsePositiveOrZeroInt(el.attr("gap"), cols > 1 ? 6 : 2, el.span(), ctx), 0, 24);
+        String raw = el.rawInnerText();
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        List<BlockNode> items = new ArrayList<>();
+        for (String line : raw.replace("\r\n", "\n").split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+                trimmed = trimmed.substring(2).trim();
+            }
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            List<BlockNode> parsed = ctx.parseBlocks(trimmed, el.span().startLine());
+            items.addAll(parsed);
+        }
+        if (items.isEmpty()) {
+            return Optional.empty();
+        }
+        if (cols > 1) {
+            return Optional.of(BlockNode.Grid.simple(cols, gap, items));
+        }
+        return Optional.of(BlockNode.Flex.column(gap, items));
     }
 
     private static Optional<BlockNode> createBlockImage(TagNode.Element el, CompileContext ctx) {

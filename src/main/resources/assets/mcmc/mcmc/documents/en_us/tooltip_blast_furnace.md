@@ -2,9 +2,11 @@
 
 ---
 
-- Output: <Stat token="mcmc:energy" value="{{ pack.reactor.output }}" />
-- Max Temp: <Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" />
-- Hull Cost: <Stat token="mcmc:material" value="{{ pack.furnace.cost }}" />
+<StatList>
+<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" /> Output
+<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" /> Max Temp
+<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> Hull Cost
+</StatList>
 
 ---
 

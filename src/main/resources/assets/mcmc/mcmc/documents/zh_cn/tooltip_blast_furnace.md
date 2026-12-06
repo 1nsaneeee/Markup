@@ -2,9 +2,11 @@
 
 ---
 
-- 额定功率：<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" />
-- 安全温限：<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" />
-- 建造造价：<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> 圆石
+<StatList>
+<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" /> 额定功率
+<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" /> 安全温限
+<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> 建造造价
+</StatList>
 
 ---
 

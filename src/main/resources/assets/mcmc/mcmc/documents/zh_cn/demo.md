@@ -9,9 +9,11 @@
 
 **基础属性**
 
-- 额定输出：<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" />
-- 安全温限：<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" />
-- 外壳建材：<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> 圆石 + <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" tooltip="item" />
+<StatList>
+<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" /> 额定输出
+<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" /> 安全温限
+<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> 外壳建材（+ <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" tooltip="item" />）
+</StatList>
 
 **唯一被动 — 熔核过载**
 当连续工作超过 `10s` 时，自动消耗 <Item id="minecraft:coal" count="4" tooltip="item" /> 并将输出提升至 <Stat token="mcmc:energy" value="32000" />；若未接冷却水，核心温度突破 <Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" /> 后将触发 <Token id="mcmc:danger">过载熔毁</Token>。
