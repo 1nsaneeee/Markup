@@ -57,6 +57,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private volatile FtbQuestsBindings ftbQuestsBindings = FtbQuestsBindings.EMPTY;
     private volatile PatchouliBindings patchouliBindings = PatchouliBindings.EMPTY;
     private volatile GuideMeBindings guideMeBindings = GuideMeBindings.EMPTY;
+    private volatile ItemTooltipBindings itemTooltipBindings = ItemTooltipBindings.EMPTY;
     private volatile Map<String, DocumentTheme> themes = Map.of(
             DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA,
             DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST
@@ -94,6 +95,10 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     public GuideMeBindings guideMeBindings() {
         return guideMeBindings;
+    }
+
+    public ItemTooltipBindings itemTooltipBindings() {
+        return itemTooltipBindings;
     }
 
     public List<DocumentTheme> availableThemes() {
@@ -138,12 +143,13 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Map<String, FtbQuestsBindings.BindingEntry> loadedBindings = new LinkedHashMap<>();
         Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings = new LinkedHashMap<>();
         Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings = new LinkedHashMap<>();
+        Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings = new LinkedHashMap<>();
 
         // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
-        loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings);
+        loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
 
         // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
-        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings);
+        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
 
         this.variableStore = new VariableStore(globalsByNs);
         this.tokenRegistry = new SemanticTokenRegistry(loadedTokens);
@@ -152,11 +158,12 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         this.ftbQuestsBindings = new FtbQuestsBindings(loadedBindings);
         this.patchouliBindings = new PatchouliBindings(loadedPatchouliBindings);
         this.guideMeBindings = new GuideMeBindings(loadedGuideMeBindings);
+        this.itemTooltipBindings = new ItemTooltipBindings(loadedItemTooltipBindings);
         this.compiledCache.clear();
         int gen = this.reloadGeneration.incrementAndGet();
 
         McmcMod.LOGGER.info(
-                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}",
+                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}, itemTooltips={}",
                 gen,
                 loadedDocs.size(),
                 globalsByNs.size(),
@@ -164,7 +171,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 this.themes.size(),
                 loadedBindings.size(),
                 loadedPatchouliBindings.size(),
-                loadedGuideMeBindings.size()
+                loadedGuideMeBindings.size(),
+                loadedItemTooltipBindings.size()
         );
     }
 
@@ -176,7 +184,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, String> loadedDocs,
             Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
             Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings,
-            Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings
+            Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings,
+            Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings
     ) {
         for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
@@ -247,6 +256,17 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 }
             });
         }
+
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/tooltips.json")).entrySet()) {
+            ResourceLocation rl = entry.getKey();
+            readUtf8(entry.getValue()).ifPresent(json -> {
+                try {
+                    loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(rl.getNamespace(), json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse MCMC tooltip bindings at {}: {}", rl, ex.getMessage());
+                }
+            });
+        }
     }
 
     private void loadFromConfigDirectory(
@@ -256,7 +276,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, String> loadedDocs,
             Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
             Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings,
-            Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings
+            Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings,
+            Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings
     ) {
         Path root;
         try {
@@ -347,6 +368,18 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                     loadedGuideMeBindings.putAll(GuideMeBindings.parseJson(LOCAL_NAMESPACE, json));
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse {}: {}", guideMeBindingsFile, ex.getMessage());
+                }
+            });
+        }
+
+        // config/mcmc/bindings/tooltips.json
+        Path tooltipsBindingsFile = root.resolve("bindings").resolve("tooltips.json");
+        if (Files.isRegularFile(tooltipsBindingsFile)) {
+            readFileUtf8(tooltipsBindingsFile).ifPresent(json -> {
+                try {
+                    loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(LOCAL_NAMESPACE, json));
+                } catch (Exception ex) {
+                    McmcMod.LOGGER.warn("Failed to parse {}: {}", tooltipsBindingsFile, ex.getMessage());
                 }
             });
         }

@@ -1,0 +1,14 @@
+<Item id="minecraft:blast_furnace" /> **熔核高炉核心** — *工业 T2 设备*
+
+---
+
+- 额定功率：<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" />
+- 安全温限：<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" />
+- 建造造价：<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> 圆石
+
+---
+
+**唯一被动 — 熔核增压**
+连续烧炼金属矿石时，自动消耗 <Item id="minecraft:coal" count="2" /> 将产出效率翻倍并输出 <Stat token="mcmc:energy" value="32000" />。
+
+<Token id="mcmc:danger">警告：无冷却接入时超温将触发过载。</Token>

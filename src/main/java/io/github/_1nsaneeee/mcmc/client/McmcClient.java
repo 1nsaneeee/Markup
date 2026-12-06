@@ -7,6 +7,7 @@ import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
 import io.github._1nsaneeee.mcmc.render.McmcCursor;
+import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
@@ -35,9 +36,11 @@ public final class McmcClient {
         }
         modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::onRegisterReloadListeners);
+        modEventBus.addListener(ItemTooltipTakeoverHandler::onRegisterTooltipFactories);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
         NeoForge.EVENT_BUS.addListener(this::onScreenRenderPost);
         NeoForge.EVENT_BUS.addListener(this::onScreenClosing);
+        NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherTooltipComponents);
     }
 
     private void onScreenRenderPost(ScreenEvent.Render.Post event) {

@@ -491,6 +491,21 @@ public final class DocumentView {
         return this.cachedTree;
     }
 
+    /**
+     * Stateless helper for rendering a pre-laid-out RenderTree directly (e.g. inside native Minecraft item tooltips).
+     */
+    public static void renderTreeStatic(
+            GuiGraphics graphics,
+            Font font,
+            TextRenderBackend textBackend,
+            DocumentTheme theme,
+            RenderTree tree,
+            int originX,
+            int originY
+    ) {
+        executeRenderTree(graphics, font, textBackend, theme, tree, originX, originY, null, null);
+    }
+
     private static void executeRenderTree(
             GuiGraphics graphics,
             Font font,
