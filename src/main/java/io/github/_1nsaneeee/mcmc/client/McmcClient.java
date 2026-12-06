@@ -27,6 +27,10 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod(value = McmcMod.MOD_ID, dist = Dist.CLIENT)
 public final class McmcClient {
     public McmcClient(IEventBus modEventBus) {
+        // GuideME static guides must be registered during mod construction, before the initial resource reload.
+        if (IntegrationBootstrap.isGuideMeLoaded()) {
+            GuideMeIntegration.registerClient();
+        }
         modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::onRegisterReloadListeners);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
@@ -35,9 +39,6 @@ public final class McmcClient {
     private void onClientSetup(FMLClientSetupEvent event) {
         if (IntegrationBootstrap.isPatchouliLoaded()) {
             event.enqueueWork(PatchouliIntegration::registerClient);
-        }
-        if (IntegrationBootstrap.isGuideMeLoaded()) {
-            event.enqueueWork(GuideMeIntegration::registerClient);
         }
     }
 

@@ -130,8 +130,11 @@ public final class PatchouliPageTakeover {
         PageSlotState slot = isLeft ? host.left : host.right;
         syncSlot(gui, slot, targetPage, pageIndex, spec);
 
-        int drawX = targetPage.left;
-        int drawY = targetPage.top;
+        // GuiBook.drawScreenAfterScale already translated PoseStack by (bookLeft, bookTop),
+        // while GuiGraphics.enableScissor and incoming mouseX/mouseY use screen-space coordinates.
+        // Undo the local book translation so scissor, rendering, and hit-testing share one exact coordinate space.
+        int drawX = gui.bookLeft + targetPage.left;
+        int drawY = gui.bookTop + targetPage.top;
         int drawW = (isLeft && spec.spanBoth()) ? DOUBLE_PAGE_WIDTH : GuiBook.PAGE_WIDTH;
         int drawH = GuiBook.PAGE_HEIGHT;
 
@@ -141,6 +144,8 @@ public final class PatchouliPageTakeover {
         slot.height = drawH;
         slot.renderedThisFrame = true;
 
+        graphics.pose().pushPose();
+        graphics.pose().translate(-gui.bookLeft, -gui.bookTop, 0);
         try {
             slot.view.render(graphics, drawX, drawY, drawW, drawH, mouseX, mouseY);
         } catch (Throwable ex) {
@@ -148,6 +153,8 @@ public final class PatchouliPageTakeover {
                     gui.getEntry() != null ? gui.getEntry().getId() : "unknown", pageIndex, ex.getMessage(), ex);
             slot.renderedThisFrame = false;
             return false;
+        } finally {
+            graphics.pose().popPose();
         }
         return true;
     }
@@ -171,11 +178,17 @@ public final class PatchouliPageTakeover {
         if (host == null) {
             return;
         }
-        if (host.left.renderedThisFrame) {
-            host.left.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
-        }
-        if (host.right.renderedThisFrame) {
-            host.right.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
+        graphics.pose().pushPose();
+        graphics.pose().translate(-gui.bookLeft, -gui.bookTop, 0);
+        try {
+            if (host.left.renderedThisFrame) {
+                host.left.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
+            }
+            if (host.right.renderedThisFrame) {
+                host.right.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
+            }
+        } finally {
+            graphics.pose().popPose();
         }
     }
 
