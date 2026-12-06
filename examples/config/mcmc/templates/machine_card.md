@@ -5,8 +5,8 @@
 <Separator color="table.border" />
 
 <StatList>
-<Stat icon="energy" color="energy" value="{{ param.output }}" unit="FE/t" /> 额定功率
-<Stat icon="heat" color="heat" value="{{ param.temp }}" unit="°C" /> 安全温限
+<Energy value="{{ param.output }}" /> 额定功率
+<Heat value="{{ param.temp }}" /> 安全温限
 </StatList>
 </Box>
 </Template>

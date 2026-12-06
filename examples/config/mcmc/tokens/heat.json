@@ -1,0 +1,9 @@
+{
+  "tag": "Heat",
+  "base": "Stat",
+  "defaults": {
+    "icon": "heat",
+    "color": "heat",
+    "unit": "°C"
+  }
+}

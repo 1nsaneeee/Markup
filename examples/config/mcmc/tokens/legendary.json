@@ -1,0 +1,8 @@
+{
+  "tag": "Legendary",
+  "base": "Span",
+  "defaults": {
+    "bg": "#3A2610",
+    "color": "#FFB84D"
+  }
+}

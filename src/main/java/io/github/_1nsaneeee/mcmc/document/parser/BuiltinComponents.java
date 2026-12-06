@@ -590,6 +590,12 @@ public final class BuiltinComponents {
      */
     private static Optional<InlineNode> createInlineStat(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
         String rawVal = el.attr("value");
+        if (rawVal == null || rawVal.isBlank()) {
+            String body = el.bodyWithoutFallback();
+            if (body != null && !body.isBlank()) {
+                rawVal = body.trim();
+            }
+        }
         String displayValue;
         TypedValue value = null;
         if (rawVal == null || rawVal.isBlank()) {

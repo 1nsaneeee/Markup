@@ -1,0 +1,9 @@
+{
+  "tag": "Energy",
+  "base": "Stat",
+  "defaults": {
+    "icon": "energy",
+    "color": "energy",
+    "unit": "FE/t"
+  }
+}

@@ -1,6 +1,6 @@
 ﻿<Item self="true" scale="1.2" /> **炽穹裁决 · 晶星长刃**
 
-<Span bg="#3A2610" color="#FFB84D"> ✦ 传奇 </Span> <Span bg="#1B2A3D" color="#6BC5FF"> 单手剑 </Span> <Span bg="#2E1B42" color="#D69EFF"> 炽焰 · 破甲 </Span>
+<Legendary> ✦ 传奇 </Legendary> <Span bg="#1B2A3D" color="#6BC5FF"> 单手剑 </Span> <Span bg="#2E1B42" color="#D69EFF"> 炽焰 · 破甲 </Span>
 
 <When has="item.enchanted">
 <Icon name="star" color="#D69EFF" /> <Span bg="#2E1B42" color="#D69EFF"> 附魔共鸣已激活 </Span> <Span color="text.muted">实时继承当前附魔加成</Span>
@@ -34,17 +34,17 @@
 </Row>
 </When>
 
-<Box bg="callout.warning.bg" border="table.border" accent="callout.warning.accent" pad="4">
-<Span bg="#3A2610" color="#FFB84D"> 唯一被动 </Span> **星蚀连斩**
+<SkillCard>
+<Legendary> 唯一被动 </Legendary> **星蚀连斩**
 
-<Span color="text.muted">连续命中同一目标 3 次引爆</Span> <Icon name="heat" color="#FF7A45" /> <Span color="#FF7A45">**18**</Span> <Span color="text.muted">点炽焰裂伤，并回复</Span> <Icon name="heart" color="#FF5C77" /> <Span color="#FF5C77">**2**</Span> <Span color="text.muted">点生命。</Span>
-</Box>
+<Span color="text.muted">连续命中同一目标 3 次引爆</Span> <Heat unit="" color="#FF7A45">18</Heat> <Span color="text.muted">点炽焰裂伤，并回复</Span> <Icon name="heart" color="#FF5C77" /> <Span color="#FF5C77">**2**</Span> <Span color="text.muted">点生命。</Span>
+</SkillCard>
 
-<Box bg="callout.tip.bg" border="table.border" accent="callout.tip.accent" pad="4">
+<SkillCard bg="callout.tip.bg" accent="callout.tip.accent">
 <Span bg="#1D3326" color="#5CE08C"> 右键充能 </Span> **裂穹横扫**
 
 <Span color="text.muted">消耗</Span> <Item id="minecraft:blaze_powder" count="1" scale="0.7" /> <Span color="text.muted">释放扇形剑气，对路径敌人施加</Span> <Icon name="danger" color="danger" /> <Span color="danger">**破甲易伤**</Span><Span color="text.muted">。</Span>
-</Box>
+</SkillCard>
 
 <Separator color="table.border" />
 

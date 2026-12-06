@@ -4,6 +4,7 @@ import io.github._1nsaneeee.mcmc.api.BlockTagFactory;
 import io.github._1nsaneeee.mcmc.api.CompileContext;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
 import io.github._1nsaneeee.mcmc.api.InlineTagFactory;
+import io.github._1nsaneeee.mcmc.data.TagPresetRegistry;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.data.VariableResolver;
 import io.github._1nsaneeee.mcmc.data.VariableStore;
@@ -93,6 +94,7 @@ public final class DocumentParser {
     private final ComponentRegistry registry;
     private final Predicate<String> itemValidator;
     private final VariableStore variableStore;
+    private final TagPresetRegistry tagPresets;
     private final Function<String, Optional<String>> templates;
     private final Locale locale;
     private final UnaryOperator<String> translator;
@@ -115,7 +117,7 @@ public final class DocumentParser {
             VariableStore variableStore,
             Function<String, Optional<String>> templates
     ) {
-        this(registry, itemValidator, variableStore, templates, Locale.ROOT, UnaryOperator.identity());
+        this(registry, itemValidator, variableStore, TagPresetRegistry.EMPTY, templates, Locale.ROOT, UnaryOperator.identity());
     }
 
     public DocumentParser(
@@ -123,9 +125,18 @@ public final class DocumentParser {
             VariableStore variableStore,
             Function<String, Optional<String>> templates, Locale locale, UnaryOperator<String> translator
     ) {
+        this(registry, itemValidator, variableStore, TagPresetRegistry.EMPTY, templates, locale, translator);
+    }
+
+    public DocumentParser(
+            ComponentRegistry registry, Predicate<String> itemValidator,
+            VariableStore variableStore, TagPresetRegistry tagPresets,
+            Function<String, Optional<String>> templates, Locale locale, UnaryOperator<String> translator
+    ) {
         this.registry = registry;
         this.itemValidator = itemValidator == null ? id -> true : itemValidator;
         this.variableStore = variableStore == null ? VariableStore.EMPTY : variableStore;
+        this.tagPresets = tagPresets == null ? TagPresetRegistry.EMPTY : tagPresets;
         this.templates = templates;
         this.locale = locale;
         this.translator = translator;
@@ -352,7 +363,8 @@ public final class DocumentParser {
                         mdStartLine = text.span().startLine();
                     }
                     mdBuf.append(text.content());
-                } else if (child instanceof TagNode.Element el) {
+                } else if (child instanceof TagNode.Element rawEl) {
+                    TagNode.Element el = expandPreset(rawEl);
                     boolean hasBlockFactory = el.name().equals("Include") || registry.getBlockFactory(el.name()).isPresent();
                     if (hasBlockFactory) {
                         flushTextBeforeBlock(mdBuf, mdStartLine, pendingInlines, out);
@@ -688,7 +700,15 @@ public final class DocumentParser {
             );
         }
 
-        private void resolveBlockElement(TagNode.Element el, List<BlockNode> out) {
+        private TagNode.Element expandPreset(TagNode.Element el) {
+            return tagPresets.expand(el, name ->
+                    name.equals("Include")
+                            || registry.getBlockFactory(name).isPresent()
+                            || registry.getInlineFactory(name).isPresent());
+        }
+
+        private void resolveBlockElement(TagNode.Element rawEl, List<BlockNode> out) {
+            TagNode.Element el = expandPreset(rawEl);
             if (!countTag(el)) {
                 return;
             }
@@ -826,7 +846,8 @@ public final class DocumentParser {
             return false;
         }
 
-        private void resolveCountedInlineElement(TagNode.Element el, TextStyle style, List<InlineNode> out) {
+        private void resolveCountedInlineElement(TagNode.Element rawEl, TextStyle style, List<InlineNode> out) {
+            TagNode.Element el = expandPreset(rawEl);
             Optional<InlineTagFactory> factoryOpt = registry.getInlineFactory(el.name());
             if (factoryOpt.isPresent()) {
                 try {

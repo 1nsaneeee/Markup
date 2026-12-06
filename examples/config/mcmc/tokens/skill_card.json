@@ -1,0 +1,10 @@
+{
+  "tag": "SkillCard",
+  "base": "Box",
+  "defaults": {
+    "bg": "callout.warning.bg",
+    "border": "table.border",
+    "accent": "callout.warning.accent",
+    "pad": "4"
+  }
+}

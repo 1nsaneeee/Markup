@@ -1,6 +1,6 @@
 ﻿<Item self="true" scale="1.2" /> **Solaris Riftblade**
 
-<Span bg="#3A2610" color="#FFB84D"> ✦ Legendary </Span> <Span bg="#1B2A3D" color="#6BC5FF"> Sword </Span> <Span bg="#2E1B42" color="#D69EFF"> Solar · Pierce </Span>
+<Legendary> ✦ Legendary </Legendary> <Span bg="#1B2A3D" color="#6BC5FF"> Sword </Span> <Span bg="#2E1B42" color="#D69EFF"> Solar · Pierce </Span>
 
 <When has="item.enchanted">
 <Icon name="star" color="#D69EFF" /> <Span bg="#2E1B42" color="#D69EFF"> Arcane Resonance </Span> <Span color="text.muted">Live enchantment scaling active</Span>
@@ -34,17 +34,17 @@
 </Row>
 </When>
 
-<Box bg="callout.warning.bg" border="table.border" accent="callout.warning.accent" pad="4">
-<Span bg="#3A2610" color="#FFB84D"> Passive </Span> **Eclipse Combo**
+<SkillCard>
+<Legendary> Passive </Legendary> **Eclipse Combo**
 
-<Span color="text.muted">Every 3rd hit triggers</Span> <Icon name="heat" color="#FF7A45" /> <Span color="#FF7A45">**18**</Span> <Span color="text.muted">Solar DMG and restores</Span> <Icon name="heart" color="#FF5C77" /> <Span color="#FF5C77">**2**</Span> <Span color="text.muted">HP.</Span>
-</Box>
+<Span color="text.muted">Every 3rd hit triggers</Span> <Heat unit="" color="#FF7A45">18</Heat> <Span color="text.muted">Solar DMG and restores</Span> <Icon name="heart" color="#FF5C77" /> <Span color="#FF5C77">**2**</Span> <Span color="text.muted">HP.</Span>
+</SkillCard>
 
-<Box bg="callout.tip.bg" border="table.border" accent="callout.tip.accent" pad="4">
+<SkillCard bg="callout.tip.bg" accent="callout.tip.accent">
 <Span bg="#1D3326" color="#5CE08C"> Active </Span> **Rift Cleave**
 
 <Span color="text.muted">Consumes</Span> <Item id="minecraft:blaze_powder" count="1" scale="0.7" /> <Span color="text.muted">to unleash a crescent wave applying</Span> <Icon name="danger" color="danger" /> <Span color="danger">**Armor Break**</Span><Span color="text.muted">.</Span>
-</Box>
+</SkillCard>
 
 <Separator color="table.border" />
 
