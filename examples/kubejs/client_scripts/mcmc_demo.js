@@ -1,6 +1,15 @@
 // Example KubeJS client script (place under kubejs/client_scripts/mcmc_demo.js)
 
-// 1. Register a custom tag preset dynamically
+// 1. Register a custom Theme dynamically (supports colors & spacing overrides)
+Mcmc.registerTheme('kjs:frost_theme', {
+  extends: 'mcmc:dark_host',
+  colors: {
+    'heading': '#7AD7FF',
+    'callout.info.accent': '#7AD7FF'
+  }
+})
+
+// 2. Register a custom tag preset dynamically
 Mcmc.registerPreset('Mana', 'Stat', {
   icon: 'fluid',
   color: '#6BC5FF',
@@ -8,7 +17,7 @@ Mcmc.registerPreset('Mana', 'Stat', {
   unit: 'MP'
 })
 
-// 2. Register a dynamic Markdown document for a custom item instance
+// 3. Register a dynamic Markdown document for a custom item instance
 Mcmc.registerDocument('kjs:frost_blade', `
 <Item self="true" scale="1.2" /> **霜星秘刃**
 
@@ -26,15 +35,21 @@ Mcmc.registerDocument('kjs:frost_blade', `
 </SkillCard>
 `)
 
-// 3. Bind to a single item instance (custom_data={mcmc_id:"frost_blade"})
-Mcmc.bindInstance('frost_blade', 'kjs:frost_blade', 'replace', 236)
+// 4. Bind to a single item instance with full options (theme / width / requireShift / shiftHint)
+Mcmc.bindInstance('frost_blade', {
+  resource: 'kjs:frost_blade',
+  mode: 'replace',
+  theme: 'kjs:frost_theme',
+  width: 236,
+  requireShift: false
+})
 
-// 4. Inject per-item dynamic variables
+// 5. Inject per-item dynamic variables
 Mcmc.addItemVariables(stack => ({
   'custom.tier': stack.isEnchanted() ? 'T3 觉醒' : 'T1 基础'
 }))
 
-// 5. Handle custom kjs: links clicked inside any MCMC document
+// 6. Handle custom kjs: links clicked inside any MCMC document
 Mcmc.onLink('kjs:', target => {
   console.info('[MCMC KJS] Clicked custom link: ' + target)
 })

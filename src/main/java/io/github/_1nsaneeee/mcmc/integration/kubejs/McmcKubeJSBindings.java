@@ -31,6 +31,10 @@ public final class McmcKubeJSBindings {
         McmcTooltipApi.bindItem(itemId, docId, mode, width);
     }
 
+    public void bindItem(String itemId, Map<String, Object> options) {
+        McmcTooltipApi.bindItem(itemId, McmcTooltipApi.TooltipSpec.fromMap(options));
+    }
+
     public void unbindItem(String itemId) {
         McmcTooltipApi.unbindItem(itemId);
     }
@@ -41,6 +45,10 @@ public final class McmcKubeJSBindings {
 
     public void bindTag(String tagId, String docId, String mode, int width) {
         McmcTooltipApi.bindTag(tagId, docId, mode, width);
+    }
+
+    public void bindTag(String tagId, Map<String, Object> options) {
+        McmcTooltipApi.bindTag(tagId, McmcTooltipApi.TooltipSpec.fromMap(options));
     }
 
     public void unbindTag(String tagId) {
@@ -55,12 +63,20 @@ public final class McmcKubeJSBindings {
         McmcTooltipApi.bindInstanceId(instanceId, docId, mode, width);
     }
 
+    public void bindInstance(String instanceId, Map<String, Object> options) {
+        McmcTooltipApi.bindInstanceId(instanceId, McmcTooltipApi.TooltipSpec.fromMap(options));
+    }
+
     public void unbindInstance(String instanceId) {
         McmcTooltipApi.unbindInstanceId(instanceId);
     }
 
     public void bindWhen(Predicate<ItemStack> matcher, String docId, String mode, int width) {
         McmcTooltipApi.bindPredicate(matcher, docId, mode, width);
+    }
+
+    public void bindWhen(Predicate<ItemStack> matcher, Map<String, Object> options) {
+        McmcTooltipApi.bindPredicate(matcher, McmcTooltipApi.TooltipSpec.fromMap(options));
     }
 
     public ItemStack tagInstance(ItemStack stack, String instanceId) {
@@ -83,6 +99,44 @@ public final class McmcKubeJSBindings {
 
     public void unregisterPreset(String tag) {
         McmcTagPresetApi.unregister(tag);
+    }
+
+    // ---- Themes & host bindings ----
+
+    public void registerTheme(String themeId, Map<String, Object> themeSpec) {
+        McmcDocumentApi.registerTheme(themeId, themeSpec);
+    }
+
+    public void registerThemeJson(String themeId, String json) {
+        McmcDocumentApi.registerTheme(themeId, json);
+    }
+
+    public void unregisterTheme(String themeId) {
+        McmcDocumentApi.unregisterTheme(themeId);
+    }
+
+    public void bindFtbQuest(String questId, String docId) {
+        McmcDocumentApi.bindFtbQuest(questId, docId, "mcmc:dark_host", 280);
+    }
+
+    public void bindFtbQuest(String questId, String docId, String themeId, int width) {
+        McmcDocumentApi.bindFtbQuest(questId, docId, themeId, width);
+    }
+
+    public void bindPatchouli(String pageKey, String docId) {
+        McmcDocumentApi.bindPatchouliPage(pageKey, docId, "mcmc:vanilla", false);
+    }
+
+    public void bindPatchouli(String pageKey, String docId, String themeId, boolean spanBoth) {
+        McmcDocumentApi.bindPatchouliPage(pageKey, docId, themeId, spanBoth);
+    }
+
+    public void bindGuideMe(String pageId, String docId) {
+        McmcDocumentApi.bindGuideMePage(pageId, docId, "mcmc:dark_host");
+    }
+
+    public void bindGuideMe(String pageId, String docId, String themeId) {
+        McmcDocumentApi.bindGuideMePage(pageId, docId, themeId);
     }
 
     // ---- Documents, templates, globals, custom links ----

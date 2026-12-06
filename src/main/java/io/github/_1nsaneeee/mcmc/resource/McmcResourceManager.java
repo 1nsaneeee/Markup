@@ -60,9 +60,12 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private volatile Snapshot snapshot = new Snapshot(
             0, VariableStore.EMPTY, TagPresetRegistry.EMPTY,
             FtbQuestsBindings.EMPTY, PatchouliBindings.EMPTY, GuideMeBindings.EMPTY, ItemTooltipBindings.EMPTY,
-            Map.of(DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA, DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST),
+            Map.of(), Map.of(DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA, DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST),
             Map.of(), Map.of(), new LinkedHashMap<>(16, 0.75f, true)
     );
+    private volatile int cachedRuntimeThemeRev = -1;
+    private volatile int cachedRuntimeThemeGen = -1;
+    private volatile Map<String, DocumentTheme> cachedRuntimeThemes = Map.of();
 
     private McmcResourceManager() {
     }
@@ -80,15 +83,15 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     public FtbQuestsBindings ftbQuestsBindings() {
-        return snapshot.ftbQuests();
+        return snapshot.ftbQuests().withOverrides(McmcDocumentApi.runtimeFtbQuestBindings());
     }
 
     public PatchouliBindings patchouliBindings() {
-        return snapshot.patchouli();
+        return snapshot.patchouli().withOverrides(McmcDocumentApi.runtimePatchouliBindings());
     }
 
     public GuideMeBindings guideMeBindings() {
-        return snapshot.guideMe();
+        return snapshot.guideMe().withOverrides(McmcDocumentApi.runtimeGuideMeBindings());
     }
 
     public ItemTooltipBindings itemTooltipBindings() {
@@ -100,7 +103,24 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     public DocumentTheme getTheme(String themeId) {
-        return snapshot.theme(themeId);
+        return resolveTheme(this.snapshot, themeId);
+    }
+
+    private DocumentTheme resolveTheme(Snapshot current, String themeId) {
+        String key = themeId == null ? null : themeId.trim();
+        Map<String, String> runtime = McmcDocumentApi.runtimeThemeJsons();
+        if (runtime.isEmpty()) {
+            return current.theme(key);
+        }
+        int rev = McmcDocumentApi.revision();
+        if (cachedRuntimeThemeRev != rev || cachedRuntimeThemeGen != current.generation()) {
+            Map<String, String> merged = new LinkedHashMap<>(current.rawThemeJsons());
+            merged.putAll(runtime);
+            cachedRuntimeThemes = Map.copyOf(ThemeJsonLoader.loadAll(merged));
+            cachedRuntimeThemeRev = rev;
+            cachedRuntimeThemeGen = current.generation();
+        }
+        return key == null ? DocumentTheme.VANILLA : cachedRuntimeThemes.getOrDefault(key, DocumentTheme.VANILLA);
     }
 
     /**
@@ -153,7 +173,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 this.snapshot.generation() + 1, new VariableStore(globalsByNs), new TagPresetRegistry(loadedPresets),
                 new FtbQuestsBindings(loadedBindings), new PatchouliBindings(loadedPatchouliBindings),
                 new GuideMeBindings(loadedGuideMeBindings), new ItemTooltipBindings(loadedItemTooltipBindings),
-                Map.copyOf(ThemeJsonLoader.loadAll(rawThemeJsons)), Map.copyOf(loadedDocs), Map.copyOf(loadedTemplates),
+                Map.copyOf(rawThemeJsons), Map.copyOf(ThemeJsonLoader.loadAll(rawThemeJsons)), Map.copyOf(loadedDocs), Map.copyOf(loadedTemplates),
                 new LinkedHashMap<>(16, 0.75f, true)
         );
         this.snapshot = next;
@@ -429,7 +449,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Snapshot current = this.snapshot;
         return select.apply(current.itemTooltips()).flatMap(binding ->
                 loadDocument(current, binding.resourceId(), binding.namespace(), variables.get()).map(document ->
-                        new BoundItemTooltip(binding, document, current.theme(binding.themeId()), current.generation())));
+                        new BoundItemTooltip(binding, document, resolveTheme(current, binding.themeId()), current.generation())));
     }
 
     public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {
@@ -534,7 +554,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private record Snapshot(
             int generation, VariableStore variables, TagPresetRegistry tagPresets,
             FtbQuestsBindings ftbQuests, PatchouliBindings patchouli, GuideMeBindings guideMe, ItemTooltipBindings itemTooltips,
-            Map<String, DocumentTheme> themes, Map<String, String> documents, Map<String, String> templates,
+            Map<String, String> rawThemeJsons, Map<String, DocumentTheme> themes, Map<String, String> documents, Map<String, String> templates,
             Map<CompilationKey, Document> compiled
     ) {
         DocumentTheme theme(String id) {

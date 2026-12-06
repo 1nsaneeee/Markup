@@ -1,6 +1,10 @@
 package io.github._1nsaneeee.mcmc.api;
 
+import com.google.gson.Gson;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
+import io.github._1nsaneeee.mcmc.resource.FtbQuestsBindings;
+import io.github._1nsaneeee.mcmc.resource.GuideMeBindings;
+import io.github._1nsaneeee.mcmc.resource.PatchouliBindings;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,8 +20,13 @@ import java.util.function.Consumer;
  * dynamic global variables, custom link actions, and opening document screens.
  */
 public final class McmcDocumentApi {
+    private static final Gson GSON = new Gson();
     private static final Map<String, String> RUNTIME_DOCUMENTS = new ConcurrentHashMap<>();
     private static final Map<String, String> RUNTIME_TEMPLATES = new ConcurrentHashMap<>();
+    private static final Map<String, String> RUNTIME_THEMES = new ConcurrentHashMap<>();
+    private static final Map<String, FtbQuestsBindings.BindingEntry> RUNTIME_FTB_QUESTS = new ConcurrentHashMap<>();
+    private static final Map<String, PatchouliBindings.BindingEntry> RUNTIME_PATCHOULI = new ConcurrentHashMap<>();
+    private static final Map<String, GuideMeBindings.BindingEntry> RUNTIME_GUIDEME = new ConcurrentHashMap<>();
     private static final Map<String, Map<String, TypedValue>> RUNTIME_GLOBALS = new ConcurrentHashMap<>();
     private static final List<LinkRule> LINK_HANDLERS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger REVISION = new AtomicInteger(0);
@@ -84,6 +93,78 @@ public final class McmcDocumentApi {
     public static Optional<String> findRuntimeTemplate(String templateId) {
         String key = normalizeId(templateId);
         return key == null ? Optional.empty() : Optional.ofNullable(RUNTIME_TEMPLATES.get(key));
+    }
+
+    // ---- Dynamic themes (JSON string or script Map matching themes/*.json schema) ----
+
+    public static void registerTheme(String themeId, String themeJson) {
+        String key = normalizeId(themeId);
+        if (key != null && themeJson != null && !themeJson.isBlank()) {
+            RUNTIME_THEMES.put(key, themeJson);
+            REVISION.incrementAndGet();
+        }
+    }
+
+    public static void registerTheme(String themeId, Map<String, Object> themeSpec) {
+        if (themeSpec != null && !themeSpec.isEmpty()) {
+            registerTheme(themeId, GSON.toJson(themeSpec));
+        }
+    }
+
+    public static void unregisterTheme(String themeId) {
+        String key = normalizeId(themeId);
+        if (key != null && RUNTIME_THEMES.remove(key) != null) {
+            REVISION.incrementAndGet();
+        }
+    }
+
+    public static Map<String, String> runtimeThemeJsons() {
+        return RUNTIME_THEMES.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_THEMES);
+    }
+
+    // ---- Dynamic host bindings (FTB Quests / Patchouli / GuideME) ----
+
+    public static void bindFtbQuest(String questId, String docId, String themeId, int preferredWidth) {
+        if (questId == null || questId.isBlank() || docId == null || docId.isBlank()) {
+            return;
+        }
+        String theme = (themeId == null || themeId.isBlank()) ? "mcmc:dark_host" : themeId.trim();
+        int width = preferredWidth > 0 ? Math.max(120, Math.min(640, preferredWidth)) : 280;
+        RUNTIME_FTB_QUESTS.put(questId.trim().toUpperCase(java.util.Locale.ROOT),
+                new FtbQuestsBindings.BindingEntry(docId.trim(), theme, width, "local"));
+        REVISION.incrementAndGet();
+    }
+
+    public static void bindPatchouliPage(String pageKey, String docId, String themeId, boolean spanBoth) {
+        if (pageKey == null || pageKey.isBlank() || docId == null || docId.isBlank()) {
+            return;
+        }
+        String theme = (themeId == null || themeId.isBlank()) ? "mcmc:vanilla" : themeId.trim();
+        RUNTIME_PATCHOULI.put(pageKey.trim().toLowerCase(java.util.Locale.ROOT),
+                new PatchouliBindings.BindingEntry(docId.trim(), theme, "local", spanBoth));
+        REVISION.incrementAndGet();
+    }
+
+    public static void bindGuideMePage(String pageId, String docId, String themeId) {
+        if (pageId == null || pageId.isBlank() || docId == null || docId.isBlank()) {
+            return;
+        }
+        String theme = (themeId == null || themeId.isBlank()) ? "mcmc:dark_host" : themeId.trim();
+        RUNTIME_GUIDEME.put(pageId.trim().toLowerCase(java.util.Locale.ROOT),
+                new GuideMeBindings.BindingEntry(docId.trim(), theme, "local"));
+        REVISION.incrementAndGet();
+    }
+
+    public static Map<String, FtbQuestsBindings.BindingEntry> runtimeFtbQuestBindings() {
+        return RUNTIME_FTB_QUESTS.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_FTB_QUESTS);
+    }
+
+    public static Map<String, PatchouliBindings.BindingEntry> runtimePatchouliBindings() {
+        return RUNTIME_PATCHOULI.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_PATCHOULI);
+    }
+
+    public static Map<String, GuideMeBindings.BindingEntry> runtimeGuideMeBindings() {
+        return RUNTIME_GUIDEME.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_GUIDEME);
     }
 
     // ---- Dynamic global variables ----
@@ -164,9 +245,15 @@ public final class McmcDocumentApi {
 
     public static void clearRuntimeRegistrations() {
         boolean changed = !RUNTIME_DOCUMENTS.isEmpty() || !RUNTIME_TEMPLATES.isEmpty()
+                || !RUNTIME_THEMES.isEmpty() || !RUNTIME_FTB_QUESTS.isEmpty()
+                || !RUNTIME_PATCHOULI.isEmpty() || !RUNTIME_GUIDEME.isEmpty()
                 || !RUNTIME_GLOBALS.isEmpty() || !LINK_HANDLERS.isEmpty();
         RUNTIME_DOCUMENTS.clear();
         RUNTIME_TEMPLATES.clear();
+        RUNTIME_THEMES.clear();
+        RUNTIME_FTB_QUESTS.clear();
+        RUNTIME_PATCHOULI.clear();
+        RUNTIME_GUIDEME.clear();
         RUNTIME_GLOBALS.clear();
         LINK_HANDLERS.clear();
         if (changed) {

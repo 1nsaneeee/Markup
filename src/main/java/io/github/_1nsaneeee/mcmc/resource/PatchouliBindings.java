@@ -56,6 +56,15 @@ public final class PatchouliBindings {
         return byPageKey.size();
     }
 
+    public PatchouliBindings withOverrides(Map<String, BindingEntry> overrides) {
+        if (overrides == null || overrides.isEmpty()) {
+            return this;
+        }
+        Map<String, BindingEntry> merged = new LinkedHashMap<>(this.byPageKey);
+        merged.putAll(overrides);
+        return new PatchouliBindings(merged);
+    }
+
     public static Map<String, BindingEntry> parseJson(String defaultNamespace, String json) {
         Map<String, BindingEntry> out = new LinkedHashMap<>();
         if (json == null || json.isBlank()) {

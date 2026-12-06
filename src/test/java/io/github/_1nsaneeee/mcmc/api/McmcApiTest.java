@@ -37,6 +37,21 @@ class McmcApiTest {
         try {
             McmcKubeJSBindings.INSTANCE.registerDocument("kjs:hello", "# Hello");
             McmcKubeJSBindings.INSTANCE.registerTemplate("kjs:tpl", "<Template>Body</Template>");
+            McmcKubeJSBindings.INSTANCE.registerTheme("kjs:cyber", Map.of(
+                    "extends", "mcmc:dark_host",
+                    "colors", Map.of("heading", "#12ABCD")
+            ));
+            McmcKubeJSBindings.INSTANCE.bindFtbQuest("1A2B3C4D5E6F0099", "kjs:hello", "kjs:cyber", 300);
+            McmcKubeJSBindings.INSTANCE.bindPatchouli("pack:entry#0", "kjs:hello", "mcmc:vanilla", true);
+            McmcKubeJSBindings.INSTANCE.bindGuideMe("ae2:index.md", "kjs:hello", "kjs:cyber");
+            McmcKubeJSBindings.INSTANCE.bindItem("minecraft:stick", Map.of(
+                    "resource", "kjs:hello",
+                    "mode", "append",
+                    "theme", "kjs:cyber",
+                    "width", 250,
+                    "requireShift", true,
+                    "shiftHint", "Hold Shift"
+            ));
             McmcKubeJSBindings.INSTANCE.setGlobal("kjs", "event.rate", 2.5);
             McmcKubeJSBindings.INSTANCE.registerPreset("Mana", "Stat", Map.of("unit", "MP"));
             McmcKubeJSBindings.INSTANCE.onLink("kjs:", clicked::add);
@@ -44,6 +59,20 @@ class McmcApiTest {
             assertTrue(McmcDocumentApi.revision() > docRev);
             assertEquals("# Hello", McmcDocumentApi.findRuntimeDocument("kjs:hello").orElseThrow());
             assertEquals("<Template>Body</Template>", McmcDocumentApi.findRuntimeTemplate("kjs:tpl").orElseThrow());
+            assertEquals(0xFF12ABCD, io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE
+                    .getTheme("kjs:cyber").resolveColorRef("heading"));
+            assertEquals("kjs:hello", io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE
+                    .ftbQuestsBindings().resolve("1A2B3C4D5E6F0099").orElseThrow().resourceId());
+            assertTrue(io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE
+                    .patchouliBindings().resolve("pack:entry", 0).orElseThrow().spanBoth());
+            assertEquals("kjs:hello", io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE
+                    .guideMeBindings().resolve("ae2:index.md").orElseThrow().resourceId());
+            var stickBinding = McmcTooltipApi.resolveBinding(null, "minecraft:stick", null,
+                    io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.EMPTY).orElseThrow();
+            assertEquals("kjs:cyber", stickBinding.themeId());
+            assertEquals(250, stickBinding.width());
+            assertTrue(stickBinding.requireShift());
+            assertEquals("Hold Shift", stickBinding.shiftHint());
             assertEquals("2.5", McmcDocumentApi.runtimeGlobalsFor("kjs").get("pack.event.rate").asDisplayString());
             assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:claim_1"));
             assertFalse(McmcDocumentApi.dispatchCustomLink("local:demo"));
@@ -52,6 +81,7 @@ class McmcApiTest {
             McmcKubeJSBindings.INSTANCE.clearAll();
         }
         assertTrue(McmcDocumentApi.findRuntimeDocument("kjs:hello").isEmpty());
+        assertTrue(McmcDocumentApi.runtimeThemeJsons().isEmpty());
         assertTrue(McmcTagPresetApi.snapshot().isEmpty());
     }
 }

@@ -76,6 +76,40 @@ public final class McmcTooltipApi {
             return new TooltipSpec(documentId, "replace_attributes", ItemTooltipBindings.DEFAULT_WIDTH, DEFAULT_THEME, false, null);
         }
 
+        public static TooltipSpec fromMap(Map<String, Object> opts) {
+            if (opts == null || opts.isEmpty()) {
+                return new TooltipSpec("", "append", ItemTooltipBindings.DEFAULT_WIDTH, DEFAULT_THEME, false, null);
+            }
+            String doc = firstString(opts, "resource", "document", "doc");
+            String mode = firstString(opts, "mode");
+            int width = opts.get("width") instanceof Number n ? n.intValue() : ItemTooltipBindings.DEFAULT_WIDTH;
+            String theme = firstString(opts, "theme");
+            boolean shift = opts.get("requireShift") instanceof Boolean b ? b
+                    : (opts.get("shift") instanceof Boolean b2 && b2);
+            String shiftHint = firstString(opts, "shiftHint");
+            return new TooltipSpec(
+                    doc == null ? "" : doc,
+                    mode == null ? "replace" : mode,
+                    width,
+                    theme == null ? DEFAULT_THEME : theme,
+                    shift,
+                    shiftHint
+            );
+        }
+
+        private static String firstString(Map<String, Object> opts, String... keys) {
+            for (String k : keys) {
+                Object v = opts.get(k);
+                if (v != null) {
+                    String s = String.valueOf(v).trim();
+                    if (!s.isEmpty()) {
+                        return s;
+                    }
+                }
+            }
+            return null;
+        }
+
         public BindingEntry toBindingEntry(String source) {
             String doc = resourceId == null ? "" : resourceId.trim();
             String theme = (themeId == null || themeId.isBlank()) ? DEFAULT_THEME : themeId.trim();

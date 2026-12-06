@@ -48,6 +48,15 @@ public final class GuideMeBindings {
         return byPageId.size();
     }
 
+    public GuideMeBindings withOverrides(Map<String, BindingEntry> overrides) {
+        if (overrides == null || overrides.isEmpty()) {
+            return this;
+        }
+        Map<String, BindingEntry> merged = new LinkedHashMap<>(this.byPageId);
+        merged.putAll(overrides);
+        return new GuideMeBindings(merged);
+    }
+
     public static Map<String, BindingEntry> parseJson(String defaultNamespace, String json) {
         Map<String, BindingEntry> out = new LinkedHashMap<>();
         if (json == null || json.isBlank()) {
