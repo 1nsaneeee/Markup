@@ -1,12 +1,12 @@
-{
+﻿{
   "name": "1. mcmc:document 跨双页",
   "icon": "minecraft:furnace",
-  "category": "mcmc:demo",
+  "category": "local:demo",
   "sortnum": 1,
   "pages": [
     {
       "type": "mcmc:document",
-      "document": "mcmc:demo",
+      "document": "local:demo",
       "theme": "mcmc:vanilla",
       "span": "both"
     }

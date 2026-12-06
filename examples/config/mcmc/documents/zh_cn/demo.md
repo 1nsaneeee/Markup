@@ -1,6 +1,6 @@
-# 蒸汽时代 · 声明式文档与交互展示
+﻿# 蒸汽时代 · 声明式文档与交互展示
 
-本页加载自 `assets/mcmc/mcmc/documents/zh_cn/demo.md`，按 `F3+T` 热重载。前往 <Link to="mcmc:furnace_guide">熔炉专题页</Link>。
+本页加载自 `assets/mcmc/mcmc/documents/zh_cn/demo.md`，按 `F3+T` 热重载。前往 <Link to="local:furnace_guide">熔炉专题页</Link>。
 
 ## 1. 装备 / 技能面板实战（Stat 属性列表 + 语义 Token）
 
@@ -10,13 +10,13 @@
 **基础属性**
 
 <StatList>
-<Stat token="mcmc:energy" value="{{ pack.reactor.output }}" /> 额定输出
-<Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" /> 安全温限
-<Stat token="mcmc:material" value="{{ pack.furnace.cost }}" /> 外壳建材（+ <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" tooltip="item" />）
+<Stat token="local:energy" value="{{ pack.reactor.output }}" /> 额定输出
+<Stat token="local:heat" value="{{ pack.reactor.maxTemperature }}" /> 安全温限
+<Stat token="local:material" value="{{ pack.furnace.cost }}" /> 外壳建材（+ <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" tooltip="item" />）
 </StatList>
 
 **唯一被动 — 熔核过载**
-当连续工作超过 `10s` 时，自动消耗 <Item id="minecraft:coal" count="4" tooltip="item" /> 并将输出提升至 <Stat token="mcmc:energy" value="32000" />；若未接冷却水，核心温度突破 <Stat token="mcmc:heat" value="{{ pack.reactor.maxTemperature }}" /> 后将触发 <Token id="mcmc:danger">过载熔毁</Token>。
+当连续工作超过 `10s` 时，自动消耗 <Item id="minecraft:coal" count="4" tooltip="item" /> 并将输出提升至 <Stat token="local:energy" value="32000" />；若未接冷却水，核心温度突破 <Stat token="local:heat" value="{{ pack.reactor.maxTemperature }}" /> 后将触发 <Token id="local:danger">过载熔毁</Token>。
 
 **主动 — 蒸汽冲击**
 激活时立刻烧炼队列中的 <Tooltip><Trigger><Item id="minecraft:iron_ingot" /></Trigger><Content><Recipe id="minecraft:iron_ingot_from_smelting_raw_iron" scale="1.0" /></Content></Tooltip>（悬停查看烧炼配方），前置需合成 <Span tooltip="recipe:minecraft:furnace">工业熔炉</Span> 或配备 <Span tooltip="item:minecraft:diamond_pickaxe">钻石镐</Span> 拆装维护。

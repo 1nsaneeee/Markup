@@ -1,20 +1,20 @@
-{
+﻿{
   "defaults": {
     "theme": "mcmc:dark_host",
     "mode": "append",
     "width": 224,
-    "namespace": "mcmc",
+    "namespace": "local",
     "requireShift": false
   },
   "items": {
     "minecraft:blast_furnace": {
-      "resource": "mcmc:tooltip_blast_furnace",
+      "resource": "local:tooltip_blast_furnace",
       "theme": "mcmc:dark_host",
       "mode": "replace",
       "width": 228
     },
     "minecraft:diamond_sword": {
-      "resource": "mcmc:tooltip_diamond_sword",
+      "resource": "local:tooltip_diamond_sword",
       "theme": "mcmc:dark_host",
       "mode": "append",
       "width": 216,

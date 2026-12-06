@@ -1,4 +1,4 @@
----
+﻿---
 navigation:
   title: MCMC GuideME 演示首页
   position: 0
@@ -8,7 +8,7 @@ navigation:
 
 上方与下方都是 **GuideME 原生 Markdown 渲染**，中间通过 `<McmcDoc>` 嵌入了完整的 MCMC 文档块（支持变量、语义 Token、悬停配方气泡与 EMI/JEI 快捷键）：
 
-<McmcDoc src="mcmc:demo" theme="mcmc:dark_host" />
+<McmcDoc src="local:demo" theme="mcmc:dark_host" />
 
 ---
 

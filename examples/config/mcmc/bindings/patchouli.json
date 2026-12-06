@@ -1,12 +1,12 @@
-{
+﻿{
   "defaults": {
     "theme": "mcmc:vanilla",
-    "namespace": "mcmc",
+    "namespace": "local",
     "span": "single"
   },
   "pages": {
     "mcmc:binding_takeover#0": {
-      "resource": "mcmc:furnace_guide",
+      "resource": "local:furnace_guide",
       "theme": "mcmc:vanilla",
       "span": "single"
     }

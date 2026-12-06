@@ -65,7 +65,7 @@ public final class McmcClient {
         event.getDispatcher().register(
                 Commands.literal("mcmc")
                         .then(Commands.literal("preview").executes(ctx -> {
-                            openPreview("mcmc:demo");
+                            openPreview("local:demo");
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(Commands.literal("open")
@@ -96,7 +96,7 @@ public final class McmcClient {
                             return Command.SINGLE_SUCCESS;
                         }))
                         .executes(ctx -> {
-                            openPreview("mcmc:demo");
+                            openPreview("local:demo");
                             return Command.SINGLE_SUCCESS;
                         })
         );

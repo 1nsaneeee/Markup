@@ -21,14 +21,14 @@ public final class GuideMeIntegration {
     }
 
     public static void registerClient() {
-        if (demoGuide == null) {
+        if (Boolean.getBoolean("mcmc.devDemo") && demoGuide == null) {
             demoGuide = Guide.builder(DEMO_GUIDE_ID)
                     .folder("mcmc_guideme_demo")
                     .defaultNamespace(McmcMod.MOD_ID)
                     .build();
         }
         NeoForge.EVENT_BUS.addListener(GuideMeIntegration::onScreenKeyPressed);
-        McmcMod.LOGGER.info("Registered GuideME client integration (McmcDoc tag + bindings takeover + demo guide {}).", DEMO_GUIDE_ID);
+        McmcMod.LOGGER.info("Registered GuideME client integration (McmcDoc tag + bindings takeover).");
     }
 
     public static void openDemoGuide() {

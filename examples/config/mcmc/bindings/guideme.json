@@ -1,11 +1,11 @@
-{
+﻿{
   "defaults": {
     "theme": "mcmc:dark_host",
-    "namespace": "mcmc"
+    "namespace": "local"
   },
   "pages": {
     "mcmc:takeover.md": {
-      "resource": "mcmc:furnace_guide",
+      "resource": "local:furnace_guide",
       "theme": "mcmc:dark_host"
     }
   }
