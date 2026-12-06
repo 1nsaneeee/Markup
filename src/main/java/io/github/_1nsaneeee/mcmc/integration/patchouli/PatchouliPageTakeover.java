@@ -34,7 +34,14 @@ import java.util.WeakHashMap;
  * Non-opted-in Patchouli pages remain 100% untouched.
  */
 public final class PatchouliPageTakeover {
-    private static final int DOUBLE_PAGE_WIDTH = GuiBook.FULL_WIDTH - GuiBook.LEFT_PAGE_X * 2;
+    // Safe inner paper bounds inside Patchouli's 272x180 book texture:
+    // keeps content clear of leather borders, corner ornaments, center spine, and bottom back arrow.
+    private static final int PAPER_TOP_OFFSET = 14;
+    private static final int PAPER_HEIGHT = 148;
+    private static final int SINGLE_LEFT_OFFSET = 16;
+    private static final int SINGLE_RIGHT_OFFSET = 142;
+    private static final int SINGLE_PAGE_WIDTH = 114;
+    private static final int DOUBLE_PAGE_WIDTH = 240;
     private static final Map<GuiBookEntry, EntryHostState> HOST_STATES = new WeakHashMap<>();
 
     private PatchouliPageTakeover() {
@@ -133,10 +140,10 @@ public final class PatchouliPageTakeover {
         // GuiBook.drawScreenAfterScale already translated PoseStack by (bookLeft, bookTop),
         // while GuiGraphics.enableScissor and incoming mouseX/mouseY use screen-space coordinates.
         // Undo the local book translation so scissor, rendering, and hit-testing share one exact coordinate space.
-        int drawX = gui.bookLeft + targetPage.left;
-        int drawY = gui.bookTop + targetPage.top;
-        int drawW = (isLeft && spec.spanBoth()) ? DOUBLE_PAGE_WIDTH : GuiBook.PAGE_WIDTH;
-        int drawH = GuiBook.PAGE_HEIGHT;
+        int drawX = gui.bookLeft + (isLeft ? SINGLE_LEFT_OFFSET : SINGLE_RIGHT_OFFSET);
+        int drawY = gui.bookTop + PAPER_TOP_OFFSET;
+        int drawW = (isLeft && spec.spanBoth()) ? DOUBLE_PAGE_WIDTH : SINGLE_PAGE_WIDTH;
+        int drawH = PAPER_HEIGHT;
 
         slot.x = drawX;
         slot.y = drawY;

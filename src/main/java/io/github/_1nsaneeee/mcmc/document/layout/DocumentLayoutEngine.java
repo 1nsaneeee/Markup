@@ -171,23 +171,11 @@ public final class DocumentLayoutEngine {
             return curY;
         }
 
-        // HORIZONTAL axis: allocate fixed widths first, divide remaining space evenly among flex children
-        int totalGaps = flex.gap() * Math.max(0, children.size() - 1);
-        int fixedTotal = 0;
-        int flexCount = 0;
-        for (BlockNode.Flex.FlexChild child : children) {
-            if (child.fixedWidth() > 0) {
-                fixedTotal += child.fixedWidth();
-            } else {
-                flexCount++;
-            }
-        }
-        int flexWidth = flexCount > 0 ? Math.max(24, (maxWidth - totalGaps - fixedTotal) / flexCount) : 0;
-
         // Special case: align first child's baseline with second child's first text run (e.g. list marker)
         if (flex.alignFirstLineBaseline() && children.size() == 2) {
-            int leftW = children.get(0).fixedWidth() > 0 ? children.get(0).fixedWidth() : flexWidth;
-            int rightW = children.get(1).fixedWidth() > 0 ? children.get(1).fixedWidth() : flexWidth;
+            int totalGaps = flex.gap();
+            int leftW = children.get(0).fixedWidth() > 0 ? children.get(0).fixedWidth() : Math.max(12, maxWidth / 4);
+            int rightW = children.get(1).fixedWidth() > 0 ? children.get(1).fixedWidth() : Math.max(24, maxWidth - totalGaps - leftW);
             int rightX = x + leftW + flex.gap();
             int rightStartIdx = ops.size();
             int rightEndY = layoutBlock(children.get(1).node(), rightX, y, rightW, font, theme, ops, hits);
@@ -196,15 +184,91 @@ public final class DocumentLayoutEngine {
             return Math.max(leftEndY, rightEndY);
         }
 
+        // HORIZONTAL axis: check if children actually fit side-by-side; otherwise auto-stack vertically
+        // so narrow hosts (e.g. Patchouli 116px single page) never overlap or clip recipes/callouts.
+        int totalGaps = flex.gap() * Math.max(0, children.size() - 1);
+        int fixedTotal = 0;
+        int minIntrinsicTotal = 0;
+        int flexCount = 0;
+        for (BlockNode.Flex.FlexChild child : children) {
+            int minW = estimateMinBlockWidth(child.node());
+            if (child.fixedWidth() > 0) {
+                fixedTotal += child.fixedWidth();
+                minIntrinsicTotal += Math.max(child.fixedWidth(), minW);
+            } else {
+                flexCount++;
+                minIntrinsicTotal += minW;
+            }
+        }
+        int flexWidth = flexCount > 0 ? (maxWidth - totalGaps - fixedTotal) / flexCount : 0;
+        boolean shouldStackVertically = children.size() > 1 && (
+                (minIntrinsicTotal + totalGaps > maxWidth)
+                        || (flexCount >= 2 && flexWidth < 68)
+                        || (fixedTotal + totalGaps > maxWidth)
+        );
+        if (shouldStackVertically) {
+            int curY = y;
+            int stackGap = Math.max(4, flex.gap());
+            boolean first = true;
+            for (BlockNode.Flex.FlexChild child : children) {
+                if (child.node() instanceof BlockNode.Empty) {
+                    continue;
+                }
+                if (!first) {
+                    curY += stackGap;
+                }
+                first = false;
+                curY = layoutBlock(child.node(), x, curY, maxWidth, font, theme, ops, hits);
+            }
+            return curY;
+        }
+
+        int clampedFlexWidth = Math.max(24, flexWidth);
         int curX = x;
         int maxEndY = y;
-        for (BlockNode.Flex.FlexChild child : children) {
-            int cellW = child.fixedWidth() > 0 ? child.fixedWidth() : flexWidth;
+        for (int i = 0; i < children.size(); i++) {
+            BlockNode.Flex.FlexChild child = children.get(i);
+            int remaining = Math.max(24, (x + maxWidth) - curX);
+            int cellW = child.fixedWidth() > 0
+                    ? Math.min(child.fixedWidth(), remaining)
+                    : (i == children.size() - 1 ? remaining : Math.min(clampedFlexWidth, remaining));
             int endY = layoutBlock(child.node(), curX, y, cellW, font, theme, ops, hits);
             maxEndY = Math.max(maxEndY, endY);
             curX += cellW + flex.gap();
         }
         return maxEndY;
+    }
+
+    private static int estimateMinBlockWidth(BlockNode node) {
+        if (node == null || node instanceof BlockNode.Empty) {
+            return 0;
+        }
+        if (node instanceof BlockNode.External ext && "recipe".equals(ext.providerId())) {
+            return RecipeRenderer.measure(ext.targetId(), ext.scale()).width();
+        }
+        if (node instanceof BlockNode.Box box) {
+            int pad = box.style().padLeft() + box.style().padRight();
+            int innerMax = 0;
+            for (BlockNode child : box.children()) {
+                innerMax = Math.max(innerMax, estimateMinBlockWidth(child));
+            }
+            return pad + innerMax;
+        }
+        if (node instanceof BlockNode.Flex flex) {
+            if (flex.axis() == BlockNode.Flex.Axis.VERTICAL) {
+                int max = 0;
+                for (BlockNode.Flex.FlexChild c : flex.children()) {
+                    max = Math.max(max, estimateMinBlockWidth(c.node()));
+                }
+                return max;
+            }
+            int sum = flex.gap() * Math.max(0, flex.children().size() - 1);
+            for (BlockNode.Flex.FlexChild c : flex.children()) {
+                sum += Math.max(c.fixedWidth(), estimateMinBlockWidth(c.node()));
+            }
+            return sum;
+        }
+        return 0;
     }
 
     private static int layoutGrid(
@@ -337,7 +401,8 @@ public final class DocumentLayoutEngine {
                 currentWidth = 0;
                 continue;
             }
-            if (currentWidth > 0 && currentWidth + piece.width() > maxWidth) {
+            boolean hangingPunct = isClosingPunctuation(piece) && (currentWidth + piece.width() <= maxWidth + 8);
+            if (!hangingPunct && currentWidth > 0 && currentWidth + piece.width() > maxWidth) {
                 lines.add(currentLine);
                 currentLine = new ArrayList<>();
                 currentWidth = 0;
@@ -554,6 +619,14 @@ public final class DocumentLayoutEngine {
             }
         }
         return fallbackY;
+    }
+
+    private static boolean isClosingPunctuation(FlowPiece piece) {
+        if (!(piece instanceof FlowPiece.TextPiece tp) || tp.text().length() != 1) {
+            return false;
+        }
+        char c = tp.text().charAt(0);
+        return "。，、；：！？）》】」』.,;:!?)".indexOf(c) >= 0;
     }
 
     private static boolean isCjkOrBreakable(char c) {

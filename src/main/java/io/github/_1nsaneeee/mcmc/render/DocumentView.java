@@ -51,6 +51,7 @@ public final class DocumentView {
     private final List<RecipeRenderer.SlotHit> frameRecipeSlotHits = new ArrayList<>();
     private final List<RecipeRenderer.SlotHit> frameStandaloneItemHits = new ArrayList<>();
     private RenderTree.HitRegion hoveredRegion;
+    private RecipeRenderer.SlotHit hoveredSlotHit;
     private ItemStack hoveredRecipeSlotStack = ItemStack.EMPTY;
     private ItemStack hoveredAnyItemStack = ItemStack.EMPTY;
     private RenderTree.HitRegion lastCopiedRegion;
@@ -127,6 +128,7 @@ public final class DocumentView {
         this.frameRecipeSlotHits.clear();
         this.frameStandaloneItemHits.clear();
         this.hoveredRegion = null;
+        this.hoveredSlotHit = null;
         this.hoveredRecipeSlotStack = ItemStack.EMPTY;
         this.hoveredAnyItemStack = ItemStack.EMPTY;
 
@@ -142,6 +144,7 @@ public final class DocumentView {
 
         if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + tree.totalHeight()) {
             updateHoverState(tree, x, y, mouseX, mouseY);
+            renderHoverHighlight(graphics, x, y);
         }
     }
 
@@ -187,6 +190,7 @@ public final class DocumentView {
         this.frameRecipeSlotHits.clear();
         this.frameStandaloneItemHits.clear();
         this.hoveredRegion = null;
+        this.hoveredSlotHit = null;
         this.hoveredRecipeSlotStack = ItemStack.EMPTY;
         this.hoveredAnyItemStack = ItemStack.EMPTY;
 
@@ -195,7 +199,7 @@ public final class DocumentView {
         }
 
         Font font = Minecraft.getInstance().font;
-        int contentWidth = Math.max(40, width - 10);
+        int contentWidth = Math.max(40, width - 8);
         RenderTree tree = ensureLayout(contentWidth);
 
         this.maxScroll = Math.max(0, tree.totalHeight() - height);
@@ -206,6 +210,12 @@ public final class DocumentView {
 
         graphics.enableScissor(x, y, x + width, y + height);
         executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY, this.frameRecipeSlotHits, this.frameStandaloneItemHits);
+
+        // Hit testing & hover visual feedback inside viewport scissor
+        if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
+            updateHoverState(tree, originX, originY, mouseX, mouseY);
+            renderHoverHighlight(graphics, originX, originY);
+        }
         graphics.disableScissor();
 
         // Scrollbar indicator
@@ -218,10 +228,48 @@ public final class DocumentView {
             graphics.fill(trackX, trackTop, trackX + 3, trackTop + trackH, this.theme.dividerDark());
             graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, this.theme.textDropShadow() ? 0xFFAAB4C4 : 0xFF555555);
         }
+    }
 
-        // Hit testing only when cursor is inside the visible viewport
-        if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
-            updateHoverState(tree, originX, originY, mouseX, mouseY);
+    private void renderHoverHighlight(GuiGraphics graphics, int originX, int originY) {
+        boolean hasItemEnhancer = !ItemInteractionHandler.HANDLERS.isEmpty();
+
+        if (this.hoveredRegion != null && this.hoveredRegion.click() != null) {
+            McmcCursor.requestHand();
+            int rx = originX + this.hoveredRegion.x();
+            int ry = originY + this.hoveredRegion.y();
+            int rw = this.hoveredRegion.width();
+            int rh = this.hoveredRegion.height();
+            ClickAttachment click = this.hoveredRegion.click();
+            if (click instanceof ClickAttachment.CopyText) {
+                graphics.fill(rx, ry, rx + rw, ry + rh, this.theme.textDropShadow() ? 0x28FFFFFF : 0x20000000);
+                graphics.renderOutline(rx, ry, rw, rh, this.theme.linkColor());
+            } else if (click instanceof ClickAttachment.DocumentLink) {
+                int pillColor = this.theme.textDropShadow() ? 0x2A60A5FA : 0x1E2563EB;
+                graphics.fill(rx - 1, ry, rx + rw + 1, ry + rh, pillColor);
+                graphics.fill(rx, ry + rh - 1, rx + rw, ry + rh, this.theme.linkColor());
+            }
+        } else if (this.hoveredRegion != null && this.hoveredRegion.hover() != null) {
+            // Subtle dotted/soft highlight on hover-only tooltips (e.g. <Span tooltip="...">)
+            int rx = originX + this.hoveredRegion.x();
+            int ry = originY + this.hoveredRegion.y();
+            int rw = this.hoveredRegion.width();
+            int rh = this.hoveredRegion.height();
+            graphics.fill(rx - 1, ry, rx + rw + 1, ry + rh, this.theme.textDropShadow() ? 0x18FFFFFF : 0x12000000);
+        }
+
+        if (this.hoveredSlotHit != null) {
+            boolean interactiveItem = hasItemEnhancer
+                    || (this.hoveredRegion != null && (this.hoveredRegion.hover() != null || this.hoveredRegion.click() != null));
+            if (interactiveItem) {
+                int sx = this.hoveredSlotHit.x();
+                int sy = this.hoveredSlotHit.y();
+                int sw = this.hoveredSlotHit.width();
+                int sh = this.hoveredSlotHit.height();
+                graphics.fill(sx, sy, sx + sw, sy + sh, 0x45FFFFFF);
+                if (hasItemEnhancer || (this.hoveredRegion != null && this.hoveredRegion.click() != null)) {
+                    McmcCursor.requestHand();
+                }
+            }
         }
     }
 
@@ -238,6 +286,7 @@ public final class DocumentView {
         for (RecipeRenderer.SlotHit slot : this.frameRecipeSlotHits) {
             if (mouseX >= slot.x() && mouseX < slot.x() + slot.width()
                     && mouseY >= slot.y() && mouseY < slot.y() + slot.height()) {
+                this.hoveredSlotHit = slot;
                 this.hoveredRecipeSlotStack = slot.stack();
                 this.hoveredAnyItemStack = slot.stack();
                 return;
@@ -246,6 +295,7 @@ public final class DocumentView {
         for (RecipeRenderer.SlotHit itemHit : this.frameStandaloneItemHits) {
             if (mouseX >= itemHit.x() && mouseX < itemHit.x() + itemHit.width()
                     && mouseY >= itemHit.y() && mouseY < itemHit.y() + itemHit.height()) {
+                this.hoveredSlotHit = itemHit;
                 this.hoveredAnyItemStack = itemHit.stack();
                 return;
             }

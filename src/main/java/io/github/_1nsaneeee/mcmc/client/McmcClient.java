@@ -6,6 +6,7 @@ import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
+import io.github._1nsaneeee.mcmc.render.McmcCursor;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
@@ -18,6 +19,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
@@ -34,6 +36,16 @@ public final class McmcClient {
         modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::onRegisterReloadListeners);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+        NeoForge.EVENT_BUS.addListener(this::onScreenRenderPost);
+        NeoForge.EVENT_BUS.addListener(this::onScreenClosing);
+    }
+
+    private void onScreenRenderPost(ScreenEvent.Render.Post event) {
+        McmcCursor.onScreenRenderPost();
+    }
+
+    private void onScreenClosing(ScreenEvent.Closing event) {
+        McmcCursor.reset();
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
