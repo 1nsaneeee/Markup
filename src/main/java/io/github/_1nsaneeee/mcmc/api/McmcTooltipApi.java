@@ -180,15 +180,17 @@ public final class McmcTooltipApi {
         }
     }
 
-    public static void bindPredicate(Predicate<ItemStack> matcher, String docId, String mode, int width) {
-        bindPredicate(matcher, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
+    public static Runnable bindPredicate(Predicate<ItemStack> matcher, String docId, String mode, int width) {
+        return bindPredicate(matcher, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
     }
 
-    public static void bindPredicate(Predicate<ItemStack> matcher, TooltipSpec spec) {
+    public static Runnable bindPredicate(Predicate<ItemStack> matcher, TooltipSpec spec) {
         if (matcher == null || spec == null) {
-            return;
+            return () -> { };
         }
-        PREDICATE_RULES.add(new PredicateRule(matcher, spec.toBindingEntry("runtime:predicate")));
+        PredicateRule rule = new PredicateRule(matcher, spec.toBindingEntry("runtime:predicate"));
+        PREDICATE_RULES.add(rule);
+        return () -> PREDICATE_RULES.remove(rule);
     }
 
     /**
@@ -196,10 +198,12 @@ public final class McmcTooltipApi {
      * Returned entries (e.g. {@code "custom.tier" -> "Mythic"}, {@code "custom.stars" -> 5})
      * are merged on top of built-in {@code item.*} variables.
      */
-    public static void registerContextProvider(Function<ItemStack, Map<String, Object>> provider) {
-        if (provider != null) {
-            CONTEXT_PROVIDERS.add(provider);
+    public static Runnable registerContextProvider(Function<ItemStack, Map<String, Object>> provider) {
+        if (provider == null) {
+            return () -> { };
         }
+        CONTEXT_PROVIDERS.add(provider);
+        return () -> CONTEXT_PROVIDERS.remove(provider);
     }
 
     public static void clearRuntimeRegistrations() {
@@ -221,6 +225,14 @@ public final class McmcTooltipApi {
         return stack;
     }
 
+    public static ItemStack untagInstance(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return stack;
+        }
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(KEY_ID));
+        return stack;
+    }
+
     public static ItemStack attachDocument(ItemStack stack, String documentId, String mode, int width) {
         if (stack == null || stack.isEmpty() || documentId == null || documentId.isBlank()) {
             return stack;
@@ -233,6 +245,38 @@ public final class McmcTooltipApi {
             if (width > 0) {
                 tag.putInt(KEY_WIDTH, Math.max(120, Math.min(360, width)));
             }
+        });
+        return stack;
+    }
+
+    public static ItemStack attachDocument(ItemStack stack, Map<String, Object> options) {
+        if (stack == null || stack.isEmpty() || options == null || options.isEmpty()) {
+            return stack;
+        }
+        TooltipSpec spec = TooltipSpec.fromMap(options);
+        if (spec.resourceId().isBlank()) {
+            return stack;
+        }
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+            tag.putString(KEY_DOC, spec.resourceId());
+            tag.putString(KEY_MODE, spec.mode());
+            tag.putInt(KEY_WIDTH, Math.max(120, Math.min(360, spec.width())));
+            tag.putString(KEY_THEME, spec.themeId());
+            tag.putBoolean(KEY_SHIFT, spec.requireShift());
+        });
+        return stack;
+    }
+
+    public static ItemStack detachDocument(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return stack;
+        }
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+            tag.remove(KEY_DOC);
+            tag.remove(KEY_MODE);
+            tag.remove(KEY_WIDTH);
+            tag.remove(KEY_THEME);
+            tag.remove(KEY_SHIFT);
         });
         return stack;
     }

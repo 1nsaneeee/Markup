@@ -99,7 +99,13 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     public List<DocumentTheme> availableThemes() {
-        return snapshot.themes().values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
+        Snapshot current = this.snapshot;
+        Map<String, String> runtime = McmcDocumentApi.runtimeThemeJsons();
+        if (runtime.isEmpty()) {
+            return current.themes().values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
+        }
+        resolveTheme(current, null);
+        return cachedRuntimeThemes.values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
     }
 
     public DocumentTheme getTheme(String themeId) {

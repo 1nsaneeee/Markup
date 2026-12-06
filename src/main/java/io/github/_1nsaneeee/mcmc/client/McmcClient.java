@@ -62,15 +62,17 @@ public final class McmcClient {
     private void onClientSetup(FMLClientSetupEvent event) {
         McmcDocumentApi.installClientOpener(new McmcDocumentApi.ClientOpener() {
             @Override
-            public void openDocument(String documentId, String themeId) {
-                openPreview(documentId);
+            public void openDocument(String documentId, String themeId, java.util.Map<String, io.github._1nsaneeee.mcmc.data.TypedValue> variables) {
+                Minecraft mc = Minecraft.getInstance();
+                mc.execute(() -> mc.setScreen(new PreviewDocumentScreen(documentId, variables, themeId)));
             }
 
             @Override
             public void openMarkdown(String title, String markdown, String themeId) {
                 String id = "kjs:__inline_" + Integer.toHexString(markdown.hashCode());
                 McmcDocumentApi.registerDocument(id, markdown);
-                openPreview(id);
+                Minecraft mc = Minecraft.getInstance();
+                mc.execute(() -> mc.setScreen(new PreviewDocumentScreen(Component.literal(title), id, java.util.Map.of(), themeId)));
             }
         });
         if (IntegrationBootstrap.isPatchouliLoaded()) {

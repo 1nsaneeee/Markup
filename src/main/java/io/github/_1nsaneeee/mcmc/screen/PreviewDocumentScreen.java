@@ -1,5 +1,7 @@
 package io.github._1nsaneeee.mcmc.screen;
 
+import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
+import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
@@ -24,6 +26,8 @@ public final class PreviewDocumentScreen extends Screen {
     private final Map<String, TypedValue> itemVariables;
     private String currentDocId;
     private int loadedGeneration = -1;
+    private int loadedDocRevision = -1;
+    private int loadedPresetRevision = -1;
     private String themeId;
 
     public PreviewDocumentScreen() {
@@ -35,7 +39,11 @@ public final class PreviewDocumentScreen extends Screen {
     }
 
     public PreviewDocumentScreen(String docId, Map<String, TypedValue> itemVariables, String themeId) {
-        super(Component.translatable("screen.mcmc.probe.title"));
+        this(Component.translatable("screen.mcmc.probe.title"), docId, itemVariables, themeId);
+    }
+
+    public PreviewDocumentScreen(Component title, String docId, Map<String, TypedValue> itemVariables, String themeId) {
+        super(title == null ? Component.translatable("screen.mcmc.probe.title") : title);
         this.currentDocId = (docId == null || docId.isBlank()) ? "local:demo" : docId.trim();
         this.itemVariables = Map.copyOf(itemVariables);
         this.themeId = themeId;
@@ -54,6 +62,8 @@ public final class PreviewDocumentScreen extends Screen {
     private void reloadCurrentDocument() {
         McmcResourceManager rm = McmcResourceManager.INSTANCE;
         this.loadedGeneration = rm.reloadGeneration();
+        this.loadedDocRevision = McmcDocumentApi.revision();
+        this.loadedPresetRevision = McmcTagPresetApi.revision();
         Optional<Document> docOpt = rm.loadDocument(this.currentDocId, this.itemVariables);
         if (docOpt.isPresent()) {
             this.documentView.setDocument(docOpt.get());
@@ -121,8 +131,10 @@ public final class PreviewDocumentScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Automatically refresh if F3+T resource reload happened while screen is open
-        if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()) {
+        // Automatically refresh if F3+T resource reload or runtime KJS update happened while screen is open
+        if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
+                || this.loadedDocRevision != McmcDocumentApi.revision()
+                || this.loadedPresetRevision != McmcTagPresetApi.revision()) {
             reloadCurrentDocument();
             this.documentView.setTheme(currentTheme());
         }

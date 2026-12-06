@@ -1,4 +1,8 @@
 // Example KubeJS client script (place under kubejs/client_scripts/mcmc_demo.js)
+// Test item in-game:
+//   /give @p minecraft:diamond_sword[minecraft:custom_data={mcmc_id:"frost_blade"}]
+// Test interactive document in-game:
+//   /mcmc open kjs:welcome_guide
 
 // 1. Register a custom Theme dynamically (supports colors & spacing overrides)
 Mcmc.registerTheme('kjs:frost_theme', {
@@ -17,7 +21,7 @@ Mcmc.registerPreset('Mana', 'Stat', {
   unit: 'MP'
 })
 
-// 3. Register a dynamic Markdown document for a custom item instance
+// 3. Register a dynamic Item Tooltip card (hover-only; no clickable links inside tooltips)
 Mcmc.registerDocument('kjs:frost_blade', `
 <Item self="true" scale="1.2" /> **霜星秘刃**
 
@@ -31,7 +35,7 @@ Mcmc.registerDocument('kjs:frost_blade', `
 </StatList>
 
 <SkillCard bg="callout.info.bg" accent="#7AD7FF">
-点击 [触发演示事件](kjs:ping) 测试自定义链接回调。
+<Span color="text.muted">当前活动掉率倍率：</Span>**{{ pack.event.rate }}x**
 </SkillCard>
 `)
 
@@ -44,15 +48,21 @@ Mcmc.bindInstance('frost_blade', {
   requireShift: false
 })
 
-// 5. Inject per-item dynamic variables
+// 5. Inject per-item dynamic variables (custom.*) and namespace globals (pack.*)
+Mcmc.setGlobal('kjs', 'event.rate', 2.5)
 Mcmc.addItemVariables(stack => ({
   'custom.tier': stack.isEnchanted() ? 'T3 觉醒' : 'T1 基础'
 }))
 
-// 6. Bind a callback ONLY to a specific link inside a specific document (or use Mcmc.onLink for global)
-Mcmc.onDocLink('kjs:frost_blade', 'kjs:ping', target => {
-  console.info('[MCMC KJS] Clicked ping inside frost_blade: ' + target)
-})
-Mcmc.onLink('kjs:', target => {
-  console.info('[MCMC KJS] Fallback global custom link: ' + target)
+// 6. Interactive document page with a per-document custom link callback
+Mcmc.registerDocument('kjs:welcome_guide', `
+# KubeJS 动态手册示例
+
+<SkillCard bg="callout.info.bg" accent="#7AD7FF">
+点击 [触发演示事件](kjs:ping) 测试单文档精确链接回调。
+</SkillCard>
+`)
+
+Mcmc.onDocLink('kjs:welcome_guide', 'kjs:ping', target => {
+  console.info('[MCMC KJS] Clicked ping inside welcome_guide: ' + target)
 })

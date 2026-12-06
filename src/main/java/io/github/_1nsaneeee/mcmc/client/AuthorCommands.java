@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.client;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
@@ -54,7 +55,15 @@ final class AuthorCommands {
         }
         String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         McmcResourceManager resources = McmcResourceManager.INSTANCE;
-        var entry = resources.itemTooltipBindings().inspect(itemId);
+        var entry = McmcTooltipApi.resolveBinding(
+                stack,
+                itemId,
+                tag -> {
+                    var id = net.minecraft.resources.ResourceLocation.tryParse(tag);
+                    return id != null && stack.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, id));
+                },
+                resources.itemTooltipBindings()
+        );
         if (entry.isEmpty()) {
             source.sendFailure(Component.translatable("mcmc.author.unbound", itemId));
             return 0;
@@ -65,7 +74,7 @@ final class AuthorCommands {
             return 0;
         }
         var variables = ItemTooltipTakeoverHandler.itemVariables(itemId, stack);
-        var result = resources.loadItemTooltip(itemId, variables);
+        var result = resources.loadItemTooltip(ignored -> java.util.Optional.of(binding), () -> variables);
         if (result.isEmpty()) {
             source.sendFailure(Component.translatable("mcmc.author.missing", binding.documentId()));
             return 0;

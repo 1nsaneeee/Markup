@@ -4,6 +4,7 @@ import io.github._1nsaneeee.mcmc.api.BlockTagFactory;
 import io.github._1nsaneeee.mcmc.api.CompileContext;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
 import io.github._1nsaneeee.mcmc.api.InlineTagFactory;
+import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.data.TagPresetRegistry;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.data.VariableResolver;
@@ -235,11 +236,15 @@ public final class DocumentParser {
                 return Optional.empty();
             }
             String trimmed = expression.trim();
-            if (trimmed.startsWith("item.") || trimmed.startsWith("quest.")) {
+            if (trimmed.startsWith("item.") || trimmed.startsWith("quest.") || trimmed.startsWith("custom.")) {
                 return Optional.ofNullable(itemVariables.get(trimmed));
             }
             if (trimmed.startsWith("param.")) {
                 return Optional.ofNullable(parameters.get(trimmed));
+            }
+            TypedValue runtimeGlobal = McmcDocumentApi.runtimeGlobalsFor(documentNamespace).get(trimmed);
+            if (runtimeGlobal != null) {
+                return Optional.of(runtimeGlobal);
             }
             return variableStore.resolve(documentNamespace, trimmed);
         }

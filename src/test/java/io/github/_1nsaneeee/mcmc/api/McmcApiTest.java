@@ -86,4 +86,47 @@ class McmcApiTest {
         assertTrue(McmcDocumentApi.runtimeThemeJsons().isEmpty());
         assertTrue(McmcTagPresetApi.snapshot().isEmpty());
     }
+
+    @Test
+    void customAndPackRuntimeVariablesResolveTogetherAndReloadPreservesJavaModRegistrations() throws Exception {
+        String pluginsTxt = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/kubejs.plugins.txt"));
+        assertTrue(pluginsTxt.contains("io.github._1nsaneeee.mcmc.integration.kubejs.McmcKubeJSPlugin"),
+                "KubeJS 2101 discovers plugins via kubejs.plugins.txt");
+
+        try {
+            // Direct Java mod registration (NOT owned by KubeJS)
+            McmcDocumentApi.registerDocument("javamod:keep", "# Keep Me");
+
+            // KubeJS-owned registrations
+            McmcKubeJSBindings.INSTANCE.setGlobal("kjs", "event.rate", 2.5);
+            Runnable undoLink = McmcKubeJSBindings.INSTANCE.onDocLink("kjs:doc", "kjs:act", s -> { });
+
+            var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), id -> true);
+            var doc = parser.parse(
+                    "Tier={{ custom.tier }}, Rate={{ pack.event.rate }}, Count={{ item.count }}",
+                    "kjs",
+                    Map.of(
+                            "custom.tier", new io.github._1nsaneeee.mcmc.data.TypedValue.TextVal("T3"),
+                            "item.count", new io.github._1nsaneeee.mcmc.data.TypedValue.IntVal(3)
+                    )
+            );
+            assertTrue(doc.diagnostics().isEmpty(), doc.diagnostics().toString());
+            String text = doc.blocks().toString();
+            assertTrue(text.contains("Tier=T3") && text.contains("Rate=2.5") && text.contains("Count=3"),
+                    "Expected custom.*, pack.*, and item.* to all resolve: " + text);
+
+            // Individual cancellation handle works without clearAll
+            assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:doc", "kjs:act"));
+            undoLink.run();
+            assertFalse(McmcDocumentApi.dispatchCustomLink("kjs:doc", "kjs:act"));
+
+            // KubeJS reload clears only KJS-owned registrations, preserving Java mod registrations
+            McmcKubeJSBindings.INSTANCE.clearOwnedRegistrations();
+            assertTrue(McmcDocumentApi.runtimeGlobalsFor("kjs").isEmpty());
+            assertTrue(McmcDocumentApi.findRuntimeDocument("javamod:keep").isPresent(),
+                    "KJS reload must not wipe Java mod registrations");
+        } finally {
+            McmcKubeJSBindings.INSTANCE.clearAll();
+        }
+    }
 }
