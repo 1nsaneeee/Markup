@@ -32,18 +32,7 @@ public record TagPreset(
     public TagNode.Element applyTo(TagNode.Element callSite) {
         Map<String, String> merged = new LinkedHashMap<>(defaults);
         merged.putAll(callSite.attributes());
-        return new TagNode.Element(
-                base,
-                merged,
-                callSite.children(),
-                callSite.rawInnerText(),
-                callSite.selfClosing(),
-                callSite.span(),
-                callSite.bodyStartLine(),
-                callSite.startOffset(),
-                callSite.bodyOffset(),
-                callSite.endOffset()
-        );
+        return callSite.withNameAndAttributes(base, merged);
     }
 
     public static TagPreset parseJson(String fallbackFileName, String json) {

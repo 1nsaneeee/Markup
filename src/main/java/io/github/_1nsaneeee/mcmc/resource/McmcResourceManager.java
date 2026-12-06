@@ -200,7 +200,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     TagPreset preset = TagPreset.parseJson(presetName, json);
-                    loadedPresets.put(preset.tag(), preset);
+                    loadedPresets.put(rl.getNamespace() + ":" + preset.tag(), preset);
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse MCMC tag preset {}: {}", rl, ex.getMessage());
                 }
@@ -308,7 +308,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 readFileUtf8(file).ifPresent(json -> {
                     try {
                         TagPreset preset = TagPreset.parseJson(rel, json);
-                        loadedPresets.put(preset.tag(), preset);
+                        loadedPresets.put(LOCAL_NAMESPACE + ":" + preset.tag(), preset);
                     } catch (Exception ex) {
                         McmcMod.LOGGER.warn("Failed to parse local tag preset {}: {}", file, ex.getMessage());
                     }
@@ -464,7 +464,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             return Optional.empty();
         }
 
-        CompilationKey key = new CompilationKey(lang, id, Map.copyOf(variables));
+        CompilationKey key = new CompilationKey(lang, id, McmcTagPresetApi.revision(), Map.copyOf(variables));
         Map<CompilationKey, Document> cache = current.compiled();
         synchronized (cache) {
             Document compiled = cache.get(key);
@@ -518,7 +518,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         return documents.get(ns + ":" + path);
     }
 
-    private record CompilationKey(String language, String documentId, Map<String, TypedValue> variables) {
+    private record CompilationKey(String language, String documentId, int presetRevision, Map<String, TypedValue> variables) {
     }
 
     private record Snapshot(

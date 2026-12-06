@@ -41,8 +41,9 @@ public final class ComponentRegistry {
         }
     }
 
-    public record ComponentSpec(String scope, String name, List<Attribute> attributes) {
+    public record ComponentSpec(String scope, String name, String bodyKind, List<Attribute> attributes) {
         public ComponentSpec {
+            bodyKind = bodyKind == null ? "none" : bodyKind;
             attributes = List.copyOf(attributes);
         }
     }
@@ -53,19 +54,27 @@ public final class ComponentRegistry {
     private final Map<String, TagPropertyHandler> propertyHandlers = new LinkedHashMap<>();
 
     public void registerBlock(String tagName, BlockTagFactory factory) {
-        registerBlock(tagName, factory, new Attribute[0]);
+        registerBlock(tagName, "blocks", factory, new Attribute[0]);
     }
 
     public void registerBlock(String tagName, BlockTagFactory factory, Attribute... attributes) {
-        register(blockFactories, "block", tagName, factory, attributes);
+        registerBlock(tagName, "blocks", factory, attributes);
+    }
+
+    public void registerBlock(String tagName, String bodyKind, BlockTagFactory factory, Attribute... attributes) {
+        register(blockFactories, "block", tagName, bodyKind, factory, attributes);
     }
 
     public void registerInline(String tagName, InlineTagFactory factory) {
-        registerInline(tagName, factory, new Attribute[0]);
+        registerInline(tagName, "inlines", factory, new Attribute[0]);
     }
 
     public void registerInline(String tagName, InlineTagFactory factory, Attribute... attributes) {
-        register(inlineFactories, "inline", tagName, factory, attributes);
+        registerInline(tagName, "inlines", factory, attributes);
+    }
+
+    public void registerInline(String tagName, String bodyKind, InlineTagFactory factory, Attribute... attributes) {
+        register(inlineFactories, "inline", tagName, bodyKind, factory, attributes);
     }
 
     public void registerProperty(String attributeName, TagPropertyHandler handler) {
@@ -73,13 +82,13 @@ public final class ComponentRegistry {
     }
 
     public void registerProperty(String attributeName, TagPropertyHandler handler, String valueType) {
-        register(propertyHandlers, "property", attributeName, handler, Attribute.attr(attributeName, valueType));
+        register(propertyHandlers, "property", attributeName, "none", handler, Attribute.attr(attributeName, valueType));
     }
 
-    private <T> void register(Map<String, T> entries, String scope, String name, T handler, Attribute... attributes) {
+    private <T> void register(Map<String, T> entries, String scope, String name, String bodyKind, T handler, Attribute... attributes) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(handler, "handler");
-        var spec = new ComponentSpec(scope, name, List.of(attributes));
+        var spec = new ComponentSpec(scope, name, bodyKind, List.of(attributes));
         if (entries.putIfAbsent(name, handler) != null) {
             throw new IllegalArgumentException("MCMC handler already registered: " + name);
         }

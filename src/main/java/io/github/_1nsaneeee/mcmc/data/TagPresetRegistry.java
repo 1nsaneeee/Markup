@@ -32,10 +32,36 @@ public final class TagPresetRegistry {
     }
 
     public Optional<TagPreset> get(String tagName) {
+        return get(tagName, null);
+    }
+
+    /**
+     * Resolves a tag preset by name.
+     * Explicit {@code ns:Tag} matches that namespace directly.
+     * Bare {@code Tag} resolves in order: global/runtime -> {@code local:Tag} -> {@code <documentNamespace>:Tag}.
+     */
+    public Optional<TagPreset> get(String tagName, String documentNamespace) {
         if (tagName == null || tagName.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(presets.get(tagName));
+        if (tagName.indexOf(':') >= 0) {
+            return Optional.ofNullable(presets.get(tagName));
+        }
+        TagPreset global = presets.get(tagName);
+        if (global != null) {
+            return Optional.of(global);
+        }
+        TagPreset local = presets.get("local:" + tagName);
+        if (local != null) {
+            return Optional.of(local);
+        }
+        if (documentNamespace != null && !documentNamespace.isBlank()) {
+            TagPreset scoped = presets.get(documentNamespace + ":" + tagName);
+            if (scoped != null) {
+                return Optional.of(scoped);
+            }
+        }
+        return Optional.empty();
     }
 
     public int size() {
@@ -46,11 +72,15 @@ public final class TagPresetRegistry {
         return presets;
     }
 
+    public TagNode.Element expand(TagNode.Element element, Predicate<String> isBuiltin) {
+        return expand(element, null, isBuiltin);
+    }
+
     /**
      * Expands {@code element} through registered presets until a built-in component is reached,
      * no matching preset exists, or a cycle / depth cap is hit. Built-in components always win.
      */
-    public TagNode.Element expand(TagNode.Element element, Predicate<String> isBuiltin) {
+    public TagNode.Element expand(TagNode.Element element, String documentNamespace, Predicate<String> isBuiltin) {
         if (element == null || presets.isEmpty()) {
             return element;
         }
@@ -61,7 +91,7 @@ public final class TagPresetRegistry {
             if (isBuiltin != null && isBuiltin.test(name)) {
                 return current;
             }
-            TagPreset preset = presets.get(name);
+            TagPreset preset = get(name, documentNamespace).orElse(null);
             if (preset == null) {
                 return current;
             }

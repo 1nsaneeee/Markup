@@ -139,6 +139,11 @@ public record DocumentTheme(
         if (key.startsWith("#")) {
             return ThemeJsonLoader.parseHexColor(key);
         }
+        // Theme JSON named colors always take precedence over built-in defaults (including callout.* and syntax.*)
+        Integer named = this.namedColors.get(key);
+        if (named != null) {
+            return named;
+        }
         if (key.startsWith("callout.") && key.endsWith(".bg")) {
             String type = key.substring("callout.".length(), key.length() - ".bg".length());
             return calloutBackground(type);
@@ -155,10 +160,6 @@ public record DocumentTheme(
             } catch (IllegalArgumentException ignored) {
                 return this.codeTextColor;
             }
-        }
-        Integer named = this.namedColors.get(key);
-        if (named != null) {
-            return named;
         }
         return switch (key) {
             case "text" -> this.textColor;

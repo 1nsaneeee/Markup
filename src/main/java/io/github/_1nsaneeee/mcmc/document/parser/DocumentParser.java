@@ -369,10 +369,10 @@ public final class DocumentParser {
                     if (hasBlockFactory) {
                         flushTextBeforeBlock(mdBuf, mdStartLine, pendingInlines, out);
                         flushPendingInlines(pendingInlines, out);
-                        resolveBlockElement(el, out);
+                        resolveExpandedBlockElement(el, out);
                     } else {
                         flushTextBeforeInline(mdBuf, mdStartLine, pendingInlines, out);
-                        resolveInlineElement(el, TextStyle.PLAIN, pendingInlines);
+                        resolveExpandedInlineElement(el, TextStyle.PLAIN, pendingInlines);
                     }
                 }
             }
@@ -701,14 +701,17 @@ public final class DocumentParser {
         }
 
         private TagNode.Element expandPreset(TagNode.Element el) {
-            return tagPresets.expand(el, name ->
+            return tagPresets.expand(el, this.documentNamespace, name ->
                     name.equals("Include")
                             || registry.getBlockFactory(name).isPresent()
                             || registry.getInlineFactory(name).isPresent());
         }
 
         private void resolveBlockElement(TagNode.Element rawEl, List<BlockNode> out) {
-            TagNode.Element el = expandPreset(rawEl);
+            resolveExpandedBlockElement(expandPreset(rawEl), out);
+        }
+
+        private void resolveExpandedBlockElement(TagNode.Element el, List<BlockNode> out) {
             if (!countTag(el)) {
                 return;
             }
@@ -740,7 +743,7 @@ public final class DocumentParser {
                 Optional<InlineTagFactory> inlineFactoryOpt = registry.getInlineFactory(el.name());
                 if (inlineFactoryOpt.isPresent()) {
                     List<InlineNode> inlines = new ArrayList<>();
-                    resolveCountedInlineElement(el, TextStyle.PLAIN, inlines);
+                    resolveCountedExpandedInlineElement(el, TextStyle.PLAIN, inlines);
                     if (!inlines.isEmpty()) {
                         out.add(BlockNode.Flow.paragraph(inlines));
                     }
@@ -828,9 +831,13 @@ public final class DocumentParser {
             }
         }
 
-        private void resolveInlineElement(TagNode.Element el, TextStyle style, List<InlineNode> out) {
+        private void resolveInlineElement(TagNode.Element rawEl, TextStyle style, List<InlineNode> out) {
+            resolveExpandedInlineElement(expandPreset(rawEl), style, out);
+        }
+
+        private void resolveExpandedInlineElement(TagNode.Element el, TextStyle style, List<InlineNode> out) {
             if (countTag(el)) {
-                resolveCountedInlineElement(el, style, out);
+                resolveCountedExpandedInlineElement(el, style, out);
             }
         }
 
@@ -846,8 +853,7 @@ public final class DocumentParser {
             return false;
         }
 
-        private void resolveCountedInlineElement(TagNode.Element rawEl, TextStyle style, List<InlineNode> out) {
-            TagNode.Element el = expandPreset(rawEl);
+        private void resolveCountedExpandedInlineElement(TagNode.Element el, TextStyle style, List<InlineNode> out) {
             Optional<InlineTagFactory> factoryOpt = registry.getInlineFactory(el.name());
             if (factoryOpt.isPresent()) {
                 try {

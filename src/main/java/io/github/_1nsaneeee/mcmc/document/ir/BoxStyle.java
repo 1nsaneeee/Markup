@@ -14,9 +14,24 @@ public record BoxStyle(
         int padRight,
         int padBottom,
         int padLeft,
-        int minHeight
+        int minHeight,
+        int fixedWidth
 ) {
-    public static final BoxStyle PLAIN = new BoxStyle(null, null, null, 0, 0, 0, 0, 0, 0);
+    public BoxStyle(
+            String bgColorRef,
+            String borderColorRef,
+            String leftAccentColorRef,
+            int leftAccentWidth,
+            int padTop,
+            int padRight,
+            int padBottom,
+            int padLeft,
+            int minHeight
+    ) {
+        this(bgColorRef, borderColorRef, leftAccentColorRef, leftAccentWidth, padTop, padRight, padBottom, padLeft, minHeight, 0);
+    }
+
+    public static final BoxStyle PLAIN = new BoxStyle(null, null, null, 0, 0, 0, 0, 0, 0, 0);
 
     public static BoxStyle padded(String bgRef, String borderRef, int pad) {
         return new BoxStyle(bgRef, borderRef, null, 0, pad, pad, pad, pad, 0);

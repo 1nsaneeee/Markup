@@ -43,6 +43,11 @@ public sealed interface TagNode permits TagNode.Element, TagNode.Text {
             return attributes.getOrDefault(key, defaultValue);
         }
 
+        public Element withNameAndAttributes(String newName, Map<String, String> newAttributes) {
+            return new Element(newName, newAttributes, children, rawInnerText, selfClosing,
+                    span, bodyStartLine, startOffset, bodyOffset, endOffset);
+        }
+
         public Element findDirectChild(String tagName) {
             for (TagNode child : children) {
                 if (child instanceof Element el && el.name().equals(tagName)) {

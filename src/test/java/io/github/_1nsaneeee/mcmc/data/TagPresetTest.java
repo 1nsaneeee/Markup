@@ -110,8 +110,10 @@ class TagPresetTest {
 
     @Test
     void runtimePresetApiMergesAndClearsCleanly() {
+        int revBefore = McmcTagPresetApi.revision();
         try {
             McmcTagPresetApi.register("Mana", "Stat", Map.of("icon", "fluid", "color", "#6BC5FF", "unit", "MP"));
+            assertTrue(McmcTagPresetApi.revision() > revBefore);
             var registry = TagPresetRegistry.EMPTY.withOverrides(McmcTagPresetApi.snapshot());
             var doc = parserWith(registry).parse("<Mana>120</Mana>");
             assertTrue(doc.diagnostics().isEmpty(), doc.diagnostics().toString());
@@ -120,5 +122,63 @@ class TagPresetTest {
             McmcTagPresetApi.clearRuntimeRegistrations();
         }
         assertTrue(McmcTagPresetApi.snapshot().isEmpty());
+    }
+
+    @Test
+    void namespaceScopedPresetsIsolatePacksAndAllowLocalOverride() {
+        TagPreset packA = new TagPreset("Energy", "Stat", Map.of("unit", "FE/t"));
+        TagPreset packB = new TagPreset("Energy", "Stat", Map.of("unit", "EU/t"));
+        TagPreset localOverride = new TagPreset("Energy", "Stat", Map.of("unit", "RF/t"));
+
+        var packOnly = new TagPresetRegistry(Map.of("packa:Energy", packA, "packb:Energy", packB));
+        assertTrue(parserWith(packOnly).parse("<Energy>100</Energy>", "packa").blocks().toString().contains("100 FE/t"));
+        assertTrue(parserWith(packOnly).parse("<Energy>100</Energy>", "packb").blocks().toString().contains("100 EU/t"));
+
+        var withLocal = new TagPresetRegistry(Map.of(
+                "packa:Energy", packA,
+                "local:Energy", localOverride
+        ));
+        assertTrue(parserWith(withLocal).parse("<Energy>100</Energy>", "packa").blocks().toString().contains("100 RF/t"));
+    }
+
+    @Test
+    void fiveHopPresetChainIsRejectedConsistentlyStandaloneAndInline() {
+        var presets = new TagPresetRegistry(Map.of(
+                "Hop1", new TagPreset("Hop1", "Hop2", Map.of()),
+                "Hop2", new TagPreset("Hop2", "Hop3", Map.of()),
+                "Hop3", new TagPreset("Hop3", "Hop4", Map.of()),
+                "Hop4", new TagPreset("Hop4", "Hop5", Map.of()),
+                "Hop5", new TagPreset("Hop5", "Stat", Map.of("unit", "X"))
+        ));
+        var parser = parserWith(presets);
+        var standalone = parser.parse("<Hop1>5</Hop1>");
+        var inline = parser.parse("Prefix <Hop1>5</Hop1>");
+        assertTrue(standalone.diagnostics().stream().anyMatch(d -> d.code().equals("UNKNOWN_COMPONENT")),
+                "5-hop chain must exceed MAX_CHAIN_DEPTH=4 even standalone");
+        assertTrue(inline.diagnostics().stream().anyMatch(d -> d.code().equals("UNKNOWN_COMPONENT")),
+                "5-hop chain must exceed MAX_CHAIN_DEPTH=4 inline");
+    }
+
+    @Test
+    void themeNamedColorsOverrideBuiltinCalloutAndRowUsesExplicitFixedWidth() {
+        var themes = io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader.loadAll(Map.of(
+                "pack:custom", """
+                        {
+                          "extends": "mcmc:dark_host",
+                          "colors": { "callout.warning.bg": "#112233" }
+                        }
+                        """
+        ));
+        assertEquals(0xFF112233, themes.get("pack:custom").resolveColorRef("callout.warning.bg"));
+
+        var doc = parserWith(TagPresetRegistry.EMPTY).parse("""
+                <Row>
+                <Box accent="#FF0000" />
+                <Separator direction="vertical" thickness="2" />
+                </Row>
+                """);
+        var row = assertInstanceOf(BlockNode.Flex.class, doc.blocks().getFirst());
+        assertEquals(0, row.children().get(0).fixedWidth(), "Custom empty accent Box must not be guessed as fixedWidth");
+        assertEquals(2, row.children().get(1).fixedWidth(), "Vertical Separator must supply explicit fixedWidth");
     }
 }

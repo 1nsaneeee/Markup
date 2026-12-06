@@ -56,26 +56,26 @@ public final class BuiltinComponents {
                 attr("pad", "integer", "6"), attr("minHeight", "integer", "0"));
         registry.registerBlock("Callout", BuiltinComponents::createCallout,
                 oneOf("type", "info", "info", "tip", "warning", "danger"));
-        registry.registerBlock("Recipe", BuiltinComponents::createBlockRecipe, attr("id", "resource-id"), attr("scale", "number", "1"));
-        registry.registerBlock("Tooltip", BuiltinComponents::createBlockTooltip, tooltip);
-        registry.registerBlock("Row", BuiltinComponents::createRow, attr("gap", "integer", "8"));
-        registry.registerBlock("Column", BuiltinComponents::createColumn, attr("gap", "integer", "4"));
-        registry.registerBlock("Grid", BuiltinComponents::createGrid, attr("cols", "integer", "2"), attr("gap", "integer", "8"));
-        registry.registerBlock("StatList", BuiltinComponents::createStatList, stats);
-        registry.registerBlock("ItemModifiers", BuiltinComponents::createItemModifiers,
+        registry.registerBlock("Recipe", "none", BuiltinComponents::createBlockRecipe, attr("id", "resource-id"), attr("scale", "number", "1"));
+        registry.registerBlock("Tooltip", "blocks", BuiltinComponents::createBlockTooltip, tooltip);
+        registry.registerBlock("Row", "blocks", BuiltinComponents::createRow, attr("gap", "integer", "8"));
+        registry.registerBlock("Column", "blocks", BuiltinComponents::createColumn, attr("gap", "integer", "4"));
+        registry.registerBlock("Grid", "blocks", BuiltinComponents::createGrid, attr("cols", "integer", "2"), attr("gap", "integer", "8"));
+        registry.registerBlock("StatList", "blocks", BuiltinComponents::createStatList, stats);
+        registry.registerBlock("ItemModifiers", "none", BuiltinComponents::createItemModifiers,
                 oneOf("slot", "mainhand", "any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "body", "armor"),
                 attr("template", "resource-id", ""));
-        registry.registerBlock("When", BuiltinComponents::createWhen,
+        registry.registerBlock("When", "blocks", BuiltinComponents::createWhen,
                 attr("has", "variable", ""),
                 attr("var", "variable", ""),
                 attr("eq", "string", ""),
                 attr("gt", "number", ""),
                 attr("lt", "number", ""),
                 attr("not", "boolean", "false"));
-        registry.registerBlock("Stats", BuiltinComponents::createStatList, stats);
-        registry.registerBlock("Image", BuiltinComponents::createBlockImage, attr("src", "texture-id"),
+        registry.registerBlock("Stats", "blocks", BuiltinComponents::createStatList, stats);
+        registry.registerBlock("Image", "none", BuiltinComponents::createBlockImage, attr("src", "texture-id"),
                 attr("width", "integer", "64"), derived("height", "integer", "width"));
-        registry.registerBlock("Separator", BuiltinComponents::createSeparator,
+        registry.registerBlock("Separator", "none", BuiltinComponents::createSeparator,
                 oneOf("direction", "horizontal", "horizontal", "vertical"),
                 attr("color", "color", "divider.dark"),
                 attr("thickness", "integer", "1"),
@@ -83,25 +83,25 @@ public final class BuiltinComponents {
                 attr("label", "string", ""));
 
         // Inline-level primitives & lowered components
-        registry.registerInline("Item", BuiltinComponents::createInlineItem, attr("id", "item-id-or-self"),
+        registry.registerInline("Item", "none", BuiltinComponents::createInlineItem, attr("id", "item-id-or-self"),
                 attr("self", "boolean", "false"), attr("count", "integer", "1"), attr("slot", "boolean", "false"),
                 attr("scale", "number", "1"), attr("components", "snbt", ""), attr("nbt", "snbt", ""));
-        registry.registerInline("Icon", BuiltinComponents::createInlineIcon, derived("src", "icon-spec", "name"),
+        registry.registerInline("Icon", "none", BuiltinComponents::createInlineIcon, derived("src", "icon-spec", "name"),
                 attr("name", "icon-spec"), attr("size", "integer", "9"), attr("color", "color"));
-        registry.registerInline("Recipe", BuiltinComponents::createInlineRecipe, attr("id", "resource-id"), attr("scale", "number", "0.75"));
-        registry.registerInline("Span", BuiltinComponents::createInlineSpan,
+        registry.registerInline("Recipe", "none", BuiltinComponents::createInlineRecipe, attr("id", "resource-id"), attr("scale", "number", "0.75"));
+        registry.registerInline("Span", "inlines", BuiltinComponents::createInlineSpan,
                 derived("underline", "boolean", "true with tooltip or link, otherwise false"),
                 attr("color", "color", ""),
                 attr("bg", "color", ""));
-        registry.registerInline("Tooltip", BuiltinComponents::createInlineTooltip, tooltip);
-        registry.registerInline("Stat", BuiltinComponents::createInlineStat, attr("value", "scalar"),
+        registry.registerInline("Tooltip", "inlines", BuiltinComponents::createInlineTooltip, tooltip);
+        registry.registerInline("Stat", "scalar", BuiltinComponents::createInlineStat, attr("value", "scalar"),
                 attr("icon", "icon-spec", ""), attr("color", "color", ""),
                 oneOf("format", "plain", "plain", "number", "integer", "percent"),
                 attr("unit", "string", ""), attr("label", "string", ""),
                 attr("labelKey", "translation-key", ""), attr("showLabel", "boolean", "false"));
-        registry.registerInline("Image", BuiltinComponents::createInlineImage, attr("src", "texture-id"),
+        registry.registerInline("Image", "none", BuiltinComponents::createInlineImage, attr("src", "texture-id"),
                 attr("width", "integer", "16"), derived("height", "integer", "width"));
-        registry.registerInline("Link", BuiltinComponents::createInlineLink, derived("to", "document-id", "href"), attr("href", "document-id"));
+        registry.registerInline("Link", "inlines", BuiltinComponents::createInlineLink, derived("to", "document-id", "href"), attr("href", "document-id"));
     }
 
     private static NodeAttachments handleTooltipProperty(
@@ -178,19 +178,11 @@ public final class BuiltinComponents {
         }
         List<BlockNode.Flex.FlexChild> flexChildren = new ArrayList<>(children.size());
         for (BlockNode child : children) {
-            int fixedW = isVerticalSeparatorBox(child) ? Math.max(1, ((BlockNode.Box) child).style().leftAccentWidth()) : 0;
+            int fixedW = child instanceof BlockNode.Box box ? Math.max(0, box.style().fixedWidth()) : 0;
             flexChildren.add(new BlockNode.Flex.FlexChild(child, fixedW));
         }
         BlockNode flex = new BlockNode.Flex(BlockNode.Flex.Axis.HORIZONTAL, gap, flexChildren, false);
         return Optional.of(withBlockProperties(flex, el, ctx));
-    }
-
-    private static boolean isVerticalSeparatorBox(BlockNode node) {
-        return node instanceof BlockNode.Box box
-                && box.children().isEmpty()
-                && box.style().leftAccentWidth() > 0
-                && box.style().bgColorRef() == null
-                && box.style().borderColorRef() == null;
     }
 
     private static Optional<BlockNode> createColumn(TagNode.Element el, CompileContext ctx) {
@@ -414,7 +406,7 @@ public final class BuiltinComponents {
         NodeAttachments att = ctx.resolveProperties(el);
 
         if ("vertical".equals(dir)) {
-            BoxStyle style = new BoxStyle(null, null, color, thickness, 0, 0, 0, 0, length);
+            BoxStyle style = new BoxStyle(null, null, color, thickness, 0, 0, 0, 0, length, thickness);
             return Optional.of(new BlockNode.Box(style, List.of(), att.hover(), att.click()));
         }
 
