@@ -40,9 +40,11 @@ public record ItemContextData(String id, String name, int count, int damage, int
         }
 
         public boolean appliesTo(String slot) {
-            return slot.equals(slotGroup) || slotGroup.equals("any") || switch (slot) {
-                case "mainhand", "offhand" -> slotGroup.equals("hand");
-                case "feet", "legs", "chest", "head", "body" -> slotGroup.equals("armor");
+            return switch (slot) {
+                case "any" -> true;
+                case "mainhand", "offhand" -> slotGroup.equals("any") || slotGroup.equals("hand") || slot.equals(slotGroup);
+                case "feet", "legs", "chest", "head", "body" -> slotGroup.equals("any") || slotGroup.equals("armor") || slot.equals(slotGroup);
+                case "hand", "armor" -> slotGroup.equals("any") || slot.equals(slotGroup);
                 default -> false;
             };
         }

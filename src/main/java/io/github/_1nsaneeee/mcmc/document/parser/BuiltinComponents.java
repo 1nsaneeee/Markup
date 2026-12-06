@@ -77,7 +77,7 @@ public final class BuiltinComponents {
         String selfItemId = null;
         int selfCount = 1;
         if (el.name().equals("Item")) {
-            selfItemId = resolveResourceIdAttr(el.attr("id"), el.span(), ctx);
+            selfItemId = resolveResourceIdAttr(isSelfItem(el) ? "{{ item.id }}" : el.attr("id"), el.span(), ctx);
             int c = parsePositiveIntStrict(el.attr("count"), 1, el.span(), ctx);
             if (c > 0) {
                 selfCount = c;
@@ -258,7 +258,7 @@ public final class BuiltinComponents {
     }
 
     private static Optional<InlineNode> createInlineItem(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
-        boolean self = "true".equalsIgnoreCase(el.attr("self")) || InlineNode.Item.SELF.equals(el.attr("id"));
+        boolean self = isSelfItem(el);
         if (self && ctx.resolveTypedAttr("{{ item.id }}", el.span()).isEmpty()) {
             return Optional.empty();
         }
@@ -282,6 +282,10 @@ public final class BuiltinComponents {
         // Pure carrier by default: attachments come exclusively from TagPropertyHandlers.
         NodeAttachments att = ctx.resolveProperties(el);
         return Optional.of(new InlineNode.Item(id, count, slotFrame, scale, att.hover(), att.click()));
+    }
+
+    private static boolean isSelfItem(TagNode.Element el) {
+        return "true".equalsIgnoreCase(el.attr("self")) || InlineNode.Item.SELF.equals(el.attr("id"));
     }
 
     private static Optional<InlineNode> createInlineIcon(TagNode.Element el, TextStyle inherited, CompileContext ctx) {

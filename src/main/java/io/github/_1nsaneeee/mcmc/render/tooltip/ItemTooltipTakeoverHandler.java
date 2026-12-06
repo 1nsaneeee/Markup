@@ -47,7 +47,7 @@ public final class ItemTooltipTakeoverHandler {
     private static final Map<CardKey, Optional<McmcTooltipData>> CARDS =
             new LinkedHashMap<>(16, 0.75f, true);
     // The skip and add events share one context per tooltip build (even for nested builds).
-    private static final Map<AttributeTooltipContext, PreparedAttributeLine> ATTRIBUTE_LINES = new WeakHashMap<>();
+    private static final Map<AttributeTooltipContext, Component> ATTRIBUTE_LINES = new WeakHashMap<>();
 
     private ItemTooltipTakeoverHandler() {
     }
@@ -70,7 +70,7 @@ public final class ItemTooltipTakeoverHandler {
 
     public static void onGatherSkippedAttributes(GatherSkippedAttributeTooltipsEvent event) {
         Minecraft client = Minecraft.getInstance();
-        if (!client.isSameThread() || client.level == null || event.isSkippingAll()
+        if (client == null || !client.isSameThread() || client.level == null || event.isSkippingAll()
                 || event.getContext().flag().shouldDisplayAllInformation()) {
             return;
         }
@@ -89,7 +89,8 @@ public final class ItemTooltipTakeoverHandler {
     }
 
     public static void onAddAttributeTooltips(AddAttributeTooltipsEvent event) {
-        if (Minecraft.getInstance().isSameThread()) {
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.isSameThread()) {
             var line = ATTRIBUTE_LINES.remove(event.getContext());
             if (line != null) {
                 event.addTooltipLines(line);
