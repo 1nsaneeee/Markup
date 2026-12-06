@@ -242,8 +242,15 @@ public final class BuiltinComponents {
             if (entry.operation() != ItemContextData.Operation.ADD_VALUE) {
                 amount = amount.movePointRight(2);
             }
-            String signed = (amount.signum() > 0 ? "+" : "") + amount.stripTrailingZeros().toPlainString();
-            rows.add(BlockNode.Flow.paragraph(List.of(new InlineNode.TextSpan(label + ": " + signed + suffix, TextStyle.PLAIN))));
+            amount = amount.setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
+            if (amount.signum() == 0) {
+                amount = BigDecimal.ZERO;
+            }
+            String signed = (amount.signum() > 0 ? "+" : "") + amount.toPlainString();
+            String colorRef = amount.signum() < 0 ? "callout.danger.accent" : "callout.info.accent";
+            rows.add(BlockNode.Flow.paragraph(List.of(
+                    new InlineNode.TextSpan(label + ": " + signed + suffix, TextStyle.PLAIN, colorRef, null, null)
+            )));
         }
         return rows.isEmpty() ? Optional.empty() : Optional.of(withBlockProperties(BlockNode.Flex.column(2, rows), el, ctx));
     }

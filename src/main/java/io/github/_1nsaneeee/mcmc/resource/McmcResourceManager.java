@@ -580,7 +580,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         if (bytes.length > MAX_RESOURCE_BYTES) {
             throw new IOException("MCMC resource exceeds " + MAX_RESOURCE_BYTES + " bytes");
         }
-        return new String(bytes, StandardCharsets.UTF_8);
+        String text = new String(bytes, StandardCharsets.UTF_8);
+        return !text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;
     }
 
     private static String stripPrefixAndSuffix(String path, String prefix, String suffix) {

@@ -1,4 +1,4 @@
-﻿<Item id="minecraft:blast_furnace" /> **熔核高炉核心** — *工业 T2 设备*
+﻿<Item id="minecraft:blast_furnace" /> **熔核高炉核心** — *工业 T2 传奇设备*
 
 ---
 
@@ -8,9 +8,6 @@
 <Stat token="local:material" value="{{ pack.furnace.cost }}" /> 建造造价
 </StatList>
 
----
-
-**唯一被动 — 熔核增压**
-连续烧炼金属矿石时，自动消耗 <Item id="minecraft:coal" count="2" /> 将产出效率翻倍并输出 <Stat token="local:energy" value="32000" />。
+<Include src="local:skill_block" kind="唯一被动" title="熔核增压" desc="连续烧炼金属矿石时，自动消耗煤炭将输出提升至 32000 FE/t，并使烧炼速度翻倍。" />
 
 <Token id="local:danger">警告：无冷却接入时超温将触发过载。</Token>
