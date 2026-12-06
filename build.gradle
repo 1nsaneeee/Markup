@@ -137,11 +137,20 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
-def withFtbQuests = (findProperty('withFtbQuests') ?: 'false').toString().toBoolean()
-def withJei = (findProperty('withJei') ?: 'false').toString().toBoolean()
-def withEmi = (findProperty('withEmi') ?: 'false').toString().toBoolean()
-def withPatchouli = (findProperty('withPatchouli') ?: 'false').toString().toBoolean()
-def withGuideMe = (findProperty('withGuideMe') ?: 'false').toString().toBoolean()
+def resolveFlag = { String name, boolean fallback ->
+    if (!project.hasProperty(name)) {
+        return fallback
+    }
+    def raw = project.property(name)?.toString()?.trim()
+    return raw == null || raw.isEmpty() ? true : raw.toBoolean()
+}
+
+def withAll = resolveFlag('withAll', false) || resolveFlag('withall', false) || resolveFlag('wthall', false)
+def withFtbQuests = resolveFlag('withFtbQuests', withAll)
+def withJei = resolveFlag('withJei', withAll)
+def withEmi = resolveFlag('withEmi', withAll)
+def withPatchouli = resolveFlag('withPatchouli', withAll)
+def withGuideMe = resolveFlag('withGuideMe', withAll)
 
 dependencies {
     // Core Markdown parser (bundled via Jar-in-Jar so Core works standalone)
