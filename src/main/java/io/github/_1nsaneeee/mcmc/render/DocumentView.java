@@ -218,7 +218,8 @@ public final class DocumentView {
             return true;
         }
         if (click instanceof ClickAttachment.DocumentLink link) {
-            if (McmcDocumentApi.dispatchCustomLink(link.target())) {
+            String docId = this.document != null ? this.document.documentId() : null;
+            if (McmcDocumentApi.dispatchCustomLink(docId, link.target())) {
                 Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                 return true;
             }

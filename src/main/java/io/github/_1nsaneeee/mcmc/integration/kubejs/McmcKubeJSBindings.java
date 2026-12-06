@@ -157,8 +157,12 @@ public final class McmcKubeJSBindings {
         McmcDocumentApi.setGlobal(namespace, key, value);
     }
 
-    public void onLink(String prefix, Consumer<String> handler) {
-        McmcDocumentApi.registerLinkHandler(prefix, handler);
+    public void onLink(String targetOrPrefix, Consumer<String> handler) {
+        McmcDocumentApi.registerLinkHandler(targetOrPrefix, handler);
+    }
+
+    public void onDocLink(String docId, String targetOrPrefix, Consumer<String> handler) {
+        McmcDocumentApi.registerDocumentLinkHandler(docId, targetOrPrefix, handler);
     }
 
     public void open(String docId) {

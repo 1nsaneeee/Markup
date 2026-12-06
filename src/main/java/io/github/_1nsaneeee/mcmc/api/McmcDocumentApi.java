@@ -42,7 +42,7 @@ public final class McmcDocumentApi {
         void openMarkdown(String title, String markdown, String themeId);
     }
 
-    private record LinkRule(String prefix, Consumer<String> handler) {
+    private record LinkRule(String documentId, String pattern, boolean prefixMatch, Consumer<String> handler) {
     }
 
     public static void installClientOpener(ClientOpener opener) {
@@ -197,22 +197,58 @@ public final class McmcDocumentApi {
         return new LinkedHashMap<>(nsMap);
     }
 
-    // ---- Custom link prefix handlers (e.g. "kjs:") ----
+    // ---- Custom link handlers (per-document exact/prefix -> global exact -> global prefix) ----
 
-    public static void registerLinkHandler(String prefix, Consumer<String> handler) {
-        if (prefix == null || prefix.isBlank() || handler == null) {
+    public static void registerLinkHandler(String targetOrPrefix, Consumer<String> handler) {
+        registerDocumentLinkHandler(null, targetOrPrefix, handler);
+    }
+
+    public static void registerDocumentLinkHandler(String documentId, String targetOrPrefix, Consumer<String> handler) {
+        if (targetOrPrefix == null || targetOrPrefix.isBlank() || handler == null) {
             return;
         }
-        LINK_HANDLERS.add(new LinkRule(prefix.trim(), handler));
+        String cleanDoc = normalizeId(documentId);
+        String cleanPattern = targetOrPrefix.trim();
+        boolean isPrefix = cleanPattern.endsWith(":");
+        LINK_HANDLERS.add(new LinkRule(cleanDoc, cleanPattern, isPrefix, handler));
     }
 
     public static boolean dispatchCustomLink(String target) {
+        return dispatchCustomLink(null, target);
+    }
+
+    public static boolean dispatchCustomLink(String documentId, String target) {
         if (target == null || target.isBlank()) {
             return false;
         }
+        String cleanDoc = normalizeId(documentId);
+        // Priority 1: Per-document exact match
+        if (cleanDoc != null) {
+            for (LinkRule rule : LINK_HANDLERS) {
+                if (cleanDoc.equals(rule.documentId()) && !rule.prefixMatch() && target.equals(rule.pattern())) {
+                    rule.handler().accept(target);
+                    return true;
+                }
+            }
+            // Priority 2: Per-document prefix match
+            for (LinkRule rule : LINK_HANDLERS) {
+                if (cleanDoc.equals(rule.documentId()) && rule.prefixMatch() && target.startsWith(rule.pattern())) {
+                    rule.handler().accept(target.substring(rule.pattern().length()));
+                    return true;
+                }
+            }
+        }
+        // Priority 3: Global exact match
         for (LinkRule rule : LINK_HANDLERS) {
-            if (target.startsWith(rule.prefix())) {
-                rule.handler().accept(target.substring(rule.prefix().length()));
+            if (rule.documentId() == null && !rule.prefixMatch() && target.equals(rule.pattern())) {
+                rule.handler().accept(target);
+                return true;
+            }
+        }
+        // Priority 4: Global prefix match
+        for (LinkRule rule : LINK_HANDLERS) {
+            if (rule.documentId() == null && rule.prefixMatch() && target.startsWith(rule.pattern())) {
+                rule.handler().accept(target.substring(rule.pattern().length()));
                 return true;
             }
         }

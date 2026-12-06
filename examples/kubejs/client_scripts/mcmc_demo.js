@@ -49,7 +49,10 @@ Mcmc.addItemVariables(stack => ({
   'custom.tier': stack.isEnchanted() ? 'T3 觉醒' : 'T1 基础'
 }))
 
-// 6. Handle custom kjs: links clicked inside any MCMC document
+// 6. Bind a callback ONLY to a specific link inside a specific document (or use Mcmc.onLink for global)
+Mcmc.onDocLink('kjs:frost_blade', 'kjs:ping', target => {
+  console.info('[MCMC KJS] Clicked ping inside frost_blade: ' + target)
+})
 Mcmc.onLink('kjs:', target => {
-  console.info('[MCMC KJS] Clicked custom link: ' + target)
+  console.info('[MCMC KJS] Fallback global custom link: ' + target)
 })

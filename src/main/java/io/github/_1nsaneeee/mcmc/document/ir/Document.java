@@ -10,10 +10,19 @@ import java.util.List;
 public record Document(
         String sourceHash,
         List<BlockNode> blocks,
-        List<Diagnostic> diagnostics
+        List<Diagnostic> diagnostics,
+        String documentId
 ) {
+    public Document(String sourceHash, List<BlockNode> blocks, List<Diagnostic> diagnostics) {
+        this(sourceHash, blocks, diagnostics, null);
+    }
+
     public Document {
         blocks = List.copyOf(blocks);
         diagnostics = List.copyOf(diagnostics);
+    }
+
+    public Document withDocumentId(String id) {
+        return new Document(sourceHash, blocks, diagnostics, id);
     }
 }

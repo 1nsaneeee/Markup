@@ -493,7 +493,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         synchronized (cache) {
             Document compiled = cache.get(key);
             if (compiled == null) {
-                compiled = compileSource(current, raw, ns, lang, key.variables());
+                compiled = compileSource(current, raw, ns, lang, key.variables()).withDocumentId(id);
                 cache.put(key, compiled);
                 if (cache.size() > MAX_COMPILED_DOCUMENTS) {
                     cache.remove(cache.keySet().iterator().next());

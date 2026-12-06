@@ -54,6 +54,7 @@ class McmcApiTest {
             ));
             McmcKubeJSBindings.INSTANCE.setGlobal("kjs", "event.rate", 2.5);
             McmcKubeJSBindings.INSTANCE.registerPreset("Mana", "Stat", Map.of("unit", "MP"));
+            McmcKubeJSBindings.INSTANCE.onDocLink("kjs:hello", "kjs:claim_1", t -> clicked.add("doc:" + t));
             McmcKubeJSBindings.INSTANCE.onLink("kjs:", clicked::add);
 
             assertTrue(McmcDocumentApi.revision() > docRev);
@@ -74,9 +75,10 @@ class McmcApiTest {
             assertTrue(stickBinding.requireShift());
             assertEquals("Hold Shift", stickBinding.shiftHint());
             assertEquals("2.5", McmcDocumentApi.runtimeGlobalsFor("kjs").get("pack.event.rate").asDisplayString());
-            assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:claim_1"));
-            assertFalse(McmcDocumentApi.dispatchCustomLink("local:demo"));
-            assertEquals(List.of("claim_1"), clicked);
+            assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:hello", "kjs:claim_1"));
+            assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:other", "kjs:claim_1"));
+            assertFalse(McmcDocumentApi.dispatchCustomLink("kjs:hello", "local:demo"));
+            assertEquals(List.of("doc:kjs:claim_1", "claim_1"), clicked);
         } finally {
             McmcKubeJSBindings.INSTANCE.clearAll();
         }
