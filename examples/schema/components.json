@@ -58,6 +58,13 @@
     {"scope":"block","name":"Image","attributes":[
       {"name":"src","type":"texture-id"}, {"name":"width","type":"integer","defaultValue":"64"}, {"name":"height","type":"integer","defaultFrom":"width"}
     ]},
+    {"scope":"block","name":"Separator","attributes":[
+      {"name":"direction","type":"enum","defaultValue":"horizontal","choices":["horizontal","vertical"]},
+      {"name":"color","type":"color","defaultValue":"divider.dark"},
+      {"name":"thickness","type":"integer","defaultValue":"1"},
+      {"name":"length","type":"integer","defaultValue":"16"},
+      {"name":"label","type":"string","defaultValue":""}
+    ]},
     {"scope":"inline","name":"Item","attributes":[
       {"name":"id","type":"item-id-or-self"}, {"name":"self","type":"boolean","defaultValue":"false"},
       {"name":"count","type":"integer","defaultValue":"1"}, {"name":"slot","type":"boolean","defaultValue":"false"},

@@ -68,6 +68,12 @@ public final class BuiltinComponents {
         registry.registerBlock("Stats", BuiltinComponents::createStatList, stats);
         registry.registerBlock("Image", BuiltinComponents::createBlockImage, attr("src", "texture-id"),
                 attr("width", "integer", "64"), derived("height", "integer", "width"));
+        registry.registerBlock("Separator", BuiltinComponents::createSeparator,
+                oneOf("direction", "horizontal", "horizontal", "vertical"),
+                attr("color", "color", "divider.dark"),
+                attr("thickness", "integer", "1"),
+                attr("length", "integer", "16"),
+                attr("label", "string", ""));
 
         // Inline-level primitives & lowered components
         registry.registerInline("Item", BuiltinComponents::createInlineItem, attr("id", "item-id-or-self"),
@@ -157,7 +163,21 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(withBlockProperties(BlockNode.Flex.row(gap, children), el, ctx));
+        List<BlockNode.Flex.FlexChild> flexChildren = new ArrayList<>(children.size());
+        for (BlockNode child : children) {
+            int fixedW = isVerticalSeparatorBox(child) ? Math.max(1, ((BlockNode.Box) child).style().leftAccentWidth()) : 0;
+            flexChildren.add(new BlockNode.Flex.FlexChild(child, fixedW));
+        }
+        BlockNode flex = new BlockNode.Flex(BlockNode.Flex.Axis.HORIZONTAL, gap, flexChildren, false);
+        return Optional.of(withBlockProperties(flex, el, ctx));
+    }
+
+    private static boolean isVerticalSeparatorBox(BlockNode node) {
+        return node instanceof BlockNode.Box box
+                && box.children().isEmpty()
+                && box.style().leftAccentWidth() > 0
+                && box.style().bgColorRef() == null
+                && box.style().borderColorRef() == null;
     }
 
     private static Optional<BlockNode> createColumn(TagNode.Element el, CompileContext ctx) {
@@ -266,6 +286,50 @@ public final class BuiltinComponents {
         return Optional.of(BlockNode.Flow.paragraph(List.of(
                 new InlineNode.Graphic(src, width, height, null, att.hover(), att.click())
         )));
+    }
+
+    /**
+     * <Separator /> lowers into atomic Box / Flex primitives (zero new IR):
+     *   - horizontal (default): full-width rule, optionally with a centered label.
+     *   - vertical: fixed-width rule inside <Row> using leftAccentWidth as thickness and minHeight as length.
+     */
+    private static Optional<BlockNode> createSeparator(TagNode.Element el, CompileContext ctx) {
+        String dir = resolveStr(el.attr("direction"), "horizontal", el.span(), ctx).trim().toLowerCase();
+        String color = resolveStr(el.attr("color"), "divider.dark", el.span(), ctx).trim();
+        if (color.isEmpty()) {
+            color = "divider.dark";
+        }
+        int thickness = clampInt(parsePositiveIntStrict(el.attr("thickness"), 1, el.span(), ctx), 1, 6);
+        int length = clampInt(parsePositiveIntStrict(el.attr("length"), 16, el.span(), ctx), 4, 256);
+        String label = resolveStr(el.attr("label"), "", el.span(), ctx).trim();
+        NodeAttachments att = ctx.resolveProperties(el);
+
+        if ("vertical".equals(dir)) {
+            BoxStyle style = new BoxStyle(null, null, color, thickness, 0, 0, 0, 0, length);
+            return Optional.of(new BlockNode.Box(style, List.of(), att.hover(), att.click()));
+        }
+
+        BoxStyle lineStyle = new BoxStyle(color, null, null, 0, 0, 0, 0, 0, thickness);
+        BlockNode line = new BlockNode.Box(lineStyle, List.of(), null, null);
+        if (label.isEmpty()) {
+            return Optional.of(new BlockNode.Box(lineStyle, List.of(), att.hover(), att.click()));
+        }
+
+        BlockNode paddedLine = new BlockNode.Box(new BoxStyle(null, null, null, 0, 4, 0, 0, 0, 0), List.of(line), null, null);
+        BlockNode labelBlock = BlockNode.Flow.paragraph(List.of(
+                new InlineNode.TextSpan(label, TextStyle.PLAIN, "text.muted", null, null)
+        ));
+        BlockNode flex = new BlockNode.Flex(
+                BlockNode.Flex.Axis.HORIZONTAL,
+                6,
+                List.of(
+                        new BlockNode.Flex.FlexChild(paddedLine, 0),
+                        new BlockNode.Flex.FlexChild(labelBlock, 0),
+                        new BlockNode.Flex.FlexChild(paddedLine, 0)
+                ),
+                false
+        );
+        return Optional.of(withBlockProperties(flex, el, ctx));
     }
 
     private static Optional<BlockNode> createBlockRecipe(TagNode.Element el, CompileContext ctx) {

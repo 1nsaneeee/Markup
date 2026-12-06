@@ -2,9 +2,9 @@
 <Box bg="callout.info.bg" border="table.border" accent="callout.info.accent" pad="7">
 <Item id="{{ param.item }}" tooltip="item" /> **{{ param.title }}** — *{{ param.tier }}*
 
----
+<Separator color="table.border" />
 
-<StatList cols="2">
+<StatList>
 <Stat token="local:energy" value="{{ param.output }}" /> 额定功率
 <Stat token="local:heat" value="{{ param.temp }}" /> 安全温限
 </StatList>
