@@ -53,7 +53,7 @@ public final class EmiRecipeRenderProvider implements RecipeRenderProvider {
         ListWidgetHolder holder = new ListWidgetHolder(recipe.getDisplayWidth(), recipe.getDisplayHeight());
         recipe.addWidgets(holder);
         RecipeRenderer.Size size = cardSize(recipe, scale);
-        RecipeRenderer.drawVanillaSlot(graphics, theme, x, y, size.width(), size.height());
+        drawEmiPanelBackground(graphics, x, y, size.width(), size.height());
 
         int widgetX = x + CARD_PADDING;
         int widgetY = y + CARD_PADDING;
@@ -81,6 +81,19 @@ public final class EmiRecipeRenderProvider implements RecipeRenderProvider {
         ResourceLocation id = ResourceLocation.tryParse(recipeId.trim());
         EmiRecipeManager manager = EmiApi.getRecipeManager();
         return id == null || manager == null ? null : manager.getRecipe(id);
+    }
+
+    private static void drawEmiPanelBackground(GuiGraphics graphics, int x, int y, int w, int h) {
+        // Match EMI's native vanilla light-stone recipe panel (#C6C6C6) so baked EMI widgets
+        // (arrows, flame gauges, slot frames) blend seamlessly in both light and dark themes.
+        graphics.fill(x, y, x + w, y + h, 0xFF373737);
+        if (w > 2 && h > 2) {
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFFC6C6C6);
+            graphics.fill(x + 1, y + 1, x + w - 2, y + 2, 0xFFFFFFFF);
+            graphics.fill(x + 1, y + 1, x + 2, y + h - 2, 0xFFFFFFFF);
+            graphics.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, 0xFF555555);
+            graphics.fill(x + w - 2, y + 2, x + w - 1, y + h - 1, 0xFF555555);
+        }
     }
 
     private static RecipeRenderer.Size cardSize(EmiRecipe recipe, float scale) {
