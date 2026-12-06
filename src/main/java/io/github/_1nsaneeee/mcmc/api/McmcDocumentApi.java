@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.api;
 
 import com.google.gson.Gson;
+import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.resource.FtbQuestsBindings;
 import io.github._1nsaneeee.mcmc.resource.GuideMeBindings;
@@ -8,30 +9,43 @@ import io.github._1nsaneeee.mcmc.resource.PatchouliBindings;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
  * Public, script-friendly (KubeJS / Java mod) API for runtime Markdown documents, templates,
- * dynamic global variables, custom link actions, and opening document screens.
+ * themes, host bindings, dynamic global variables, custom link actions, and opening document screens.
+ *
+ * <p>Every registration returns an identity-safe {@link Runnable} undo handle that only removes
+ * the exact entry it created (safe against overwrites and idempotent on repeated calls).
  */
 public final class McmcDocumentApi {
     private static final Gson GSON = new Gson();
-    private static final Map<String, String> RUNTIME_DOCUMENTS = new ConcurrentHashMap<>();
-    private static final Map<String, String> RUNTIME_TEMPLATES = new ConcurrentHashMap<>();
-    private static final Map<String, String> RUNTIME_THEMES = new ConcurrentHashMap<>();
-    private static final Map<String, FtbQuestsBindings.BindingEntry> RUNTIME_FTB_QUESTS = new ConcurrentHashMap<>();
-    private static final Map<String, PatchouliBindings.BindingEntry> RUNTIME_PATCHOULI = new ConcurrentHashMap<>();
-    private static final Map<String, GuideMeBindings.BindingEntry> RUNTIME_GUIDEME = new ConcurrentHashMap<>();
-    private static final Map<String, Map<String, TypedValue>> RUNTIME_GLOBALS = new ConcurrentHashMap<>();
+    private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
+    private static final Map<String, Stamped<String>> RUNTIME_DOCUMENTS = new ConcurrentHashMap<>();
+    private static final Map<String, Stamped<String>> RUNTIME_TEMPLATES = new ConcurrentHashMap<>();
+    private static final Map<String, Stamped<String>> RUNTIME_THEMES = new ConcurrentHashMap<>();
+    private static final Map<String, Stamped<FtbQuestsBindings.BindingEntry>> RUNTIME_FTB_QUESTS = new ConcurrentHashMap<>();
+    private static final Map<String, Stamped<PatchouliBindings.BindingEntry>> RUNTIME_PATCHOULI = new ConcurrentHashMap<>();
+    private static final Map<String, Stamped<GuideMeBindings.BindingEntry>> RUNTIME_GUIDEME = new ConcurrentHashMap<>();
+    private static final Map<String, Map<String, Stamped<TypedValue>>> RUNTIME_GLOBALS = new ConcurrentHashMap<>();
     private static final List<LinkRule> LINK_HANDLERS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger REVISION = new AtomicInteger(0);
 
     private static volatile ClientOpener clientOpener;
+
+    private record Stamped<T>(long token, T value) {
+    }
+
+    private record LinkRule(String documentId, String pattern, boolean prefixMatch, Consumer<String> handler) {
+    }
 
     private McmcDocumentApi() {
     }
@@ -40,9 +54,6 @@ public final class McmcDocumentApi {
         void openDocument(String documentId, String themeId, Map<String, TypedValue> variables);
 
         void openMarkdown(String title, String markdown, String themeId);
-    }
-
-    private record LinkRule(String documentId, String pattern, boolean prefixMatch, Consumer<String> handler) {
     }
 
     public static void installClientOpener(ClientOpener opener) {
@@ -55,12 +66,19 @@ public final class McmcDocumentApi {
 
     // ---- Dynamic documents & templates ----
 
-    public static void registerDocument(String documentId, String markdown) {
+    public static Runnable registerDocument(String documentId, String markdown) {
         String key = normalizeId(documentId);
-        if (key != null && markdown != null) {
-            RUNTIME_DOCUMENTS.put(key, markdown);
-            REVISION.incrementAndGet();
+        if (key == null || markdown == null) {
+            return () -> { };
         }
+        Stamped<String> entry = stamp(markdown);
+        RUNTIME_DOCUMENTS.put(key, entry);
+        REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_DOCUMENTS.remove(key, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
     public static void unregisterDocument(String documentId) {
@@ -70,12 +88,19 @@ public final class McmcDocumentApi {
         }
     }
 
-    public static void registerTemplate(String templateId, String markdown) {
+    public static Runnable registerTemplate(String templateId, String markdown) {
         String key = normalizeId(templateId);
-        if (key != null && markdown != null) {
-            RUNTIME_TEMPLATES.put(key, markdown);
-            REVISION.incrementAndGet();
+        if (key == null || markdown == null) {
+            return () -> { };
         }
+        Stamped<String> entry = stamp(markdown);
+        RUNTIME_TEMPLATES.put(key, entry);
+        REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_TEMPLATES.remove(key, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
     public static void unregisterTemplate(String templateId) {
@@ -87,28 +112,48 @@ public final class McmcDocumentApi {
 
     public static Optional<String> findRuntimeDocument(String documentId) {
         String key = normalizeId(documentId);
-        return key == null ? Optional.empty() : Optional.ofNullable(RUNTIME_DOCUMENTS.get(key));
+        if (key == null) {
+            return Optional.empty();
+        }
+        Stamped<String> entry = RUNTIME_DOCUMENTS.get(key);
+        return entry == null ? Optional.empty() : Optional.of(entry.value());
+    }
+
+    public static Set<String> runtimeDocumentIds() {
+        return RUNTIME_DOCUMENTS.isEmpty() ? Set.of() : Set.copyOf(RUNTIME_DOCUMENTS.keySet());
     }
 
     public static Optional<String> findRuntimeTemplate(String templateId) {
         String key = normalizeId(templateId);
-        return key == null ? Optional.empty() : Optional.ofNullable(RUNTIME_TEMPLATES.get(key));
+        if (key == null) {
+            return Optional.empty();
+        }
+        Stamped<String> entry = RUNTIME_TEMPLATES.get(key);
+        return entry == null ? Optional.empty() : Optional.of(entry.value());
     }
 
     // ---- Dynamic themes (JSON string or script Map matching themes/*.json schema) ----
 
-    public static void registerTheme(String themeId, String themeJson) {
+    public static Runnable registerTheme(String themeId, String themeJson) {
         String key = normalizeId(themeId);
-        if (key != null && themeJson != null && !themeJson.isBlank()) {
-            RUNTIME_THEMES.put(key, themeJson);
-            REVISION.incrementAndGet();
+        if (key == null || themeJson == null || themeJson.isBlank()) {
+            return () -> { };
         }
+        Stamped<String> entry = stamp(themeJson);
+        RUNTIME_THEMES.put(key, entry);
+        REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_THEMES.remove(key, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
-    public static void registerTheme(String themeId, Map<String, Object> themeSpec) {
-        if (themeSpec != null && !themeSpec.isEmpty()) {
-            registerTheme(themeId, GSON.toJson(themeSpec));
+    public static Runnable registerTheme(String themeId, Map<String, Object> themeSpec) {
+        if (themeSpec == null || themeSpec.isEmpty()) {
+            return () -> { };
         }
+        return registerTheme(themeId, GSON.toJson(themeSpec));
     }
 
     public static void unregisterTheme(String themeId) {
@@ -119,93 +164,125 @@ public final class McmcDocumentApi {
     }
 
     public static Map<String, String> runtimeThemeJsons() {
-        return RUNTIME_THEMES.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_THEMES);
+        if (RUNTIME_THEMES.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> out = new LinkedHashMap<>(RUNTIME_THEMES.size());
+        RUNTIME_THEMES.forEach((k, v) -> out.put(k, v.value()));
+        return Map.copyOf(out);
     }
 
     // ---- Dynamic host bindings (FTB Quests / Patchouli / GuideME) ----
 
-    public static void bindFtbQuest(String questId, String docId, String themeId, int preferredWidth) {
-        if (questId == null || questId.isBlank() || docId == null || docId.isBlank()) {
-            return;
+    public static Runnable bindFtbQuest(String questId, String docId, String themeId, int preferredWidth) {
+        String normDoc = normalizeId(docId);
+        if (questId == null || questId.isBlank() || normDoc == null) {
+            return () -> { };
         }
+        String key = questId.trim().toUpperCase(Locale.ROOT);
         String theme = (themeId == null || themeId.isBlank()) ? "mcmc:dark_host" : themeId.trim();
         int width = preferredWidth > 0 ? Math.max(120, Math.min(640, preferredWidth)) : 280;
-        RUNTIME_FTB_QUESTS.put(questId.trim().toUpperCase(java.util.Locale.ROOT),
-                new FtbQuestsBindings.BindingEntry(docId.trim(), theme, width, "local"));
+        Stamped<FtbQuestsBindings.BindingEntry> entry = stamp(new FtbQuestsBindings.BindingEntry(normDoc, theme, width, "local"));
+        RUNTIME_FTB_QUESTS.put(key, entry);
         REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_FTB_QUESTS.remove(key, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
-    public static void bindPatchouliPage(String pageKey, String docId, String themeId, boolean spanBoth) {
-        if (pageKey == null || pageKey.isBlank() || docId == null || docId.isBlank()) {
-            return;
+    public static Runnable bindPatchouliPage(String pageKey, String docId, String themeId, boolean spanBoth) {
+        String normDoc = normalizeId(docId);
+        if (pageKey == null || pageKey.isBlank() || normDoc == null) {
+            return () -> { };
         }
+        String key = pageKey.trim().toLowerCase(Locale.ROOT);
         String theme = (themeId == null || themeId.isBlank()) ? "mcmc:vanilla" : themeId.trim();
-        RUNTIME_PATCHOULI.put(pageKey.trim().toLowerCase(java.util.Locale.ROOT),
-                new PatchouliBindings.BindingEntry(docId.trim(), theme, "local", spanBoth));
+        Stamped<PatchouliBindings.BindingEntry> entry = stamp(new PatchouliBindings.BindingEntry(normDoc, theme, "local", spanBoth));
+        RUNTIME_PATCHOULI.put(key, entry);
         REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_PATCHOULI.remove(key, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
-    public static void bindGuideMePage(String pageId, String docId, String themeId) {
-        if (pageId == null || pageId.isBlank() || docId == null || docId.isBlank()) {
-            return;
+    public static Runnable bindGuideMePage(String pageId, String docId, String themeId) {
+        String normDoc = normalizeId(docId);
+        if (pageId == null || pageId.isBlank() || normDoc == null) {
+            return () -> { };
         }
+        String key = pageId.trim().toLowerCase(Locale.ROOT);
         String theme = (themeId == null || themeId.isBlank()) ? "mcmc:dark_host" : themeId.trim();
-        RUNTIME_GUIDEME.put(pageId.trim().toLowerCase(java.util.Locale.ROOT),
-                new GuideMeBindings.BindingEntry(docId.trim(), theme, "local"));
+        Stamped<GuideMeBindings.BindingEntry> entry = stamp(new GuideMeBindings.BindingEntry(normDoc, theme, "local"));
+        RUNTIME_GUIDEME.put(key, entry);
         REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_GUIDEME.remove(key, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
     public static void unbindFtbQuest(String questId) {
         if (questId != null && !questId.isBlank()
-                && RUNTIME_FTB_QUESTS.remove(questId.trim().toUpperCase(java.util.Locale.ROOT)) != null) {
+                && RUNTIME_FTB_QUESTS.remove(questId.trim().toUpperCase(Locale.ROOT)) != null) {
             REVISION.incrementAndGet();
         }
     }
 
     public static void unbindPatchouliPage(String pageKey) {
         if (pageKey != null && !pageKey.isBlank()
-                && RUNTIME_PATCHOULI.remove(pageKey.trim().toLowerCase(java.util.Locale.ROOT)) != null) {
+                && RUNTIME_PATCHOULI.remove(pageKey.trim().toLowerCase(Locale.ROOT)) != null) {
             REVISION.incrementAndGet();
         }
     }
 
     public static void unbindGuideMePage(String pageId) {
         if (pageId != null && !pageId.isBlank()
-                && RUNTIME_GUIDEME.remove(pageId.trim().toLowerCase(java.util.Locale.ROOT)) != null) {
+                && RUNTIME_GUIDEME.remove(pageId.trim().toLowerCase(Locale.ROOT)) != null) {
             REVISION.incrementAndGet();
         }
     }
 
     public static Map<String, FtbQuestsBindings.BindingEntry> runtimeFtbQuestBindings() {
-        return RUNTIME_FTB_QUESTS.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_FTB_QUESTS);
+        return unwrap(RUNTIME_FTB_QUESTS);
     }
 
     public static Map<String, PatchouliBindings.BindingEntry> runtimePatchouliBindings() {
-        return RUNTIME_PATCHOULI.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_PATCHOULI);
+        return unwrap(RUNTIME_PATCHOULI);
     }
 
     public static Map<String, GuideMeBindings.BindingEntry> runtimeGuideMeBindings() {
-        return RUNTIME_GUIDEME.isEmpty() ? Map.of() : Map.copyOf(RUNTIME_GUIDEME);
+        return unwrap(RUNTIME_GUIDEME);
     }
 
     // ---- Dynamic global variables ----
 
-    public static void setGlobal(String namespace, String key, Object value) {
+    public static Runnable setGlobal(String namespace, String key, Object value) {
         if (namespace == null || namespace.isBlank() || key == null || key.isBlank() || value == null) {
-            return;
+            return () -> { };
         }
         String ns = namespace.trim();
         String fullKey = key.startsWith("pack.") ? key.trim() : "pack." + key.trim();
-        RUNTIME_GLOBALS.computeIfAbsent(ns, ignored -> new ConcurrentHashMap<>())
-                .put(fullKey, McmcTooltipApi.toTypedValue(value));
+        Map<String, Stamped<TypedValue>> nsMap = RUNTIME_GLOBALS.computeIfAbsent(ns, ignored -> new ConcurrentHashMap<>());
+        Stamped<TypedValue> entry = stamp(McmcTooltipApi.toTypedValue(value));
+        nsMap.put(fullKey, entry);
         REVISION.incrementAndGet();
+        return () -> {
+            if (nsMap.remove(fullKey, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
     public static void removeGlobal(String namespace, String key) {
         if (namespace == null || namespace.isBlank() || key == null || key.isBlank()) {
             return;
         }
-        Map<String, TypedValue> nsMap = RUNTIME_GLOBALS.get(namespace.trim());
+        Map<String, Stamped<TypedValue>> nsMap = RUNTIME_GLOBALS.get(namespace.trim());
         if (nsMap != null) {
             String fullKey = key.startsWith("pack.") ? key.trim() : "pack." + key.trim();
             if (nsMap.remove(fullKey) != null) {
@@ -224,24 +301,38 @@ public final class McmcDocumentApi {
         if (namespace == null || namespace.isBlank()) {
             return Map.of();
         }
-        Map<String, TypedValue> nsMap = RUNTIME_GLOBALS.get(namespace.trim());
+        Map<String, Stamped<TypedValue>> nsMap = RUNTIME_GLOBALS.get(namespace.trim());
         if (nsMap == null || nsMap.isEmpty()) {
             return Map.of();
         }
-        return new LinkedHashMap<>(nsMap);
+        Map<String, TypedValue> out = new LinkedHashMap<>(nsMap.size());
+        nsMap.forEach((k, v) -> out.put(k, v.value()));
+        return out;
     }
 
     // ---- Custom link handlers (per-document exact/prefix -> global exact -> global prefix) ----
 
     public static Runnable registerLinkHandler(String targetOrPrefix, Consumer<String> handler) {
-        return registerDocumentLinkHandler(null, targetOrPrefix, handler);
+        return addLinkRule(null, targetOrPrefix, handler);
     }
 
+    /**
+     * Registers a link callback scoped strictly to {@code documentId}.
+     * Blank {@code documentId} is rejected (never silently widened to a global rule).
+     */
     public static Runnable registerDocumentLinkHandler(String documentId, String targetOrPrefix, Consumer<String> handler) {
+        String cleanDoc = normalizeId(documentId);
+        if (cleanDoc == null) {
+            McmcMod.LOGGER.warn("Ignoring onDocLink registration with blank documentId for target '{}'", targetOrPrefix);
+            return () -> { };
+        }
+        return addLinkRule(cleanDoc, targetOrPrefix, handler);
+    }
+
+    private static Runnable addLinkRule(String cleanDoc, String targetOrPrefix, Consumer<String> handler) {
         if (targetOrPrefix == null || targetOrPrefix.isBlank() || handler == null) {
             return () -> { };
         }
-        String cleanDoc = normalizeId(documentId);
         String cleanPattern = targetOrPrefix.trim();
         boolean isPrefix = cleanPattern.endsWith(":");
         LinkRule rule = new LinkRule(cleanDoc, cleanPattern, isPrefix, handler);
@@ -262,33 +353,39 @@ public final class McmcDocumentApi {
         if (cleanDoc != null) {
             for (LinkRule rule : LINK_HANDLERS) {
                 if (cleanDoc.equals(rule.documentId()) && !rule.prefixMatch() && target.equals(rule.pattern())) {
-                    rule.handler().accept(target);
-                    return true;
+                    return invokeLinkRule(rule, target);
                 }
             }
             // Priority 2: Per-document prefix match
             for (LinkRule rule : LINK_HANDLERS) {
                 if (cleanDoc.equals(rule.documentId()) && rule.prefixMatch() && target.startsWith(rule.pattern())) {
-                    rule.handler().accept(target.substring(rule.pattern().length()));
-                    return true;
+                    return invokeLinkRule(rule, target.substring(rule.pattern().length()));
                 }
             }
         }
         // Priority 3: Global exact match
         for (LinkRule rule : LINK_HANDLERS) {
             if (rule.documentId() == null && !rule.prefixMatch() && target.equals(rule.pattern())) {
-                rule.handler().accept(target);
-                return true;
+                return invokeLinkRule(rule, target);
             }
         }
         // Priority 4: Global prefix match
         for (LinkRule rule : LINK_HANDLERS) {
             if (rule.documentId() == null && rule.prefixMatch() && target.startsWith(rule.pattern())) {
-                rule.handler().accept(target.substring(rule.pattern().length()));
-                return true;
+                return invokeLinkRule(rule, target.substring(rule.pattern().length()));
             }
         }
         return false;
+    }
+
+    private static boolean invokeLinkRule(LinkRule rule, String arg) {
+        try {
+            rule.handler().accept(arg);
+        } catch (RuntimeException ex) {
+            McmcMod.LOGGER.warn("Custom MCMC link handler failed (doc={}, pattern={}): {}",
+                    rule.documentId(), rule.pattern(), ex.getMessage(), ex);
+        }
+        return true;
     }
 
     // ---- Opening documents on the client ----
@@ -303,7 +400,8 @@ public final class McmcDocumentApi {
 
     public static void openDocument(String documentId, String themeId, Map<String, Object> rawVariables) {
         ClientOpener opener = clientOpener;
-        if (opener != null && documentId != null && !documentId.isBlank()) {
+        String normDoc = normalizeId(documentId);
+        if (opener != null && normDoc != null) {
             Map<String, TypedValue> typed = new LinkedHashMap<>();
             if (rawVariables != null) {
                 rawVariables.forEach((k, v) -> {
@@ -312,7 +410,7 @@ public final class McmcDocumentApi {
                     }
                 });
             }
-            opener.openDocument(documentId.trim(), themeId, typed);
+            opener.openDocument(normDoc, themeId, typed);
         }
     }
 
@@ -345,11 +443,34 @@ public final class McmcDocumentApi {
         }
     }
 
-    private static String normalizeId(String id) {
+    /**
+     * Unified document/template/theme ID normalization: strips trailing {@code .md} and defaults
+     * bare paths to {@code local:<path>}.
+     */
+    public static String normalizeId(String id) {
         if (id == null || id.isBlank()) {
             return null;
         }
         String trimmed = id.trim();
+        if (trimmed.endsWith(".md")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 3);
+        }
+        if (trimmed.isEmpty() || trimmed.startsWith(":") || trimmed.endsWith(":")) {
+            return null;
+        }
         return trimmed.indexOf(':') >= 0 ? trimmed : "local:" + trimmed;
+    }
+
+    private static <T> Stamped<T> stamp(T value) {
+        return new Stamped<>(NEXT_TOKEN.getAndIncrement(), value);
+    }
+
+    private static <T> Map<String, T> unwrap(Map<String, Stamped<T>> source) {
+        if (source.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, T> out = new LinkedHashMap<>(source.size());
+        source.forEach((k, v) -> out.put(k, v.value()));
+        return Map.copyOf(out);
     }
 }

@@ -1,5 +1,6 @@
 package io.github._1nsaneeee.mcmc.api;
 
+import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.BindingEntry;
@@ -16,21 +17,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
  * Public, script-friendly (KubeJS / Java mod) API for runtime item tooltip bindings,
  * single-instance {@code minecraft:custom_data} tagging, and dynamic template variable injection.
- *
- * <p>Resolution priority (most specific to most general):
- * <ol>
- *   <li>Single-instance inline {@code custom_data.mcmc_doc} on the {@link ItemStack}</li>
- *   <li>Runtime {@link #bindPredicate(Predicate, TooltipSpec)} matchers (in registration order)</li>
- *   <li>Single-instance ID via {@code custom_data.mcmc_id} (runtime {@link #bindInstanceId} -> {@code tooltips.json} {@code id:<id>})</li>
- *   <li>Exact item ID (runtime {@link #bindItem} -> {@code tooltips.json} {@code ns:item})</li>
- *   <li>Item tag (runtime {@link #bindTag} -> {@code tooltips.json} {@code #ns:tag})</li>
- * </ol>
  */
 public final class McmcTooltipApi {
     public static final String KEY_DOC = "mcmc_doc";
@@ -39,15 +32,23 @@ public final class McmcTooltipApi {
     public static final String KEY_WIDTH = "mcmc_width";
     public static final String KEY_THEME = "mcmc_theme";
     public static final String KEY_SHIFT = "mcmc_shift";
+    public static final String KEY_SHIFT_HINT = "mcmc_shift_hint";
 
     private static final String DEFAULT_THEME = "mcmc:dark_host";
     private static final String DEFAULT_NAMESPACE = "local";
 
+    private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
     private static final List<PredicateRule> PREDICATE_RULES = new CopyOnWriteArrayList<>();
-    private static final Map<String, BindingEntry> RUNTIME_BY_INSTANCE = new ConcurrentHashMap<>();
-    private static final Map<String, BindingEntry> RUNTIME_BY_ITEM = new ConcurrentHashMap<>();
-    private static final Map<String, BindingEntry> RUNTIME_BY_TAG = new ConcurrentHashMap<>();
+    private static final Map<String, StampedEntry> RUNTIME_BY_INSTANCE = new ConcurrentHashMap<>();
+    private static final Map<String, StampedEntry> RUNTIME_BY_ITEM = new ConcurrentHashMap<>();
+    private static final Map<String, StampedEntry> RUNTIME_BY_TAG = new ConcurrentHashMap<>();
     private static final List<Function<ItemStack, Map<String, Object>>> CONTEXT_PROVIDERS = new CopyOnWriteArrayList<>();
+
+    private record StampedEntry(long token, BindingEntry entry) {
+    }
+
+    private record PredicateRule(Predicate<ItemStack> matcher, BindingEntry entry) {
+    }
 
     private McmcTooltipApi() {
     }
@@ -77,8 +78,12 @@ public final class McmcTooltipApi {
         }
 
         public static TooltipSpec fromMap(Map<String, Object> opts) {
+            return fromMap(opts, "replace");
+        }
+
+        public static TooltipSpec fromMap(Map<String, Object> opts, String defaultMode) {
             if (opts == null || opts.isEmpty()) {
-                return new TooltipSpec("", "append", ItemTooltipBindings.DEFAULT_WIDTH, DEFAULT_THEME, false, null);
+                return new TooltipSpec("", defaultMode, ItemTooltipBindings.DEFAULT_WIDTH, DEFAULT_THEME, false, null);
             }
             String doc = firstString(opts, "resource", "document", "doc");
             String mode = firstString(opts, "mode");
@@ -89,7 +94,7 @@ public final class McmcTooltipApi {
             String shiftHint = firstString(opts, "shiftHint");
             return new TooltipSpec(
                     doc == null ? "" : doc,
-                    mode == null ? "replace" : mode,
+                    mode == null ? defaultMode : mode,
                     width,
                     theme == null ? DEFAULT_THEME : theme,
                     shift,
@@ -111,7 +116,8 @@ public final class McmcTooltipApi {
         }
 
         public BindingEntry toBindingEntry(String source) {
-            String doc = resourceId == null ? "" : resourceId.trim();
+            String normDoc = McmcDocumentApi.normalizeId(resourceId);
+            String doc = normDoc == null ? "" : normDoc;
             String theme = (themeId == null || themeId.isBlank()) ? DEFAULT_THEME : themeId.trim();
             Mode parsedMode = Mode.parse(mode, Mode.APPEND);
             int clampedWidth = Math.max(120, Math.min(360, width <= 0 ? ItemTooltipBindings.DEFAULT_WIDTH : width));
@@ -119,21 +125,20 @@ public final class McmcTooltipApi {
         }
     }
 
-    private record PredicateRule(Predicate<ItemStack> matcher, BindingEntry entry) {
+    // ---- Runtime registration (identity-safe Runnable undo handles) ----
+
+    public static Runnable bindInstanceId(String instanceId, String docId, String mode, int width) {
+        return bindInstanceId(instanceId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
     }
 
-    // ---- Runtime registration (survives F3+T; call clearRuntimeRegistrations() on script reload) ----
-
-    public static void bindInstanceId(String instanceId, String docId, String mode, int width) {
-        bindInstanceId(instanceId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
-    }
-
-    public static void bindInstanceId(String instanceId, TooltipSpec spec) {
+    public static Runnable bindInstanceId(String instanceId, TooltipSpec spec) {
         if (instanceId == null || instanceId.isBlank() || spec == null) {
-            return;
+            return () -> { };
         }
         String key = normalizeInstanceId(instanceId);
-        RUNTIME_BY_INSTANCE.put(key, spec.toBindingEntry("runtime:id:" + key));
+        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), spec.toBindingEntry("runtime:id:" + key));
+        RUNTIME_BY_INSTANCE.put(key, entry);
+        return () -> RUNTIME_BY_INSTANCE.remove(key, entry);
     }
 
     public static void unbindInstanceId(String instanceId) {
@@ -142,16 +147,18 @@ public final class McmcTooltipApi {
         }
     }
 
-    public static void bindItem(String itemId, String docId, String mode, int width) {
-        bindItem(itemId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
+    public static Runnable bindItem(String itemId, String docId, String mode, int width) {
+        return bindItem(itemId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
     }
 
-    public static void bindItem(String itemId, TooltipSpec spec) {
+    public static Runnable bindItem(String itemId, TooltipSpec spec) {
         if (itemId == null || itemId.isBlank() || spec == null) {
-            return;
+            return () -> { };
         }
         String key = itemId.trim().toLowerCase(Locale.ROOT);
-        RUNTIME_BY_ITEM.put(key, spec.toBindingEntry("runtime:item:" + key));
+        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), spec.toBindingEntry("runtime:item:" + key));
+        RUNTIME_BY_ITEM.put(key, entry);
+        return () -> RUNTIME_BY_ITEM.remove(key, entry);
     }
 
     public static void unbindItem(String itemId) {
@@ -160,17 +167,19 @@ public final class McmcTooltipApi {
         }
     }
 
-    public static void bindTag(String tagId, String docId, String mode, int width) {
-        bindTag(tagId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
+    public static Runnable bindTag(String tagId, String docId, String mode, int width) {
+        return bindTag(tagId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
     }
 
-    public static void bindTag(String tagId, TooltipSpec spec) {
+    public static Runnable bindTag(String tagId, TooltipSpec spec) {
         if (tagId == null || tagId.isBlank() || spec == null) {
-            return;
+            return () -> { };
         }
         String norm = tagId.trim().toLowerCase(Locale.ROOT);
         String key = norm.startsWith("#") ? norm.substring(1) : norm;
-        RUNTIME_BY_TAG.put(key, spec.toBindingEntry("runtime:tag:#" + key));
+        StampedEntry entry = new StampedEntry(NEXT_TOKEN.getAndIncrement(), spec.toBindingEntry("runtime:tag:#" + key));
+        RUNTIME_BY_TAG.put(key, entry);
+        return () -> RUNTIME_BY_TAG.remove(key, entry);
     }
 
     public static void unbindTag(String tagId) {
@@ -193,11 +202,6 @@ public final class McmcTooltipApi {
         return () -> PREDICATE_RULES.remove(rule);
     }
 
-    /**
-     * Registers a dynamic context variable provider invoked when rendering an item's tooltip.
-     * Returned entries (e.g. {@code "custom.tier" -> "Mythic"}, {@code "custom.stars" -> 5})
-     * are merged on top of built-in {@code item.*} variables.
-     */
     public static Runnable registerContextProvider(Function<ItemStack, Map<String, Object>> provider) {
         if (provider == null) {
             return () -> { };
@@ -214,7 +218,7 @@ public final class McmcTooltipApi {
         CONTEXT_PROVIDERS.clear();
     }
 
-    // ---- Single-instance ItemStack tagging helpers (for Java mods & KubeJS) ----
+    // ---- Single-instance ItemStack tagging helpers ----
 
     public static ItemStack tagInstance(ItemStack stack, String instanceId) {
         if (stack == null || stack.isEmpty() || instanceId == null || instanceId.isBlank()) {
@@ -234,11 +238,12 @@ public final class McmcTooltipApi {
     }
 
     public static ItemStack attachDocument(ItemStack stack, String documentId, String mode, int width) {
-        if (stack == null || stack.isEmpty() || documentId == null || documentId.isBlank()) {
+        String normDoc = McmcDocumentApi.normalizeId(documentId);
+        if (stack == null || stack.isEmpty() || normDoc == null) {
             return stack;
         }
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
-            tag.putString(KEY_DOC, documentId.trim());
+            tag.putString(KEY_DOC, normDoc);
             if (mode != null && !mode.isBlank()) {
                 tag.putString(KEY_MODE, mode.trim());
             }
@@ -253,16 +258,22 @@ public final class McmcTooltipApi {
         if (stack == null || stack.isEmpty() || options == null || options.isEmpty()) {
             return stack;
         }
-        TooltipSpec spec = TooltipSpec.fromMap(options);
-        if (spec.resourceId().isBlank()) {
+        TooltipSpec spec = TooltipSpec.fromMap(options, "replace");
+        String normDoc = McmcDocumentApi.normalizeId(spec.resourceId());
+        if (normDoc == null) {
             return stack;
         }
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
-            tag.putString(KEY_DOC, spec.resourceId());
+            tag.putString(KEY_DOC, normDoc);
             tag.putString(KEY_MODE, spec.mode());
             tag.putInt(KEY_WIDTH, Math.max(120, Math.min(360, spec.width())));
             tag.putString(KEY_THEME, spec.themeId());
             tag.putBoolean(KEY_SHIFT, spec.requireShift());
+            if (spec.shiftHint() != null && !spec.shiftHint().isBlank()) {
+                tag.putString(KEY_SHIFT_HINT, spec.shiftHint());
+            } else {
+                tag.remove(KEY_SHIFT_HINT);
+            }
         });
         return stack;
     }
@@ -277,6 +288,7 @@ public final class McmcTooltipApi {
             tag.remove(KEY_WIDTH);
             tag.remove(KEY_THEME);
             tag.remove(KEY_SHIFT);
+            tag.remove(KEY_SHIFT_HINT);
         });
         return stack;
     }
@@ -295,21 +307,25 @@ public final class McmcTooltipApi {
             return inlineDoc;
         }
 
-        // Tier 2: Runtime predicate matchers (KubeJS / dynamic Java hooks)
+        // Tier 2: Runtime predicate matchers (isolated against broken scripts)
         if (stack != null && !stack.isEmpty()) {
             for (PredicateRule rule : PREDICATE_RULES) {
-                if (rule.matcher().test(stack)) {
-                    return Optional.of(rule.entry()).filter(BindingEntry::enabled);
+                try {
+                    if (rule.matcher().test(stack)) {
+                        return Optional.of(rule.entry()).filter(BindingEntry::enabled);
+                    }
+                } catch (RuntimeException ex) {
+                    McmcMod.LOGGER.warn("MCMC tooltip predicate failed for {}: {}", itemId, ex.getMessage());
                 }
             }
         }
 
-        // Tier 3: Single-instance ID (custom_data.mcmc_id -> runtime -> tooltips.json id:<id>)
+        // Tier 3: Single-instance ID
         String instanceId = readInstanceId(stack);
         if (instanceId != null) {
-            BindingEntry runtimeInstance = RUNTIME_BY_INSTANCE.get(instanceId);
+            StampedEntry runtimeInstance = RUNTIME_BY_INSTANCE.get(instanceId);
             if (runtimeInstance != null) {
-                return Optional.of(runtimeInstance).filter(BindingEntry::enabled);
+                return Optional.of(runtimeInstance.entry()).filter(BindingEntry::enabled);
             }
             Optional<BindingEntry> jsonInstance = jsonBindings.inspectInstance(instanceId);
             if (jsonInstance.isPresent()) {
@@ -317,22 +333,22 @@ public final class McmcTooltipApi {
             }
         }
 
-        // Tier 4: Exact item ID (runtime -> tooltips.json)
+        // Tier 4: Exact item ID
         String normItem = itemId == null ? "" : itemId.trim().toLowerCase(Locale.ROOT);
-        BindingEntry runtimeItem = RUNTIME_BY_ITEM.get(normItem);
+        StampedEntry runtimeItem = RUNTIME_BY_ITEM.get(normItem);
         if (runtimeItem != null) {
-            return Optional.of(runtimeItem).filter(BindingEntry::enabled);
+            return Optional.of(runtimeItem.entry()).filter(BindingEntry::enabled);
         }
         Optional<BindingEntry> jsonItem = jsonBindings.inspect(normItem);
         if (jsonItem.isPresent()) {
             return jsonItem.filter(BindingEntry::enabled);
         }
 
-        // Tier 5: Item tag (runtime -> tooltips.json)
+        // Tier 5: Item tag
         if (hasTag != null) {
-            for (Map.Entry<String, BindingEntry> entry : RUNTIME_BY_TAG.entrySet()) {
+            for (Map.Entry<String, StampedEntry> entry : RUNTIME_BY_TAG.entrySet()) {
                 if (hasTag.test(entry.getKey())) {
-                    return Optional.of(entry.getValue()).filter(BindingEntry::enabled);
+                    return Optional.of(entry.getValue().entry()).filter(BindingEntry::enabled);
                 }
             }
             return jsonBindings.resolve(normItem, null, hasTag);
@@ -354,15 +370,16 @@ public final class McmcTooltipApi {
         if (tag == null || !tag.contains(KEY_DOC)) {
             return Optional.empty();
         }
-        String doc = tag.getString(KEY_DOC).trim();
-        if (doc.isEmpty()) {
+        String doc = McmcDocumentApi.normalizeId(tag.getString(KEY_DOC));
+        if (doc == null) {
             return Optional.empty();
         }
         String modeStr = tag.contains(KEY_MODE) ? tag.getString(KEY_MODE) : "replace";
         int width = tag.contains(KEY_WIDTH) ? tag.getInt(KEY_WIDTH) : ItemTooltipBindings.DEFAULT_WIDTH;
         String theme = tag.contains(KEY_THEME) ? tag.getString(KEY_THEME) : DEFAULT_THEME;
         boolean shift = tag.contains(KEY_SHIFT) && tag.getBoolean(KEY_SHIFT);
-        return Optional.of(new TooltipSpec(doc, modeStr, width, theme, shift, null).toBindingEntry("custom_data:" + doc));
+        String shiftHint = tag.contains(KEY_SHIFT_HINT) ? tag.getString(KEY_SHIFT_HINT) : null;
+        return Optional.of(new TooltipSpec(doc, modeStr, width, theme, shift, shiftHint).toBindingEntry("custom_data:" + doc));
     }
 
     public static Map<String, TypedValue> collectExtraVariables(ItemStack stack) {
@@ -371,15 +388,19 @@ public final class McmcTooltipApi {
         }
         Map<String, TypedValue> out = new LinkedHashMap<>();
         for (Function<ItemStack, Map<String, Object>> provider : CONTEXT_PROVIDERS) {
-            Map<String, Object> supplied = provider.apply(stack);
-            if (supplied == null || supplied.isEmpty()) {
-                continue;
-            }
-            supplied.forEach((k, v) -> {
-                if (k != null && !k.isBlank() && v != null) {
-                    out.put(k, toTypedValue(v));
+            try {
+                Map<String, Object> supplied = provider.apply(stack);
+                if (supplied == null || supplied.isEmpty()) {
+                    continue;
                 }
-            });
+                supplied.forEach((k, v) -> {
+                    if (k != null && !k.isBlank() && v != null) {
+                        out.put(k, toTypedValue(v));
+                    }
+                });
+            } catch (RuntimeException ex) {
+                McmcMod.LOGGER.warn("MCMC item variable provider failed: {}", ex.getMessage());
+            }
         }
         return out;
     }

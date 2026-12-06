@@ -3,16 +3,20 @@ package io.github._1nsaneeee.mcmc.integration.kubejs;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
+import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
+import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -21,8 +25,8 @@ import java.util.function.Predicate;
 
 /**
  * Global {@code Mcmc} binding exposed to KubeJS scripts.
- * Tracks every registration owned by KubeJS so client script reloads only clean up KJS-owned rules
- * without wiping Java mod registrations or other script scopes.
+ * Every registration returns an identity-safe {@link Runnable} undo handle and is tracked so
+ * client script reloads only remove entries created by KubeJS (never Java mod overrides).
  */
 public final class McmcKubeJSBindings {
     public static final McmcKubeJSBindings INSTANCE = new McmcKubeJSBindings();
@@ -76,13 +80,11 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindItem(String itemId, String docId, String mode, int width) {
-        McmcTooltipApi.bindItem(itemId, docId, mode, width);
-        return track(() -> McmcTooltipApi.unbindItem(itemId));
+        return track(McmcTooltipApi.bindItem(itemId, docId, mode, width));
     }
 
     public Runnable bindItem(String itemId, Map<String, Object> options) {
-        McmcTooltipApi.bindItem(itemId, McmcTooltipApi.TooltipSpec.fromMap(options));
-        return track(() -> McmcTooltipApi.unbindItem(itemId));
+        return track(McmcTooltipApi.bindItem(itemId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
     }
 
     public void unbindItem(String itemId) {
@@ -94,13 +96,11 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindTag(String tagId, String docId, String mode, int width) {
-        McmcTooltipApi.bindTag(tagId, docId, mode, width);
-        return track(() -> McmcTooltipApi.unbindTag(tagId));
+        return track(McmcTooltipApi.bindTag(tagId, docId, mode, width));
     }
 
     public Runnable bindTag(String tagId, Map<String, Object> options) {
-        McmcTooltipApi.bindTag(tagId, McmcTooltipApi.TooltipSpec.fromMap(options));
-        return track(() -> McmcTooltipApi.unbindTag(tagId));
+        return track(McmcTooltipApi.bindTag(tagId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace_attributes")));
     }
 
     public void unbindTag(String tagId) {
@@ -112,13 +112,11 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindInstance(String instanceId, String docId, String mode, int width) {
-        McmcTooltipApi.bindInstanceId(instanceId, docId, mode, width);
-        return track(() -> McmcTooltipApi.unbindInstanceId(instanceId));
+        return track(McmcTooltipApi.bindInstanceId(instanceId, docId, mode, width));
     }
 
     public Runnable bindInstance(String instanceId, Map<String, Object> options) {
-        McmcTooltipApi.bindInstanceId(instanceId, McmcTooltipApi.TooltipSpec.fromMap(options));
-        return track(() -> McmcTooltipApi.unbindInstanceId(instanceId));
+        return track(McmcTooltipApi.bindInstanceId(instanceId, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
     }
 
     public void unbindInstance(String instanceId) {
@@ -130,7 +128,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindWhen(Predicate<ItemStack> matcher, Map<String, Object> options) {
-        return track(McmcTooltipApi.bindPredicate(matcher, McmcTooltipApi.TooltipSpec.fromMap(options)));
+        return track(McmcTooltipApi.bindPredicate(matcher, McmcTooltipApi.TooltipSpec.fromMap(options, "replace")));
     }
 
     public ItemStack tagInstance(ItemStack stack, String instanceId) {
@@ -160,8 +158,7 @@ public final class McmcKubeJSBindings {
     // ---- Tag presets ----
 
     public Runnable registerPreset(String tag, String base, Map<String, Object> defaults) {
-        McmcTagPresetApi.register(tag, base, defaults);
-        return track(() -> McmcTagPresetApi.unregister(tag));
+        return track(McmcTagPresetApi.register(tag, base, defaults));
     }
 
     public void unregisterPreset(String tag) {
@@ -171,13 +168,11 @@ public final class McmcKubeJSBindings {
     // ---- Themes & host bindings ----
 
     public Runnable registerTheme(String themeId, Map<String, Object> themeSpec) {
-        McmcDocumentApi.registerTheme(themeId, themeSpec);
-        return track(() -> McmcDocumentApi.unregisterTheme(themeId));
+        return track(McmcDocumentApi.registerTheme(themeId, themeSpec));
     }
 
     public Runnable registerThemeJson(String themeId, String json) {
-        McmcDocumentApi.registerTheme(themeId, json);
-        return track(() -> McmcDocumentApi.unregisterTheme(themeId));
+        return track(McmcDocumentApi.registerTheme(themeId, json));
     }
 
     public void unregisterTheme(String themeId) {
@@ -189,8 +184,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindFtbQuest(String questId, String docId, String themeId, int width) {
-        McmcDocumentApi.bindFtbQuest(questId, docId, themeId, width);
-        return track(() -> McmcDocumentApi.unbindFtbQuest(questId));
+        return track(McmcDocumentApi.bindFtbQuest(questId, docId, themeId, width));
     }
 
     public void unbindFtbQuest(String questId) {
@@ -202,8 +196,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindPatchouli(String pageKey, String docId, String themeId, boolean spanBoth) {
-        McmcDocumentApi.bindPatchouliPage(pageKey, docId, themeId, spanBoth);
-        return track(() -> McmcDocumentApi.unbindPatchouliPage(pageKey));
+        return track(McmcDocumentApi.bindPatchouliPage(pageKey, docId, themeId, spanBoth));
     }
 
     public void unbindPatchouli(String pageKey) {
@@ -215,8 +208,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindGuideMe(String pageId, String docId, String themeId) {
-        McmcDocumentApi.bindGuideMePage(pageId, docId, themeId);
-        return track(() -> McmcDocumentApi.unbindGuideMePage(pageId));
+        return track(McmcDocumentApi.bindGuideMePage(pageId, docId, themeId));
     }
 
     public void unbindGuideMe(String pageId) {
@@ -226,8 +218,7 @@ public final class McmcKubeJSBindings {
     // ---- Documents, templates, globals, custom links ----
 
     public Runnable registerDocument(String docId, String markdown) {
-        McmcDocumentApi.registerDocument(docId, markdown);
-        return track(() -> McmcDocumentApi.unregisterDocument(docId));
+        return track(McmcDocumentApi.registerDocument(docId, markdown));
     }
 
     public void unregisterDocument(String docId) {
@@ -235,8 +226,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable registerTemplate(String templateId, String markdown) {
-        McmcDocumentApi.registerTemplate(templateId, markdown);
-        return track(() -> McmcDocumentApi.unregisterTemplate(templateId));
+        return track(McmcDocumentApi.registerTemplate(templateId, markdown));
     }
 
     public void unregisterTemplate(String templateId) {
@@ -244,8 +234,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable setGlobal(String namespace, String key, Object value) {
-        McmcDocumentApi.setGlobal(namespace, key, value);
-        return track(() -> McmcDocumentApi.removeGlobal(namespace, key));
+        return track(McmcDocumentApi.setGlobal(namespace, key, value));
     }
 
     public void removeGlobal(String namespace, String key) {
@@ -281,11 +270,47 @@ public final class McmcKubeJSBindings {
         McmcDocumentApi.openMarkdown(title, markdown, themeId);
     }
 
-    // ---- Diagnostics & inspection ----
+    // ---- Diagnostics & resource queries ----
+
+    public List<String> listDocuments() {
+        return McmcResourceManager.INSTANCE.listAvailableDocumentIds();
+    }
+
+    public List<String> listThemes() {
+        return McmcResourceManager.INSTANCE.availableThemes().stream().map(DocumentTheme::id).toList();
+    }
+
+    public Map<String, Object> check(String docId) {
+        String norm = McmcDocumentApi.normalizeId(docId);
+        if (norm == null) {
+            return Map.of("found", false, "document", String.valueOf(docId), "diagnostics", List.of());
+        }
+        var docOpt = McmcResourceManager.INSTANCE.loadDocument(norm);
+        if (docOpt.isEmpty()) {
+            return Map.of("found", false, "document", norm, "diagnostics", List.of());
+        }
+        var doc = docOpt.get();
+        List<Map<String, Object>> diags = new ArrayList<>(doc.diagnostics().size());
+        for (Diagnostic d : doc.diagnostics()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("severity", d.severity().name());
+            row.put("code", d.code());
+            row.put("message", d.message());
+            row.put("line", d.span().startLine());
+            row.put("column", d.span().startColumn());
+            diags.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("found", true);
+        out.put("document", norm);
+        out.put("ok", diags.isEmpty());
+        out.put("diagnostics", diags);
+        return out;
+    }
 
     public Map<String, Object> inspectTooltip(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
-            return Map.of("bound", false);
+            return Map.of("bound", false, "documentFound", false);
         }
         ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String itemId = key == null ? "" : key.toString();
@@ -299,17 +324,21 @@ public final class McmcKubeJSBindings {
                 McmcResourceManager.INSTANCE.itemTooltipBindings()
         );
         if (bindingOpt.isEmpty()) {
-            return Map.of("bound", false, "item", itemId);
+            return Map.of("bound", false, "documentFound", false, "item", itemId);
         }
         var b = bindingOpt.get();
+        var docOpt = McmcResourceManager.INSTANCE.loadDocument(b.documentId());
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("bound", true);
+        info.put("documentFound", docOpt.isPresent());
+        info.put("diagnosticsCount", docOpt.map(d -> d.diagnostics().size()).orElse(-1));
         info.put("item", itemId);
         info.put("document", b.documentId());
         info.put("theme", b.themeId());
-        info.put("mode", b.mode().name().toLowerCase(java.util.Locale.ROOT));
+        info.put("mode", b.mode().name().toLowerCase(Locale.ROOT));
         info.put("width", b.width());
         info.put("requireShift", b.requireShift());
+        info.put("shiftHint", b.shiftHint() == null ? "" : b.shiftHint());
         info.put("source", b.source());
         return info;
     }
@@ -322,10 +351,10 @@ public final class McmcKubeJSBindings {
         }
     }
 
+    /**
+     * Clears only registrations owned by KubeJS scripts (never wipes Java mod registrations).
+     */
     public void clearAll() {
         clearOwnedRegistrations();
-        McmcTooltipApi.clearRuntimeRegistrations();
-        McmcTagPresetApi.clearRuntimeRegistrations();
-        McmcDocumentApi.clearRuntimeRegistrations();
     }
 }

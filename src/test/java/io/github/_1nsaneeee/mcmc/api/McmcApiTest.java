@@ -127,6 +127,52 @@ class McmcApiTest {
                     "KJS reload must not wipe Java mod registrations");
         } finally {
             McmcKubeJSBindings.INSTANCE.clearAll();
+            McmcDocumentApi.clearRuntimeRegistrations();
+            McmcTooltipApi.clearRuntimeRegistrations();
+            McmcTagPresetApi.clearRuntimeRegistrations();
+        }
+    }
+
+    @Test
+    void identitySafeHandlesNormalizedIdsBindTagDefaultsAndFaultIsolation() {
+        try {
+            // 1. Stale handle must NOT delete newer registration or Java Mod override
+            Runnable firstUndo = McmcKubeJSBindings.INSTANCE.registerDocument("guide.md", "# V1");
+            McmcDocumentApi.registerDocument("local:guide", "# V2 Java Override");
+            firstUndo.run();
+            firstUndo.run(); // idempotent
+            assertEquals("# V2 Java Override", McmcDocumentApi.findRuntimeDocument("guide").orElseThrow());
+            assertTrue(McmcKubeJSBindings.INSTANCE.listDocuments().contains("local:guide"));
+
+            // 2. bindTag Map overload defaults to replace_attributes (matching bindTag(tag, doc))
+            McmcKubeJSBindings.INSTANCE.bindTag("#minecraft:swords", Map.of("resource", "guide.md"));
+            var tagBinding = McmcTooltipApi.resolveBinding(null, "minecraft:iron_sword", "minecraft:swords"::equals,
+                    io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.EMPTY).orElseThrow();
+            assertEquals(io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.Mode.REPLACE_ATTRIBUTES, tagBinding.mode());
+            assertEquals("local:guide", tagBinding.resourceId());
+
+            // 3. Blank docId in onDocLink must be rejected (never widened to global)
+            List<String> hits = new ArrayList<>();
+            McmcKubeJSBindings.INSTANCE.onDocLink("   ", "kjs:ping", hits::add);
+            assertFalse(McmcDocumentApi.dispatchCustomLink("kjs:other", "kjs:ping"));
+            assertTrue(hits.isEmpty());
+
+            // 4. Throwing link handler is isolated and does not crash click dispatch
+            McmcKubeJSBindings.INSTANCE.onDocLink("kjs:boom", "kjs:crash", t -> {
+                throw new IllegalStateException("broken script");
+            });
+            assertTrue(McmcDocumentApi.dispatchCustomLink("kjs:boom", "kjs:crash"));
+
+            // 5. Runtime updates bump reloadGeneration() so Patchouli/GuideME/FTBQ caches refresh
+            int genBefore = io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE.reloadGeneration();
+            McmcKubeJSBindings.INSTANCE.registerTheme("kjs:neon", Map.of("extends", "mcmc:dark_host"));
+            assertNotEquals(genBefore, io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE.reloadGeneration());
+            assertTrue(McmcKubeJSBindings.INSTANCE.listThemes().contains("kjs:neon"));
+        } finally {
+            McmcKubeJSBindings.INSTANCE.clearAll();
+            McmcDocumentApi.clearRuntimeRegistrations();
+            McmcTooltipApi.clearRuntimeRegistrations();
+            McmcTagPresetApi.clearRuntimeRegistrations();
         }
     }
 }

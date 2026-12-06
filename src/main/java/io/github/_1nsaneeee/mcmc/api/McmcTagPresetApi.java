@@ -6,18 +6,18 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Public, script-friendly (KubeJS / Java mod) API for registering custom tag presets at runtime.
- *
- * <p>Example:
- * <pre>{@code
- * McmcTagPresetApi.register("Energy", "Stat", Map.of("icon", "energy", "color", "energy", "unit", "FE/t"));
- * }</pre>
  */
 public final class McmcTagPresetApi {
-    private static final Map<String, TagPreset> RUNTIME_PRESETS = new ConcurrentHashMap<>();
+    private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
+    private static final Map<String, StampedPreset> RUNTIME_PRESETS = new ConcurrentHashMap<>();
     private static final AtomicInteger REVISION = new AtomicInteger(0);
+
+    private record StampedPreset(long token, TagPreset preset) {
+    }
 
     private McmcTagPresetApi() {
     }
@@ -26,13 +26,13 @@ public final class McmcTagPresetApi {
         return REVISION.get();
     }
 
-    public static void register(String tag, String base, Map<String, Object> defaults) {
+    public static Runnable register(String tag, String base, Map<String, Object> defaults) {
         if (tag == null || tag.isBlank() || base == null || base.isBlank()) {
-            return;
+            return () -> { };
         }
         String cleanTag = tag.trim();
         if (!Character.isUpperCase(cleanTag.charAt(0))) {
-            return;
+            return () -> { };
         }
         Map<String, String> strDefaults = new LinkedHashMap<>();
         if (defaults != null) {
@@ -42,8 +42,14 @@ public final class McmcTagPresetApi {
                 }
             });
         }
-        RUNTIME_PRESETS.put(cleanTag, new TagPreset(cleanTag, base.trim(), strDefaults));
+        StampedPreset entry = new StampedPreset(NEXT_TOKEN.getAndIncrement(), new TagPreset(cleanTag, base.trim(), strDefaults));
+        RUNTIME_PRESETS.put(cleanTag, entry);
         REVISION.incrementAndGet();
+        return () -> {
+            if (RUNTIME_PRESETS.remove(cleanTag, entry)) {
+                REVISION.incrementAndGet();
+            }
+        };
     }
 
     public static void unregister(String tag) {
@@ -60,6 +66,11 @@ public final class McmcTagPresetApi {
     }
 
     public static Map<String, TagPreset> snapshot() {
-        return Map.copyOf(RUNTIME_PRESETS);
+        if (RUNTIME_PRESETS.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, TagPreset> out = new LinkedHashMap<>(RUNTIME_PRESETS.size());
+        RUNTIME_PRESETS.forEach((k, v) -> out.put(k, v.preset()));
+        return Map.copyOf(out);
     }
 }

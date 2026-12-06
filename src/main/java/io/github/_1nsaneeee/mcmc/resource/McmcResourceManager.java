@@ -75,7 +75,9 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     public int reloadGeneration() {
-        return snapshot.generation();
+        return snapshot.generation() * 1_000_003
+                + McmcDocumentApi.revision() * 97
+                + McmcTagPresetApi.revision();
     }
 
     public VariableStore variableStore() {
@@ -133,7 +135,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
      * Lists all deduplicated, language-stripped document IDs (e.g. "local:guide", "mcmc:demo") sorted alphabetically.
      */
     public List<String> listAvailableDocumentIds() {
-        Set<String> ids = new TreeSet<>();
+        Set<String> ids = new TreeSet<>(McmcDocumentApi.runtimeDocumentIds());
         for (String key : snapshot.documents().keySet()) {
             int colon = key.indexOf(':');
             if (colon <= 0) {
