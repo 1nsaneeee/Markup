@@ -3,8 +3,10 @@ package io.github._1nsaneeee.mcmc.api;
 import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.parser.TagNode;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,28 +16,78 @@ import java.util.Optional;
  * Core and optional integrations register capabilities here at startup.
  */
 public final class ComponentRegistry {
+    /** XML attribute defaults are lexical values. defaultFrom describes a context-dependent default. */
+    public record Attribute(String name, String type, String defaultValue, String defaultFrom, List<String> choices) {
+        public Attribute {
+            Objects.requireNonNull(name);
+            Objects.requireNonNull(type);
+            choices = choices == null ? null : List.copyOf(choices);
+        }
+
+        public static Attribute attr(String name, String type) {
+            return attr(name, type, null);
+        }
+
+        public static Attribute attr(String name, String type, String defaultValue) {
+            return new Attribute(name, type, defaultValue, null, null);
+        }
+
+        public static Attribute derived(String name, String type, String defaultFrom) {
+            return new Attribute(name, type, null, defaultFrom, null);
+        }
+
+        public static Attribute oneOf(String name, String defaultValue, String... choices) {
+            return new Attribute(name, "enum", defaultValue, null, List.of(choices));
+        }
+    }
+
+    public record ComponentSpec(String scope, String name, List<Attribute> attributes) {
+        public ComponentSpec {
+            attributes = List.copyOf(attributes);
+        }
+    }
+
+    private final List<ComponentSpec> specs = new ArrayList<>();
     private final Map<String, BlockTagFactory> blockFactories = new LinkedHashMap<>();
     private final Map<String, InlineTagFactory> inlineFactories = new LinkedHashMap<>();
     private final Map<String, TagPropertyHandler> propertyHandlers = new LinkedHashMap<>();
 
     public void registerBlock(String tagName, BlockTagFactory factory) {
-        register(blockFactories, tagName, factory);
+        registerBlock(tagName, factory, new Attribute[0]);
+    }
+
+    public void registerBlock(String tagName, BlockTagFactory factory, Attribute... attributes) {
+        register(blockFactories, "block", tagName, factory, attributes);
     }
 
     public void registerInline(String tagName, InlineTagFactory factory) {
-        register(inlineFactories, tagName, factory);
+        registerInline(tagName, factory, new Attribute[0]);
+    }
+
+    public void registerInline(String tagName, InlineTagFactory factory, Attribute... attributes) {
+        register(inlineFactories, "inline", tagName, factory, attributes);
     }
 
     public void registerProperty(String attributeName, TagPropertyHandler handler) {
-        register(propertyHandlers, attributeName, handler);
+        registerProperty(attributeName, handler, "string");
     }
 
-    private static <T> void register(Map<String, T> entries, String name, T handler) {
+    public void registerProperty(String attributeName, TagPropertyHandler handler, String valueType) {
+        register(propertyHandlers, "property", attributeName, handler, Attribute.attr(attributeName, valueType));
+    }
+
+    private <T> void register(Map<String, T> entries, String scope, String name, T handler, Attribute... attributes) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(handler, "handler");
+        var spec = new ComponentSpec(scope, name, List.of(attributes));
         if (entries.putIfAbsent(name, handler) != null) {
             throw new IllegalArgumentException("MCMC handler already registered: " + name);
         }
+        specs.add(spec);
+    }
+
+    public List<ComponentSpec> componentSpecs() {
+        return List.copyOf(specs);
     }
 
     public Optional<BlockTagFactory> getBlockFactory(String tagName) {

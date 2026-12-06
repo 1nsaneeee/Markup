@@ -30,6 +30,74 @@ class DocumentParserTest {
     }
 
     @Test
+    void boldItemKeepsFollowingTextBoldAndEscapedItemStaysLiteral() {
+        var doc = createParser().parse("**<Item id=\"minecraft:furnace\" /> 粗体文字** 与 \\<Item id=\"minecraft:coal\" />");
+        assertTrue(doc.diagnostics().isEmpty(), doc.diagnostics().toString());
+        var children = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst()).children();
+        assertEquals(1, children.stream().filter(InlineNode.Item.class::isInstance).count());
+        assertEquals("minecraft:furnace", assertInstanceOf(InlineNode.Item.class, children.getFirst()).itemId());
+        var bold = assertInstanceOf(InlineNode.TextSpan.class, children.get(1));
+        assertEquals(" 粗体文字", bold.text());
+        assertTrue(bold.style().bold());
+        assertTrue(children.stream().anyMatch(n -> n instanceof InlineNode.TextSpan t
+                && !t.style().bold() && t.text().contains("<Item id=\"minecraft:coal\" />")));
+    }
+
+    @Test
+    void escapedClosingTagDoesNotEndTheSurroundingBlock() {
+        var doc = createParser().parse("""
+                <Box>
+                A literal \\</Box> inside.
+
+                Still inside.
+                </Box>
+                """);
+        assertTrue(doc.diagnostics().isEmpty(), doc.diagnostics().toString());
+        assertEquals(1, doc.blocks().size());
+        var box = assertInstanceOf(BlockNode.Box.class, doc.blocks().getFirst());
+        assertEquals(2, box.children().size());
+        assertTrue(box.children().getFirst().toString().contains("A literal </Box> inside."));
+    }
+
+    @Test
+    void fifthNestedIncludeUsesItsFallbackAndLeavesTheCallerUsable() {
+        var requested = new java.util.ArrayList<String>();
+        var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
+                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY, id -> {
+                    requested.add(id);
+                    int n = Integer.parseInt(id.substring("shared:row".length()));
+                    String body = n == 4 ? "<Include src=\"row5\"><Fallback>Depth fallback</Fallback></Include>"
+                            : n == 5 ? "Too deep" : "<Include src=\"row" + (n + 1) + "\" />";
+                    return Optional.of("<Template>\n" + body + "\n</Template>");
+                });
+        var doc = parser.parse("<Include src=\"shared:row1\" />\n\nAfter", "local");
+        assertEquals(java.util.List.of("shared:row1", "shared:row2", "shared:row3", "shared:row4"), requested);
+        assertEquals(java.util.List.of("INCLUDE_LIMIT"), doc.diagnostics().stream().map(d -> d.code()).toList());
+        assertTrue(doc.blocks().getFirst().toString().contains("Depth fallback"));
+        assertTrue(doc.blocks().getLast().toString().contains("After"));
+    }
+
+    @Test
+    void templateArgumentsAreTypedDataAndNeverParsedAsMarkupOrArithmetic() {
+        var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
+                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY, id -> Optional.of("""
+                        <Template params="label:text, value:int">
+                        {{ param.label }}: {{ param.value }}
+                        </Template>
+                        """));
+        var doc = parser.parse("""
+                <Include src="row" label="&lt;Item id='minecraft:furnace' /&gt;" value="7" />
+
+                <Include src="row" label="unused" value="3+4"><Fallback>Invalid value</Fallback></Include>
+                """);
+        var row = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getFirst());
+        assertEquals(1, row.children().size());
+        assertEquals("<Item id='minecraft:furnace' />: 7", assertInstanceOf(InlineNode.TextSpan.class, row.children().getFirst()).text());
+        assertEquals(java.util.List.of("INVALID_TEMPLATE_PARAMETER"), doc.diagnostics().stream().map(d -> d.code()).toList());
+        assertTrue(doc.blocks().getLast().toString().contains("Invalid value"));
+    }
+
+    @Test
     void rendersPerItemValuesWithoutReinterpretingMarkup() {
         var source = """
                 Name: {{ item.name }}

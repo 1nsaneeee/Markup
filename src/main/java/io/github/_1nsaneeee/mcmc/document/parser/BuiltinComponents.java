@@ -2,6 +2,7 @@ package io.github._1nsaneeee.mcmc.document.parser;
 
 import io.github._1nsaneeee.mcmc.api.CompileContext;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
+import io.github._1nsaneeee.mcmc.api.ComponentRegistry.Attribute;
 import io.github._1nsaneeee.mcmc.data.ItemContextData;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.data.VariableResolver;
@@ -23,6 +24,10 @@ import java.util.OptionalInt;
 import java.text.NumberFormat;
 import java.math.BigDecimal;
 
+import static io.github._1nsaneeee.mcmc.api.ComponentRegistry.Attribute.attr;
+import static io.github._1nsaneeee.mcmc.api.ComponentRegistry.Attribute.derived;
+import static io.github._1nsaneeee.mcmc.api.ComponentRegistry.Attribute.oneOf;
+
 /**
  * Registers built-in atomic primitives, orthogonal property handlers, and higher-level components
  * lowered purely into compositions of atomic primitives.
@@ -39,32 +44,50 @@ public final class BuiltinComponents {
 
     public static void registerAll(ComponentRegistry registry) {
         // Orthogonal property handlers (work on ANY tag)
-        registry.registerProperty("tooltip", BuiltinComponents::handleTooltipProperty);
-        registry.registerProperty("link", BuiltinComponents::handleLinkProperty);
+        registry.registerProperty("tooltip", BuiltinComponents::handleTooltipProperty, "tooltip-spec");
+        registry.registerProperty("link", BuiltinComponents::handleLinkProperty, "document-id");
+
+        Attribute[] tooltip = {attr("recipe", "resource-id"), attr("scale", "number", "1"),
+                attr("item", "resource-id"), attr("count", "integer", "1"), attr("text", "string")};
+        Attribute[] stats = {attr("cols", "integer", "1"), derived("gap", "integer", "6 if cols > 1, otherwise 2")};
 
         // Block-level primitives & lowered components
-        registry.registerBlock("Box", BuiltinComponents::createBox);
-        registry.registerBlock("Callout", BuiltinComponents::createCallout);
-        registry.registerBlock("Recipe", BuiltinComponents::createBlockRecipe);
-        registry.registerBlock("Tooltip", BuiltinComponents::createBlockTooltip);
-        registry.registerBlock("Row", BuiltinComponents::createRow);
-        registry.registerBlock("Column", BuiltinComponents::createColumn);
-        registry.registerBlock("Grid", BuiltinComponents::createGrid);
-        registry.registerBlock("StatList", BuiltinComponents::createStatList);
-        registry.registerBlock("ItemModifiers", BuiltinComponents::createItemModifiers);
-        registry.registerBlock("Stats", BuiltinComponents::createStatList);
-        registry.registerBlock("Image", BuiltinComponents::createBlockImage);
+        registry.registerBlock("Box", BuiltinComponents::createBox, attr("bg", "color"), attr("border", "color"),
+                attr("accent", "color"), derived("accentWidth", "integer", "3 with accent, otherwise 0"),
+                attr("pad", "integer", "6"), attr("minHeight", "integer", "0"));
+        registry.registerBlock("Callout", BuiltinComponents::createCallout,
+                oneOf("type", "info", "info", "tip", "warning", "danger"));
+        registry.registerBlock("Recipe", BuiltinComponents::createBlockRecipe, attr("id", "resource-id"), attr("scale", "number", "1"));
+        registry.registerBlock("Tooltip", BuiltinComponents::createBlockTooltip, tooltip);
+        registry.registerBlock("Row", BuiltinComponents::createRow, attr("gap", "integer", "8"));
+        registry.registerBlock("Column", BuiltinComponents::createColumn, attr("gap", "integer", "4"));
+        registry.registerBlock("Grid", BuiltinComponents::createGrid, attr("cols", "integer", "2"), attr("gap", "integer", "8"));
+        registry.registerBlock("StatList", BuiltinComponents::createStatList, stats);
+        registry.registerBlock("ItemModifiers", BuiltinComponents::createItemModifiers,
+                oneOf("slot", "mainhand", "any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "body", "armor"));
+        registry.registerBlock("Stats", BuiltinComponents::createStatList, stats);
+        registry.registerBlock("Image", BuiltinComponents::createBlockImage, attr("src", "texture-id"),
+                attr("width", "integer", "64"), derived("height", "integer", "width"));
 
         // Inline-level primitives & lowered components
-        registry.registerInline("Item", BuiltinComponents::createInlineItem);
-        registry.registerInline("Icon", BuiltinComponents::createInlineIcon);
-        registry.registerInline("Recipe", BuiltinComponents::createInlineRecipe);
-        registry.registerInline("Span", BuiltinComponents::createInlineSpan);
-        registry.registerInline("Tooltip", BuiltinComponents::createInlineTooltip);
-        registry.registerInline("Token", BuiltinComponents::createInlineToken);
-        registry.registerInline("Stat", BuiltinComponents::createInlineStat);
-        registry.registerInline("Image", BuiltinComponents::createInlineImage);
-        registry.registerInline("Link", BuiltinComponents::createInlineLink);
+        registry.registerInline("Item", BuiltinComponents::createInlineItem, attr("id", "item-id-or-self"),
+                attr("self", "boolean", "false"), attr("count", "integer", "1"), attr("slot", "boolean", "false"),
+                attr("scale", "number", "1"));
+        registry.registerInline("Icon", BuiltinComponents::createInlineIcon, derived("src", "icon-spec", "name"),
+                attr("name", "icon-spec"), attr("size", "integer", "9"), attr("color", "color"));
+        registry.registerInline("Recipe", BuiltinComponents::createInlineRecipe, attr("id", "resource-id"), attr("scale", "number", "0.75"));
+        registry.registerInline("Span", BuiltinComponents::createInlineSpan,
+                derived("underline", "boolean", "true with tooltip or link, otherwise false"));
+        registry.registerInline("Tooltip", BuiltinComponents::createInlineTooltip, tooltip);
+        registry.registerInline("Token", BuiltinComponents::createInlineToken, attr("id", "token-id", ""));
+        registry.registerInline("Stat", BuiltinComponents::createInlineStat, attr("value", "scalar"),
+                derived("token", "token-id", "id"), attr("id", "token-id", ""),
+                oneOf("format", "plain", "plain", "number", "integer", "percent"),
+                derived("unit", "string", "token unit or empty"), derived("label", "string", "token label or empty"),
+                attr("labelKey", "translation-key", ""), attr("showLabel", "boolean", "false"));
+        registry.registerInline("Image", BuiltinComponents::createInlineImage, attr("src", "texture-id"),
+                attr("width", "integer", "16"), derived("height", "integer", "width"));
+        registry.registerInline("Link", BuiltinComponents::createInlineLink, derived("to", "document-id", "href"), attr("href", "document-id"));
     }
 
     private static NodeAttachments handleTooltipProperty(

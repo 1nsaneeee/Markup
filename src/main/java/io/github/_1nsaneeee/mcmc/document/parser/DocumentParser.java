@@ -75,7 +75,8 @@ import java.util.regex.Pattern;
  */
 public final class DocumentParser {
     private static final int MAX_INPUT_CHARS = 256_000;
-    private static final int MAX_INCLUDES = 64;
+    static final int MAX_INCLUDES = 64;
+    static final int MAX_INCLUDE_DEPTH = 4;
     private static final Pattern RESOURCE_ID_PATTERN = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$|^[a-z0-9_./-]+$");
 
     private static final List<Extension> EXTENSIONS = List.of(
@@ -696,8 +697,12 @@ public final class DocumentParser {
                 report(Diagnostic.warn("INCLUDE_CYCLE", "Template would include itself: " + id, include.span()));
                 return List.of();
             }
-            if (++includes > MAX_INCLUDES || includeStack.size() >= ControlledTagParser.MAX_DEPTH) {
-                report(Diagnostic.warn("INCLUDE_LIMIT", "Template expansion limit reached.", include.span()));
+            if (includeStack.size() >= MAX_INCLUDE_DEPTH) {
+                report(Diagnostic.warn("INCLUDE_LIMIT", "Template '" + id + "' exceeds nesting depth " + MAX_INCLUDE_DEPTH + ".", include.span()));
+                return List.of();
+            }
+            if (++includes > MAX_INCLUDES) {
+                report(Diagnostic.warn("INCLUDE_LIMIT", "Document exceeded " + MAX_INCLUDES + " template includes.", include.span()));
                 return List.of();
             }
             Optional<String> loaded = templates.apply(id);
@@ -910,7 +915,7 @@ public final class DocumentParser {
     }
 
     private static int countTagDepthDelta(String line, String tagName) {
-        String stripped = stripInlineCodeSpans(line);
+        String stripped = stripEscapesAndCodeSpans(line);
         int delta = 0;
         String openPrefix = "<" + tagName;
         String closeToken = "</" + tagName + ">";
@@ -936,14 +941,17 @@ public final class DocumentParser {
         return delta;
     }
 
-    private static String stripInlineCodeSpans(String line) {
-        if (line.indexOf('`') < 0) {
+    private static String stripEscapesAndCodeSpans(String line) {
+        if (line.indexOf('`') < 0 && line.indexOf('\\') < 0) {
             return line;
         }
         StringBuilder sb = new StringBuilder(line.length());
         int i = 0;
         while (i < line.length()) {
-            if (line.charAt(i) == '`') {
+            if (line.charAt(i) == '\\' && i + 1 < line.length() && "<\\`".indexOf(line.charAt(i + 1)) >= 0) {
+                sb.append(' ');
+                i += 2;
+            } else if (line.charAt(i) == '`') {
                 int ticks = 0;
                 while (i < line.length() && line.charAt(i) == '`') {
                     ticks++;
