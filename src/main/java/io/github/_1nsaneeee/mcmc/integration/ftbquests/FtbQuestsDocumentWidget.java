@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.integration.ftbquests;
 import dev.ftb.mods.ftblibrary.ui.Panel;
 import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftblibrary.ui.Widget;
+import dev.ftb.mods.ftblibrary.ui.WidgetLayout;
 import dev.ftb.mods.ftblibrary.ui.input.Key;
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
@@ -76,7 +77,38 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.activeResourceId = trimmed;
         this.documentView.setDocument(target.get());
         updateMeasuredSize();
-        this.parent.alignWidgets();
+        relayoutHostPanels(true);
+    }
+
+    /**
+     * Re-aligns FTB Quests' BlankPanel (panelText) with Vertical layout so trailing widgets
+     * such as the edit button move below the resized document, and resets scroll to top on navigation.
+     */
+    private void relayoutHostPanels(boolean resetScroll) {
+        if (this.parent == null) {
+            return;
+        }
+        int alignedH = this.parent.align(new WidgetLayout.Vertical(0, 1, 0));
+        this.parent.setHeight(Math.max(this.height, alignedH));
+        if (resetScroll) {
+            this.parent.setScrollY(0);
+        }
+        Panel contentPanel = this.parent.getParent();
+        if (contentPanel != null) {
+            if (resetScroll) {
+                contentPanel.setScrollY(0);
+            }
+            Panel viewPanel = contentPanel.getParent();
+            if (viewPanel != null) {
+                int maxPanelH = Math.max(120, getScreen().getGuiScaledHeight() - 32);
+                int desiredPanelH = Math.min(maxPanelH, contentPanel.getContentHeight() + 20);
+                if (desiredPanelH > viewPanel.getHeight()) {
+                    viewPanel.setHeight(desiredPanelH);
+                    contentPanel.setHeight(Math.max(40, desiredPanelH - 18));
+                    viewPanel.setY(Math.max(8, (getScreen().getGuiScaledHeight() - viewPanel.getHeight()) / 2));
+                }
+            }
+        }
     }
 
     private Map<String, TypedValue> currentQuestVariables() {
@@ -146,7 +178,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
                 || this.lastProgress != progressNow) {
             reloadDocument();
             updateMeasuredSize();
-            this.parent.alignWidgets();
+            relayoutHostPanels(false);
         }
         int contentW = Math.max(1, w - HORIZONTAL_PADDING * 2);
         this.documentView.renderEmbedded(
