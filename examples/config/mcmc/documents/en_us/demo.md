@@ -4,9 +4,9 @@ Loaded from `assets/mcmc/mcmc/documents/en_us/demo.md`. Press `F3+T` to hot-relo
 
 ## 1. Static Globals & Semantic Tokens
 
-- Output: <Stat token="local:energy" value="{{ pack.reactor.output }}" />, Max Temp: <Stat token="local:heat" value="{{ pack.reactor.maxTemperature }}" />
-- Furnace cost: <Stat token="local:material" value="{{ pack.furnace.cost }}" /> cobblestone; variable item: <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" tooltip="item" />
-- <Token id="local:danger">Warning: Do not exceed safe temperature thresholds.</Token>
+- Output: <Stat icon="energy" color="energy" value="{{ pack.reactor.output }}" unit="FE/t" />, Max Temp: <Stat icon="heat" color="heat" value="{{ pack.reactor.maxTemperature }}" unit="°C" />
+- Furnace cost: <Stat icon="material" color="material" value="{{ pack.furnace.cost }}" /> cobblestone; variable item: <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" tooltip="item" />
+- <Icon name="danger" color="danger" /> <Span color="danger">Warning: Do not exceed safe temperature thresholds.</Span>
 
 ## 2. Orthogonal Items & Scaled Recipes
 

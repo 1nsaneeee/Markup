@@ -5,8 +5,6 @@ import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
-import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
-import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
 import org.junit.jupiter.api.Test;
@@ -33,22 +31,17 @@ class DataTokenThemeTest {
         VariableStore store = new VariableStore(Map.of(
                 "examplepack", VariableStore.parseGlobalsJson(GLOBALS_JSON)
         ));
-        SemanticToken energy = SemanticToken.parseJson("examplepack:energy", """
-                {"kind":"stat","label":"Energy","unit":"FE/t","tooltip":"Energy tooltip","style":"energy"}
-                """);
-        SemanticTokenRegistry tokens = new SemanticTokenRegistry(Map.of(energy.id(), energy));
         return new DocumentParser(
                 BuiltinComponents.createDefaultRegistry(),
                 Set.of("minecraft:iron_ingot", "minecraft:furnace", "minecraft:diamond")::contains,
-                store,
-                tokens
+                store
         );
     }
 
     @Test
     void resolvesTypedPackVariablesForItemAndLoweredStatGroup() {
         String md = """
-                需要 <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" />，输出 <Stat token="examplepack:energy" value="{{ pack.reactor.output }}" />。
+                需要 <Item id="{{ pack.reactor.material }}" count="{{ pack.reactor.ironCount }}" />，输出 <Stat icon="energy" color="energy" value="{{ pack.reactor.output }}" unit="FE/t" />。
                 """;
         Document doc = createParser().parse(md, "examplepack");
         assertEquals(1, doc.blocks().size());
@@ -62,16 +55,16 @@ class DataTokenThemeTest {
         assertEquals("minecraft:iron_ingot", item.itemId());
         assertEquals(32, item.count());
 
-        // <Stat> lowers into atomic Group([Graphic("theme:energy"), TextSpan("24000 FE/t")], "energy", ...)
         InlineNode.Group statGroup = flow.children().stream()
                 .filter(InlineNode.Group.class::isInstance)
                 .map(InlineNode.Group.class::cast)
                 .findFirst()
                 .orElseThrow();
-        assertEquals("energy", statGroup.tokenStyleKey());
-        assertInstanceOf(InlineNode.Graphic.class, statGroup.children().get(0));
+        InlineNode.Graphic icon = assertInstanceOf(InlineNode.Graphic.class, statGroup.children().get(0));
+        assertEquals("icon:energy", icon.sourceSpec());
         InlineNode.TextSpan valSpan = assertInstanceOf(InlineNode.TextSpan.class, statGroup.children().get(1));
         assertEquals("24000 FE/t", valSpan.text());
+        assertEquals("energy", valSpan.colorRef());
     }
 
     @Test
@@ -150,8 +143,7 @@ class DataTokenThemeTest {
 
         DocumentTheme ind = themes.get("pack:industrial");
         assertNotNull(ind);
-        assertEquals(0xFF123456, ind.resolveTokenStyle("energy").color());
-        assertTrue(ind.resolveTokenStyle("energy").bold());
+        assertEquals(0xFF123456, ind.resolveColorRef("energy"));
         assertEquals(9, ind.paragraphSpacing());
 
         assertNotNull(themes.get("pack:cycleA"));

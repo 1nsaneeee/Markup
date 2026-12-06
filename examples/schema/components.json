@@ -97,11 +97,10 @@
       {"name":"recipe","type":"resource-id"}, {"name":"scale","type":"number","defaultValue":"1"},
       {"name":"item","type":"resource-id"}, {"name":"count","type":"integer","defaultValue":"1"}, {"name":"text","type":"string"}
     ]},
-    {"scope":"inline","name":"Token","attributes":[{"name":"id","type":"token-id","defaultValue":""}]},
     {"scope":"inline","name":"Stat","attributes":[
-      {"name":"value","type":"scalar"}, {"name":"token","type":"token-id","defaultFrom":"id"}, {"name":"id","type":"token-id","defaultValue":""},
+      {"name":"value","type":"scalar"}, {"name":"icon","type":"icon-spec","defaultValue":""}, {"name":"color","type":"color","defaultValue":""},
       {"name":"format","type":"enum","defaultValue":"plain","choices":["plain","number","integer","percent"]},
-      {"name":"unit","type":"string","defaultFrom":"token unit or empty"}, {"name":"label","type":"string","defaultFrom":"token label or empty"},
+      {"name":"unit","type":"string","defaultValue":""}, {"name":"label","type":"string","defaultValue":""},
       {"name":"labelKey","type":"translation-key","defaultValue":""}, {"name":"showLabel","type":"boolean","defaultValue":"false"}
     ]},
     {"scope":"inline","name":"Image","attributes":[

@@ -9,8 +9,6 @@ import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
-import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
-import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
 import net.minecraft.client.Minecraft;
@@ -56,7 +54,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     private final ComponentRegistry componentRegistry = BuiltinComponents.createDefaultRegistry();
     private volatile Snapshot snapshot = new Snapshot(
-            0, VariableStore.EMPTY, SemanticTokenRegistry.EMPTY,
+            0, VariableStore.EMPTY,
             FtbQuestsBindings.EMPTY, PatchouliBindings.EMPTY, GuideMeBindings.EMPTY, ItemTooltipBindings.EMPTY,
             Map.of(DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA, DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST),
             Map.of(), Map.of(), new LinkedHashMap<>(16, 0.75f, true)
@@ -75,10 +73,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     public VariableStore variableStore() {
         return snapshot.variables();
-    }
-
-    public SemanticTokenRegistry tokenRegistry() {
-        return snapshot.tokens();
     }
 
     public FtbQuestsBindings ftbQuestsBindings() {
@@ -130,7 +124,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     @Override
     public void onResourceManagerReload(ResourceManager resourceManager) {
         Map<String, Map<String, TypedValue>> globalsByNs = new LinkedHashMap<>();
-        Map<String, SemanticToken> loadedTokens = new LinkedHashMap<>();
         Map<String, String> rawThemeJsons = new LinkedHashMap<>();
         Map<String, String> loadedDocs = new LinkedHashMap<>();
         Map<String, String> loadedTemplates = new LinkedHashMap<>();
@@ -140,7 +133,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings = new LinkedHashMap<>();
 
         // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
-        loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
+        loadFromResourcePacks(resourceManager, globalsByNs, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
         for (var entry : resourceManager.listResources("mcmc/templates", rl -> rl.getPath().endsWith(".md")).entrySet()) {
             var resourceId = entry.getKey();
             String path = stripPrefixAndSuffix(resourceId.getPath(), "mcmc/templates/", ".md");
@@ -148,11 +141,11 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         }
 
         // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
-        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
+        loadFromConfigDirectory(globalsByNs, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
                 loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
 
         Snapshot next = new Snapshot(
-                this.snapshot.generation() + 1, new VariableStore(globalsByNs), new SemanticTokenRegistry(loadedTokens),
+                this.snapshot.generation() + 1, new VariableStore(globalsByNs),
                 new FtbQuestsBindings(loadedBindings), new PatchouliBindings(loadedPatchouliBindings),
                 new GuideMeBindings(loadedGuideMeBindings), new ItemTooltipBindings(loadedItemTooltipBindings),
                 Map.copyOf(ThemeJsonLoader.loadAll(rawThemeJsons)), Map.copyOf(loadedDocs), Map.copyOf(loadedTemplates),
@@ -162,11 +155,10 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         ExternalContent.invalidate();
 
         McmcMod.LOGGER.info(
-                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}, itemTooltips={}",
+                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}, itemTooltips={}",
                 next.generation(),
                 loadedDocs.size(),
                 globalsByNs.size(),
-                loadedTokens.size(),
                 next.themes().size(),
                 loadedBindings.size(),
                 loadedPatchouliBindings.size(),
@@ -178,7 +170,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private void loadFromResourcePacks(
             ResourceManager resourceManager,
             Map<String, Map<String, TypedValue>> globalsByNs,
-            Map<String, SemanticToken> loadedTokens,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
             Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
@@ -193,19 +184,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                     globalsByNs.put(rl.getNamespace(), VariableStore.parseGlobalsJson(json));
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse MCMC globals.json at {}: {}", rl, ex.getMessage());
-                }
-            });
-        }
-
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/tokens", rl -> rl.getPath().endsWith(".json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
-            String tokenName = stripPrefixAndSuffix(rl.getPath(), "mcmc/tokens/", ".json");
-            String tokenId = rl.getNamespace() + ":" + tokenName;
-            readUtf8(entry.getValue()).ifPresent(json -> {
-                try {
-                    loadedTokens.put(tokenId, SemanticToken.parseJson(tokenId, json));
-                } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC semantic token {}: {}", rl, ex.getMessage());
                 }
             });
         }
@@ -271,7 +249,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     private void loadFromConfigDirectory(
             Map<String, Map<String, TypedValue>> globalsByNs,
-            Map<String, SemanticToken> loadedTokens,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
             Map<String, String> loadedTemplates,
@@ -300,22 +277,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse {}: {}", globalsFile, ex.getMessage());
                 }
-            });
-        }
-
-        // config/mcmc/tokens/*.json
-        Path tokensDir = root.resolve("tokens");
-        if (Files.isDirectory(tokensDir)) {
-            walkFiles(tokensDir, ".json").forEach(file -> {
-                String rel = normalizeRel(tokensDir, file, ".json");
-                String tokenId = LOCAL_NAMESPACE + ":" + rel;
-                readFileUtf8(file).ifPresent(json -> {
-                    try {
-                        loadedTokens.put(tokenId, SemanticToken.parseJson(tokenId, json));
-                    } catch (Exception ex) {
-                        McmcMod.LOGGER.warn("Failed to parse local token {}: {}", file, ex.getMessage());
-                    }
-                });
             });
         }
 
@@ -497,7 +458,6 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 this.componentRegistry,
                 RecipeRenderer::isRegisteredItem,
                 current.variables(),
-                current.tokens(),
                 id -> {
                     int separator = id.indexOf(':');
                     return Optional.ofNullable(findRawDocument(current.templates(), id.substring(0, separator),
@@ -525,7 +485,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     private record Snapshot(
-            int generation, VariableStore variables, SemanticTokenRegistry tokens,
+            int generation, VariableStore variables,
             FtbQuestsBindings ftbQuests, PatchouliBindings patchouli, GuideMeBindings guideMe, ItemTooltipBindings itemTooltips,
             Map<String, DocumentTheme> themes, Map<String, String> documents, Map<String, String> templates,
             Map<CompilationKey, Document> compiled

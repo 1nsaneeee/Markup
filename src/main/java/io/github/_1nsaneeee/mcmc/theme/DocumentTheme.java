@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 
 /**
- * Visual theme tokens for document content rendering (typography, spacing, semantic token styles, slots, host adaptation).
+ * Visual theme tokens for document content rendering (typography, spacing, named colors, slots, host adaptation).
  */
 public record DocumentTheme(
         String id,
@@ -31,12 +31,10 @@ public record DocumentTheme(
         int slotBorderLight,
         int paragraphSpacing,
         int sectionSpacing,
-        Map<String, Integer> namedColors,
-        Map<String, TokenStyle> tokenStyles
+        Map<String, Integer> namedColors
 ) {
     public DocumentTheme {
         namedColors = namedColors == null ? Map.of() : Map.copyOf(namedColors);
-        tokenStyles = tokenStyles == null ? Map.of() : Map.copyOf(tokenStyles);
     }
 
     /**
@@ -51,7 +49,7 @@ public record DocumentTheme(
                 tableHeaderBg, tableBorderColor, slotBg, slotBorderDark, slotBorderLight,
                 Math.min(paragraphSpacing, 2),
                 Math.min(sectionSpacing, 4),
-                namedColors, tokenStyles
+                namedColors
         );
     }
 
@@ -62,25 +60,11 @@ public record DocumentTheme(
             "material", 0xFF2B6CB0
     );
 
-    private static final Map<String, TokenStyle> DEFAULT_LIGHT_STYLES = Map.of(
-            "energy", new TokenStyle(0xFFB06D00, "icon:energy", true, false),
-            "heat", new TokenStyle(0xFFB83B24, "icon:heat", true, false),
-            "danger", new TokenStyle(0xFFC22B2B, "icon:danger", true, false),
-            "material", new TokenStyle(0xFF2B6CB0, "icon:material", true, false)
-    );
-
     private static final Map<String, Integer> DEFAULT_DARK_COLORS = Map.of(
             "energy", 0xFFE9B65C,
             "heat", 0xFFE87962,
             "danger", 0xFFE16A66,
             "material", 0xFF7AB8FF
-    );
-
-    private static final Map<String, TokenStyle> DEFAULT_DARK_STYLES = Map.of(
-            "energy", new TokenStyle(0xFFE9B65C, "icon:energy", true, false),
-            "heat", new TokenStyle(0xFFE87962, "icon:heat", true, false),
-            "danger", new TokenStyle(0xFFE16A66, "icon:danger", true, false),
-            "material", new TokenStyle(0xFF7AB8FF, "icon:material", true, false)
     );
 
     /**
@@ -110,8 +94,7 @@ public record DocumentTheme(
             0xFFFFFFFF,
             6,
             10,
-            DEFAULT_LIGHT_COLORS,
-            DEFAULT_LIGHT_STYLES
+            DEFAULT_LIGHT_COLORS
     );
 
     /**
@@ -141,16 +124,8 @@ public record DocumentTheme(
             0xFF7A808F,
             6,
             10,
-            DEFAULT_DARK_COLORS,
-            DEFAULT_DARK_STYLES
+            DEFAULT_DARK_COLORS
     );
-
-    public TokenStyle resolveTokenStyle(String styleName) {
-        if (styleName == null || styleName.isBlank()) {
-            return TokenStyle.DEFAULT;
-        }
-        return this.tokenStyles.getOrDefault(styleName, TokenStyle.DEFAULT);
-    }
 
     /**
      * Resolves a symbolic color reference (e.g. "text", "heading", "divider.dark", "callout.tip.bg",
@@ -197,10 +172,7 @@ public record DocumentTheme(
             case "code.border" -> this.codeBorder;
             case "table.header" -> this.tableHeaderBg;
             case "table.border" -> this.tableBorderColor;
-            default -> {
-                TokenStyle ts = this.tokenStyles.get(key);
-                yield ts != null ? ts.color() : null;
-            }
+            default -> null;
         };
     }
 

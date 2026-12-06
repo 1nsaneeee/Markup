@@ -1,7 +1,0 @@
-{
-  "kind": "stat",
-  "label": "mcmc.token.heat",
-  "unit": "°C",
-  "tooltip": "mcmc.token.heat.tooltip",
-  "style": "heat"
-}

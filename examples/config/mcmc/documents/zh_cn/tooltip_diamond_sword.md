@@ -43,7 +43,7 @@
 <Box bg="callout.tip.bg" border="table.border" accent="callout.tip.accent" pad="4">
 <Span bg="#1D3326" color="#5CE08C"> 右键充能 </Span> **裂穹横扫**
 
-<Span color="text.muted">消耗</Span> <Item id="minecraft:blaze_powder" count="1" scale="0.7" /> <Span color="text.muted">释放扇形剑气，对路径敌人施加</Span> <Token id="local:danger">破甲易伤</Token><Span color="text.muted">。</Span>
+<Span color="text.muted">消耗</Span> <Item id="minecraft:blaze_powder" count="1" scale="0.7" /> <Span color="text.muted">释放扇形剑气，对路径敌人施加</Span> <Icon name="danger" color="danger" /> <Span color="danger">**破甲易伤**</Span><Span color="text.muted">。</Span>
 </Box>
 
 <Separator color="table.border" />

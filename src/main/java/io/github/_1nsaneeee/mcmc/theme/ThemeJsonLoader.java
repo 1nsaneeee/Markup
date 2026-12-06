@@ -89,20 +89,6 @@ public final class ThemeJsonLoader {
             }
         }
 
-        Map<String, TokenStyle> tokenStyles = new LinkedHashMap<>(base.tokenStyles());
-        if (obj.has("styles") && obj.get("styles").isJsonObject()) {
-            for (Map.Entry<String, JsonElement> e : obj.getAsJsonObject("styles").entrySet()) {
-                if (e.getValue().isJsonObject()) {
-                    JsonObject sObj = e.getValue().getAsJsonObject();
-                    Integer color = resolveColorRef(optString(sObj, "color", null), namedColors);
-                    String icon = optString(sObj, "icon", null);
-                    boolean bold = optBool(sObj, "bold", false);
-                    boolean italic = optBool(sObj, "italic", false);
-                    tokenStyles.put(e.getKey(), new TokenStyle(color, icon, bold, italic));
-                }
-            }
-        }
-
         int paragraphSpacing = base.paragraphSpacing();
         int sectionSpacing = base.sectionSpacing();
         if (obj.has("spacing") && obj.get("spacing").isJsonObject()) {
@@ -139,8 +125,7 @@ public final class ThemeJsonLoader {
                 base.slotBorderLight(),
                 paragraphSpacing,
                 sectionSpacing,
-                namedColors,
-                tokenStyles
+                namedColors
         );
     }
 

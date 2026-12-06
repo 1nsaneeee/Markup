@@ -18,8 +18,6 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.document.syntax.CodeSyntaxHighlighter;
-import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
-import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.strikethrough.Strikethrough;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
@@ -95,43 +93,39 @@ public final class DocumentParser {
     private final ComponentRegistry registry;
     private final Predicate<String> itemValidator;
     private final VariableStore variableStore;
-    private final SemanticTokenRegistry tokenRegistry;
     private final Function<String, Optional<String>> templates;
     private final Locale locale;
     private final UnaryOperator<String> translator;
 
     public DocumentParser(ComponentRegistry registry, Predicate<String> itemValidator) {
-        this(registry, itemValidator, VariableStore.EMPTY, SemanticTokenRegistry.EMPTY);
+        this(registry, itemValidator, VariableStore.EMPTY);
     }
 
     public DocumentParser(
             ComponentRegistry registry,
             Predicate<String> itemValidator,
-            VariableStore variableStore,
-            SemanticTokenRegistry tokenRegistry
+            VariableStore variableStore
     ) {
-        this(registry, itemValidator, variableStore, tokenRegistry, id -> Optional.empty());
+        this(registry, itemValidator, variableStore, id -> Optional.empty());
     }
 
     public DocumentParser(
             ComponentRegistry registry,
             Predicate<String> itemValidator,
             VariableStore variableStore,
-            SemanticTokenRegistry tokenRegistry,
             Function<String, Optional<String>> templates
     ) {
-        this(registry, itemValidator, variableStore, tokenRegistry, templates, Locale.ROOT, UnaryOperator.identity());
+        this(registry, itemValidator, variableStore, templates, Locale.ROOT, UnaryOperator.identity());
     }
 
     public DocumentParser(
             ComponentRegistry registry, Predicate<String> itemValidator,
-            VariableStore variableStore, SemanticTokenRegistry tokenRegistry,
+            VariableStore variableStore,
             Function<String, Optional<String>> templates, Locale locale, UnaryOperator<String> translator
     ) {
         this.registry = registry;
         this.itemValidator = itemValidator == null ? id -> true : itemValidator;
         this.variableStore = variableStore == null ? VariableStore.EMPTY : variableStore;
-        this.tokenRegistry = tokenRegistry == null ? SemanticTokenRegistry.EMPTY : tokenRegistry;
         this.templates = templates;
         this.locale = locale;
         this.translator = translator;
@@ -255,11 +249,6 @@ public final class DocumentParser {
             }
             TagNode.Element synthetic = new TagNode.Element("Include", attrs, List.of(), "", true, span);
             return expandTemplate(synthetic, true);
-        }
-
-        @Override
-        public Optional<SemanticToken> resolveSemanticToken(String tokenId) {
-            return tokenRegistry.get(tokenId, this.documentNamespace);
         }
 
         @Override

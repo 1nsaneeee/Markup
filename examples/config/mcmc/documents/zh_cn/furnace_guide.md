@@ -6,12 +6,12 @@
 <Callout type="info">
 **所需圆石**
 
-<Stat token="local:material" value="{{ pack.furnace.cost }}" />
+<Stat icon="material" color="material" value="{{ pack.furnace.cost }}" />
 </Callout>
 <Callout type="warning">
 **安全提示**
 
-<Token id="local:danger">请保持燃料供应稳定</Token>
+<Icon name="danger" color="danger" /> <Span color="danger">请保持燃料供应稳定</Span>
 </Callout>
 </Grid>
 

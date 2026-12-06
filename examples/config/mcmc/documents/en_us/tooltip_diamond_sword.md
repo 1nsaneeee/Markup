@@ -43,7 +43,7 @@
 <Box bg="callout.tip.bg" border="table.border" accent="callout.tip.accent" pad="4">
 <Span bg="#1D3326" color="#5CE08C"> Active </Span> **Rift Cleave**
 
-<Span color="text.muted">Consumes</Span> <Item id="minecraft:blaze_powder" count="1" scale="0.7" /> <Span color="text.muted">to unleash a crescent wave applying</Span> <Token id="local:danger">Armor Break</Token><Span color="text.muted">.</Span>
+<Span color="text.muted">Consumes</Span> <Item id="minecraft:blaze_powder" count="1" scale="0.7" /> <Span color="text.muted">to unleash a crescent wave applying</Span> <Icon name="danger" color="danger" /> <Span color="danger">**Armor Break**</Span><Span color="text.muted">.</Span>
 </Box>
 
 <Separator color="table.border" />

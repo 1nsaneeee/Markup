@@ -8,7 +8,6 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.document.parser.TagNode;
-import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 
 import java.util.List;
 import java.util.Locale;
@@ -46,8 +45,6 @@ public interface CompileContext {
     }
 
     String resolveStringAttr(String rawAttr, SourceSpan span);
-
-    Optional<SemanticToken> resolveSemanticToken(String tokenId);
 
     default Locale locale() {
         return Locale.ROOT;

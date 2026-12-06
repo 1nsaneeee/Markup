@@ -8,7 +8,6 @@ import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
-import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -63,7 +62,7 @@ class DocumentParserTest {
     void fifthNestedIncludeUsesItsFallbackAndLeavesTheCallerUsable() {
         var requested = new java.util.ArrayList<String>();
         var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
-                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY, id -> {
+                VariableStore.EMPTY, id -> {
                     requested.add(id);
                     int n = Integer.parseInt(id.substring("shared:row".length()));
                     String body = n == 4 ? "<Include src=\"row5\"><Fallback>Depth fallback</Fallback></Include>"
@@ -80,7 +79,7 @@ class DocumentParserTest {
     @Test
     void templateArgumentsAreTypedDataAndNeverParsedAsMarkupOrArithmetic() {
         var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
-                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY, id -> Optional.of("""
+                VariableStore.EMPTY, id -> Optional.of("""
                         <Template params="label:text, value:int">
                         {{ param.label }}: {{ param.value }}
                         </Template>
@@ -120,7 +119,7 @@ class DocumentParserTest {
     @Test
     void includesTypedReusableFragmentsAndRestoresTheCallingScope() {
         var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
-                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY,
+                VariableStore.EMPTY,
                 id -> id.equals("pack:card") ? Optional.of("""
                         <Template params="label:text, count:int" default-count="9">
                         {{ param.label }}: <Stat value="{{ param.count }}" />
@@ -143,7 +142,7 @@ class DocumentParserTest {
     @Test
     void detectsTemplateCyclesAndUsesIncludeFallback() {
         var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
-                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY,
+                VariableStore.EMPTY,
                 id -> Optional.of("<Template><Include src=\"loop\"><Fallback>Cycle fallback</Fallback></Include></Template>"));
         var doc = parser.parse("<Include src=\"loop\" />", "local");
         assertTrue(doc.blocks().toString().contains("Cycle fallback"));

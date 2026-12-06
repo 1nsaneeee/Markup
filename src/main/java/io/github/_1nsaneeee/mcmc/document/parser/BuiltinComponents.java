@@ -15,7 +15,6 @@ import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
-import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -95,11 +94,10 @@ public final class BuiltinComponents {
                 attr("color", "color", ""),
                 attr("bg", "color", ""));
         registry.registerInline("Tooltip", BuiltinComponents::createInlineTooltip, tooltip);
-        registry.registerInline("Token", BuiltinComponents::createInlineToken, attr("id", "token-id", ""));
         registry.registerInline("Stat", BuiltinComponents::createInlineStat, attr("value", "scalar"),
-                derived("token", "token-id", "id"), attr("id", "token-id", ""),
+                attr("icon", "icon-spec", ""), attr("color", "color", ""),
                 oneOf("format", "plain", "plain", "number", "integer", "percent"),
-                derived("unit", "string", "token unit or empty"), derived("label", "string", "token label or empty"),
+                attr("unit", "string", ""), attr("label", "string", ""),
                 attr("labelKey", "translation-key", ""), attr("showLabel", "boolean", "false"));
         registry.registerInline("Image", BuiltinComponents::createInlineImage, attr("src", "texture-id"),
                 attr("width", "integer", "16"), derived("height", "integer", "width"));
@@ -544,7 +542,7 @@ public final class BuiltinComponents {
         if (!colorRef.isEmpty() || !bgRef.isEmpty()) {
             children = applySpanColors(children, colorRef.isEmpty() ? null : colorRef, bgRef.isEmpty() ? null : bgRef);
         }
-        return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
+        return Optional.of(new InlineNode.Group(children, att.hover(), att.click()));
     }
 
     private static List<InlineNode> applySpanColors(List<InlineNode> nodes, String colorRef, String bgColorRef) {
@@ -562,7 +560,6 @@ public final class BuiltinComponents {
             } else if (node instanceof InlineNode.Group g) {
                 out.add(new InlineNode.Group(
                         applySpanColors(g.children(), colorRef, bgColorRef),
-                        g.tokenStyleKey(),
                         g.hover(),
                         g.click()
                 ));
@@ -585,39 +582,13 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             children = List.of(new InlineNode.TextSpan(target.trim(), style));
         }
-        return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
+        return Optional.of(new InlineNode.Group(children, att.hover(), att.click()));
     }
 
     /**
-     * <Token> lowers into Group([Icon("theme:<style>"), ...children], tokenStyleKey, hover, click).
-     */
-    private static Optional<InlineNode> createInlineToken(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
-        String tokenId = resolveStr(el.attr("id"), "", el.span(), ctx).trim();
-        List<InlineNode> children = ctx.compileTagChildrenAsInlines(stripFallbackChildren(el.children()), inherited);
-        if (children.isEmpty()) {
-            return Optional.empty();
-        }
-        NodeAttachments att = ctx.resolveProperties(el);
-        Optional<SemanticToken> tokenOpt = ctx.resolveSemanticToken(tokenId);
-        if (tokenOpt.isEmpty()) {
-            ctx.report(Diagnostic.warn("UNKNOWN_SEMANTIC_TOKEN", "Semantic token '" + tokenId + "' is not defined; degrading to readable text.", el.span()));
-            return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
-        }
-        SemanticToken token = tokenOpt.get();
-        HoverAttachment hover = att.hover() != null
-                ? att.hover()
-                : (token.tooltip() != null && !token.tooltip().isBlank() ? new HoverAttachment.TextTooltip(token.tooltip()) : null);
-        List<InlineNode> composed = new ArrayList<>(children.size() + 1);
-        composed.add(new InlineNode.Graphic("theme:" + token.style(), 9, 9, token.style(), null, null));
-        composed.addAll(children);
-        return Optional.of(new InlineNode.Group(composed, token.style(), hover, att.click()));
-    }
-
-    /**
-     * <Stat> lowers into Group([Icon("theme:<style>"), TextSpan(value + unit)], tokenStyleKey, hover, click).
+     * <Stat> formats a numeric/scalar value with optional icon, color, unit, and label.
      */
     private static Optional<InlineNode> createInlineStat(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
-        String tokenId = resolveStr(el.attr("token"), resolveStr(el.attr("id"), "", el.span(), ctx), el.span(), ctx).trim();
         String rawVal = el.attr("value");
         String displayValue;
         TypedValue value = null;
@@ -638,29 +609,17 @@ public final class BuiltinComponents {
             }
         }
 
-        Optional<SemanticToken> tokenOpt = ctx.resolveSemanticToken(tokenId);
-        String styleName = "";
+        String iconSpec = resolveStr(el.attr("icon"), "", el.span(), ctx).trim();
+        if (!iconSpec.isBlank() && !iconSpec.startsWith("icon:") && !iconSpec.startsWith("item:") && !iconSpec.contains(":")) {
+            iconSpec = "icon:" + iconSpec;
+        }
+        String colorRef = resolveStr(el.attr("color"), "", el.span(), ctx).trim();
+        String effColor = colorRef.isBlank() ? null : colorRef;
         String unit = resolveStr(el.attr("unit"), "", el.span(), ctx);
         String label = resolveStr(el.attr("label"), "", el.span(), ctx);
         String labelKey = resolveStr(el.attr("labelKey"), "", el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
-        HoverAttachment hover = att.hover();
 
-        if (tokenOpt.isPresent()) {
-            SemanticToken token = tokenOpt.get();
-            styleName = token.style();
-            if (unit.isBlank()) {
-                unit = token.unit();
-            }
-            if (label.isBlank()) {
-                label = token.label().isBlank() ? "" : ctx.translate(token.label());
-            }
-            if (hover == null && token.tooltip() != null && !token.tooltip().isBlank()) {
-                hover = new HoverAttachment.TextTooltip(token.tooltip());
-            }
-        } else if (!tokenId.isBlank()) {
-            ctx.report(Diagnostic.warn("UNKNOWN_SEMANTIC_TOKEN", "Semantic token '" + tokenId + "' is not defined; rendering stat value plainly.", el.span()));
-        }
         if (!labelKey.isBlank()) {
             String translated = ctx.translate(labelKey);
             if (!translated.equals(labelKey) || label.isBlank()) {
@@ -679,11 +638,11 @@ public final class BuiltinComponents {
         }
 
         List<InlineNode> composed = new ArrayList<>(2);
-        if (!styleName.isBlank()) {
-            composed.add(new InlineNode.Graphic("theme:" + styleName, 9, 9, styleName, null, null));
+        if (!iconSpec.isBlank()) {
+            composed.add(new InlineNode.Graphic(iconSpec, 9, 9, effColor, null, null));
         }
-        composed.add(new InlineNode.TextSpan(sb.toString(), inherited));
-        return Optional.of(new InlineNode.Group(composed, styleName.isBlank() ? null : styleName, hover, att.click()));
+        composed.add(new InlineNode.TextSpan(sb.toString(), effColor != null ? inherited.withBold(true) : inherited, effColor, null, null));
+        return Optional.of(new InlineNode.Group(composed, att.hover(), att.click()));
     }
 
     private static String formatStat(String literal, TypedValue value, String format, TagNode.Element el, CompileContext ctx) {
@@ -754,7 +713,7 @@ public final class BuiltinComponents {
         if (triggerInlines.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new InlineNode.Group(triggerInlines, null, hover, att.click()));
+        return Optional.of(new InlineNode.Group(triggerInlines, hover, att.click()));
     }
 
     private static List<BlockNode> compileContainerBlocks(TagNode.Element el, CompileContext ctx) {

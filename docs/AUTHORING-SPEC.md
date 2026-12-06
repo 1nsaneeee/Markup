@@ -38,7 +38,7 @@
 | :--- | :--- | :--- | :--- |
 | **布局与装饰** | `<Box>`、`<Row>`、`<Column>`、`<Grid>`、`<StatList>`、`<Separator>` | 卡片边框、多栏排布、紧凑属性行、横/竖/带标题分割线 | 不替代普通文章段落；不引入业务专属大标签（如 `<WeaponCard>`） |
 | **游戏对象** | `<Item>`、`<Recipe>`、`<Icon>`、`<Image>` | 渲染真实物品（图鉴 `id` 或上下文实例 `self="true"`）、配方与图标 | 默认纯视觉载体，不隐式绑定 Tooltip 或点击行为 |
-| **语义与数据** | `<Stat>`、`<Token>`、`<ItemModifiers>` | 统一数值格式化、语义着色与只读游戏属性修饰符展开 | 底层只保证取值准确；数值叫什么、怎么展示由作者模板决定 |
+| **语义与数据** | `<Stat>`、`<Icon>`、`<ItemModifiers>` | 统一数值格式化、图标与主题色引用、只读游戏属性修饰符展开 | 底层只保证取值准确；数值叫什么、怎么展示由作者组合原语或模板决定 |
 | **交互与复用** | `<Tooltip>`、`<Link>`、`<Span>`、`<Include>` / `<Template>`、`<Fallback>` | 悬停气泡、页面跳转、参数化模板复用与缺失降级 | 严格非图灵完备；模板参数须显式声明类型并受深度/循环限制 |
 
 ---
@@ -61,8 +61,8 @@
 ### 反例（职责越界：用 Markdown 硬凑装备卡）
 
 ```markdown
-- 额定功率：<Stat token="local:energy" value="24000" />
-- 安全温限：<Stat token="local:heat" value="900" />
+- 额定功率：<Stat icon="energy" color="energy" value="24000" unit="FE/t" />
+- 安全温限：<Stat icon="heat" color="heat" value="900" unit="°C" />
 ---
 **唯一被动 — 熔核增压**
 连续烧炼金属矿石时产出翻倍。
@@ -78,8 +78,8 @@
 <Separator color="table.border" />
 
 <StatList>
-<Stat token="local:energy" value="24000" /> 额定功率
-<Stat token="local:heat" value="900" /> 安全温限
+<Stat icon="energy" color="energy" value="24000" unit="FE/t" /> 额定功率
+<Stat icon="heat" color="heat" value="900" unit="°C" /> 安全温限
 </StatList>
 </Box>
 

@@ -10,7 +10,6 @@ import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import io.github._1nsaneeee.mcmc.theme.TokenStyle;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -407,7 +406,7 @@ public final class DocumentLayoutEngine {
             List<RenderTree.HitRegion> hits
     ) {
         List<FlowPiece> pieces = new ArrayList<>();
-        flattenInlines(inlines, null, null, null, maxWidth, font, theme, defaultColor, textScale, pieces);
+        flattenInlines(inlines, null, null, maxWidth, font, theme, defaultColor, textScale, pieces);
 
         List<List<FlowPiece>> lines = new ArrayList<>();
         List<FlowPiece> currentLine = new ArrayList<>();
@@ -499,7 +498,6 @@ public final class DocumentLayoutEngine {
 
     private static void flattenInlines(
             List<InlineNode> nodes,
-            TokenStyle inheritedTokenStyle,
             HoverAttachment inheritedHover,
             ClickAttachment inheritedClick,
             int maxWidth,
@@ -518,19 +516,12 @@ public final class DocumentLayoutEngine {
                 HoverAttachment effHover = span.hover() != null ? span.hover() : inheritedHover;
                 ClickAttachment effClick = span.click() != null ? span.click() : inheritedClick;
                 TextStyle effStyle = span.style();
-                if (inheritedTokenStyle != null) {
-                    effStyle = effStyle
-                            .withBold(effStyle.bold() || inheritedTokenStyle.bold())
-                            .withItalic(effStyle.italic() || inheritedTokenStyle.italic());
-                }
                 int color;
                 if (effStyle.colorOverride() != null) {
                     color = effStyle.colorOverride();
                 } else if (span.colorRef() != null) {
                     Integer c = theme.resolveColorRef(span.colorRef());
                     color = c != null ? c : defaultColor;
-                } else if (inheritedTokenStyle != null && inheritedTokenStyle.color() != null) {
-                    color = inheritedTokenStyle.color();
                 } else if (effHover != null || effClick != null) {
                     color = theme.linkColor();
                 } else {
@@ -549,15 +540,8 @@ public final class DocumentLayoutEngine {
                 HoverAttachment effHover = graphic.hover() != null ? graphic.hover() : inheritedHover;
                 ClickAttachment effClick = graphic.click() != null ? graphic.click() : inheritedClick;
                 String spec = graphic.sourceSpec();
-                if (spec != null && spec.startsWith("theme:")) {
-                    TokenStyle ts = theme.resolveTokenStyle(spec.substring("theme:".length()));
-                    spec = ts.iconTexture();
-                }
                 if (spec != null && !spec.isBlank()) {
                     Integer tint = theme.resolveColorRef(graphic.tintColorRef());
-                    if (tint == null && inheritedTokenStyle != null) {
-                        tint = inheritedTokenStyle.color();
-                    }
                     int w = Math.min(maxWidth, graphic.width());
                     int h = graphic.width() > maxWidth
                             ? Math.max(1, Math.round((float) graphic.height() * w / graphic.width()))
@@ -571,17 +555,13 @@ public final class DocumentLayoutEngine {
                 if (prepared.isPresent()) {
                     out.add(new FlowPiece.ExternalPiece(prepared.get(), effHover, effClick));
                 } else {
-                    flattenInlines(ext.fallback(), inheritedTokenStyle, effHover, effClick, maxWidth, font, theme,
+                    flattenInlines(ext.fallback(), effHover, effClick, maxWidth, font, theme,
                             defaultColor, textScale, out);
                 }
             } else if (node instanceof InlineNode.Group group) {
                 HoverAttachment effHover = group.hover() != null ? group.hover() : inheritedHover;
                 ClickAttachment effClick = group.click() != null ? group.click() : inheritedClick;
-                TokenStyle nextTs = group.tokenStyleKey() != null
-                        ? theme.resolveTokenStyle(group.tokenStyleKey())
-                        : inheritedTokenStyle;
-                int nextColor = (nextTs != null && nextTs.color() != null) ? nextTs.color() : defaultColor;
-                flattenInlines(group.children(), nextTs, effHover, effClick, maxWidth, font, theme, nextColor, textScale, out);
+                flattenInlines(group.children(), effHover, effClick, maxWidth, font, theme, defaultColor, textScale, out);
             }
         }
     }

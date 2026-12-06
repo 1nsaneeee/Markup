@@ -6,7 +6,6 @@ import io.github._1nsaneeee.mcmc.data.ItemContextData.Operation;
 import io.github._1nsaneeee.mcmc.data.VariableStore;
 import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
-import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -62,7 +61,6 @@ class TemplateExpressionComponentsTest {
                 BuiltinComponents.createDefaultRegistry(),
                 id -> true,
                 VariableStore.EMPTY,
-                SemanticTokenRegistry.EMPTY,
                 id -> id.equals("local:modifier_row") ? Optional.of(rowTemplate) : Optional.empty()
         );
         var context = new ItemContextData("minecraft:diamond_sword", "Sword", 1, 0, 1561, List.of(

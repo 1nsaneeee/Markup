@@ -92,20 +92,15 @@ public sealed interface InlineNode permits
     }
 
     /**
-     * Orthogonal inline grouping primitive attaching optional theme style + hover/click.
+     * Orthogonal inline grouping primitive attaching optional hover/click.
      */
     record Group(
             List<InlineNode> children,
-            String tokenStyleKey,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
         public Group {
             children = List.copyOf(children);
-        }
-
-        public Group(List<InlineNode> children, HoverAttachment hover, ClickAttachment click) {
-            this(children, null, hover, click);
         }
     }
 
