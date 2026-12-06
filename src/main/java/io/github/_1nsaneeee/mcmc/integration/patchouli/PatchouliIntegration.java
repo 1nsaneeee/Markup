@@ -11,6 +11,8 @@ import vazkii.patchouli.client.book.ClientBookRegistry;
 public final class PatchouliIntegration {
     public static final ResourceLocation DOCUMENT_PAGE_TYPE =
             ResourceLocation.fromNamespaceAndPath(McmcMod.MOD_ID, "document");
+    public static final ResourceLocation DEMO_BOOK_ID =
+            ResourceLocation.fromNamespaceAndPath(McmcMod.MOD_ID, "demo_book");
 
     private PatchouliIntegration() {
     }
@@ -18,5 +20,9 @@ public final class PatchouliIntegration {
     public static void registerClient() {
         ClientBookRegistry.INSTANCE.pageTypes.put(DOCUMENT_PAGE_TYPE, PageMcmcDocument.class);
         McmcMod.LOGGER.info("Registered Patchouli custom page type: {}", DOCUMENT_PAGE_TYPE);
+    }
+
+    public static void openDemoBook() {
+        ClientBookRegistry.INSTANCE.displayBookGui(DEMO_BOOK_ID, null, 0);
     }
 }

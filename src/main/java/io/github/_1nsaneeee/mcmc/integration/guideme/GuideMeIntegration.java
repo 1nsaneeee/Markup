@@ -1,20 +1,41 @@
 package io.github._1nsaneeee.mcmc.integration.guideme;
 
+import guideme.Guide;
+import guideme.GuidesCommon;
 import io.github._1nsaneeee.mcmc.McmcMod;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * Registers client-side event hooks for GuideME integration (keyboard dispatch for JEI R/U/A).
+ * Registers client-side event hooks and the built-in demo GuideME book ("mcmc:demo_guide").
  * Only loaded when GuideME is present.
  */
 public final class GuideMeIntegration {
+    public static final ResourceLocation DEMO_GUIDE_ID =
+            ResourceLocation.fromNamespaceAndPath(McmcMod.MOD_ID, "demo_guide");
+    private static Guide demoGuide;
+
     private GuideMeIntegration() {
     }
 
     public static void registerClient() {
+        if (demoGuide == null) {
+            demoGuide = Guide.builder(DEMO_GUIDE_ID)
+                    .folder("mcmc_guideme_demo")
+                    .defaultNamespace(McmcMod.MOD_ID)
+                    .build();
+        }
         NeoForge.EVENT_BUS.addListener(GuideMeIntegration::onScreenKeyPressed);
-        McmcMod.LOGGER.info("Registered GuideME client integration (McmcDoc tag + bindings takeover).");
+        McmcMod.LOGGER.info("Registered GuideME client integration (McmcDoc tag + bindings takeover + demo guide {}).", DEMO_GUIDE_ID);
+    }
+
+    public static void openDemoGuide() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            GuidesCommon.openGuide(mc.player, DEMO_GUIDE_ID);
+        }
     }
 
     private static void onScreenKeyPressed(ScreenEvent.KeyPressed.Pre event) {

@@ -11,6 +11,7 @@ import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -60,6 +61,22 @@ public final class McmcClient {
                         .then(Commands.literal("probe").executes(ctx -> {
                             Minecraft mc = Minecraft.getInstance();
                             mc.execute(() -> mc.setScreen(new ProbeDocumentScreen()));
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .then(Commands.literal("patchouli").executes(ctx -> {
+                            if (IntegrationBootstrap.isPatchouliLoaded()) {
+                                Minecraft.getInstance().execute(PatchouliIntegration::openDemoBook);
+                            } else {
+                                ctx.getSource().sendFailure(Component.literal("Patchouli is not installed."));
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .then(Commands.literal("guideme").executes(ctx -> {
+                            if (IntegrationBootstrap.isGuideMeLoaded()) {
+                                Minecraft.getInstance().execute(GuideMeIntegration::openDemoGuide);
+                            } else {
+                                ctx.getSource().sendFailure(Component.literal("GuideME is not installed."));
+                            }
                             return Command.SINGLE_SUCCESS;
                         }))
                         .executes(ctx -> {
