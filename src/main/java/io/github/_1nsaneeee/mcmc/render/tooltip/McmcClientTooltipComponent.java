@@ -29,6 +29,7 @@ public final class McmcClientTooltipComponent implements ClientTooltipComponent 
 
     @Override
     public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
-        DocumentView.renderTreeStatic(graphics, font, this.data.backend(), this.data.theme(), this.data.tree(), x, y + 1);
+        DocumentView.renderTreeStatic(graphics, font, this.data.backend(), this.data.theme(), this.data.tree(),
+                x, y + 1, this.data.contextStack());
     }
 }

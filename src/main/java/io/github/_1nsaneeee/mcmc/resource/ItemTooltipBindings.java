@@ -7,9 +7,11 @@ import com.google.gson.JsonSyntaxException;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Declarative item-ID-to-MCMC-document bindings for native Minecraft item tooltips.
@@ -21,7 +23,8 @@ public final class ItemTooltipBindings {
 
     public enum Mode {
         APPEND,
-        REPLACE;
+        REPLACE,
+        REPLACE_ATTRIBUTES;
 
         public static Mode parse(String raw, Mode fallback) {
             if (raw == null || raw.isBlank()) {
@@ -30,6 +33,7 @@ public final class ItemTooltipBindings {
             String norm = raw.trim().toLowerCase(Locale.ROOT);
             return switch (norm) {
                 case "replace", "takeover", "override" -> REPLACE;
+                case "replace_attributes" -> REPLACE_ATTRIBUTES;
                 case "append", "below", "attach" -> APPEND;
                 default -> fallback;
             };
@@ -43,11 +47,22 @@ public final class ItemTooltipBindings {
             Mode mode,
             int width,
             boolean requireShift,
-            String shiftHint
+            String shiftHint,
+            boolean enabled,
+            String source
     ) {
+        public BindingEntry(String resourceId, String themeId, String namespace, Mode mode,
+                            int width, boolean requireShift, String shiftHint) {
+            this(resourceId, themeId, namespace, mode, width, requireShift, shiftHint, true, namespace);
+        }
+
+        public String documentId() {
+            return resourceId.indexOf(':') >= 0 ? resourceId : namespace + ":" + resourceId;
+        }
     }
 
     private final Map<String, BindingEntry> byItemId;
+    private final List<Map.Entry<String, BindingEntry>> tags;
 
     public ItemTooltipBindings(Map<String, BindingEntry> byItemId) {
         Map<String, BindingEntry> normalized = new LinkedHashMap<>();
@@ -57,9 +72,26 @@ public final class ItemTooltipBindings {
             }
         });
         this.byItemId = Collections.unmodifiableMap(normalized);
+        this.tags = normalized.entrySet().stream().filter(entry -> entry.getKey().startsWith("#"))
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> Map.entry(entry.getKey().substring(1), entry.getValue())).toList();
     }
 
     public Optional<BindingEntry> resolve(String itemId) {
+        return inspect(itemId).filter(BindingEntry::enabled);
+    }
+
+    public Optional<BindingEntry> resolve(String itemId, Predicate<String> hasTag) {
+        return inspect(itemId, hasTag).filter(BindingEntry::enabled);
+    }
+
+    /** Exact IDs win, including disabled overrides. Overlapping tags use lexical resource-ID order. */
+    public Optional<BindingEntry> inspect(String itemId, Predicate<String> hasTag) {
+        return inspect(itemId).or(() -> tags.stream().filter(entry -> hasTag.test(entry.getKey()))
+                .map(Map.Entry::getValue).findFirst());
+    }
+
+    public Optional<BindingEntry> inspect(String itemId) {
         if (itemId == null || itemId.isBlank()) {
             return Optional.empty();
         }
@@ -71,6 +103,10 @@ public final class ItemTooltipBindings {
     }
 
     public static Map<String, BindingEntry> parseJson(String defaultNamespace, String json) {
+        return parseJson(defaultNamespace, defaultNamespace, json);
+    }
+
+    public static Map<String, BindingEntry> parseJson(String defaultNamespace, String source, String json) {
         Map<String, BindingEntry> out = new LinkedHashMap<>();
         if (json == null || json.isBlank()) {
             return out;
@@ -111,13 +147,14 @@ public final class ItemTooltipBindings {
                         String res = val.getAsString().trim();
                         if (!res.isEmpty()) {
                             out.put(normId, new BindingEntry(
-                                    res, defTheme, defNs, defMode, defWidth, defRequireShift, defShiftHint
+                                    res, defTheme, defNs, defMode, defWidth, defRequireShift, defShiftHint, true, source
                             ));
                         }
                     } else if (val.isJsonObject()) {
                         JsonObject iObj = val.getAsJsonObject();
+                        boolean enabled = optBoolean(iObj, "enabled", true);
                         String res = optString(iObj, "resource", optString(iObj, "document", optString(iObj, "doc", null)));
-                        if (res == null || res.isBlank()) {
+                        if (enabled && (res == null || res.isBlank())) {
                             continue;
                         }
                         String theme = optString(iObj, "theme", defTheme);
@@ -127,7 +164,7 @@ public final class ItemTooltipBindings {
                         boolean requireShift = optBoolean(iObj, "requireShift", defRequireShift);
                         String shiftHint = optString(iObj, "shiftHint", defShiftHint);
                         out.put(normId, new BindingEntry(
-                                res.trim(), theme, ns, mode, width, requireShift, shiftHint
+                                res == null ? "" : res.trim(), theme, ns, mode, width, requireShift, shiftHint, enabled, source
                         ));
                     }
                 }

@@ -6,6 +6,7 @@ import io.github._1nsaneeee.mcmc.document.parser.TagNode;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -18,15 +19,23 @@ public final class ComponentRegistry {
     private final Map<String, TagPropertyHandler> propertyHandlers = new LinkedHashMap<>();
 
     public void registerBlock(String tagName, BlockTagFactory factory) {
-        blockFactories.put(tagName, factory);
+        register(blockFactories, tagName, factory);
     }
 
     public void registerInline(String tagName, InlineTagFactory factory) {
-        inlineFactories.put(tagName, factory);
+        register(inlineFactories, tagName, factory);
     }
 
     public void registerProperty(String attributeName, TagPropertyHandler handler) {
-        propertyHandlers.put(attributeName, handler);
+        register(propertyHandlers, attributeName, handler);
+    }
+
+    private static <T> void register(Map<String, T> entries, String name, T handler) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(handler, "handler");
+        if (entries.putIfAbsent(name, handler) != null) {
+            throw new IllegalArgumentException("MCMC handler already registered: " + name);
+        }
     }
 
     public Optional<BlockTagFactory> getBlockFactory(String tagName) {

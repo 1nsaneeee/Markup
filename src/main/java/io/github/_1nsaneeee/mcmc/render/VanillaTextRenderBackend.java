@@ -69,10 +69,13 @@ public final class VanillaTextRenderBackend implements TextRenderBackend {
 
         if (Math.abs(scale - 1.0f) > 0.01f) {
             graphics.pose().pushPose();
-            graphics.pose().translate(x, y, 0);
-            graphics.pose().scale(scale, scale, 1.0f);
-            graphics.drawString(font, comp, 0, 0, color, dropShadow);
-            graphics.pose().popPose();
+            try {
+                graphics.pose().translate(x, y, 0);
+                graphics.pose().scale(scale, scale, 1.0f);
+                graphics.drawString(font, comp, 0, 0, color, dropShadow);
+            } finally {
+                graphics.pose().popPose();
+            }
         } else {
             graphics.drawString(font, comp, x, y, color, dropShadow);
         }

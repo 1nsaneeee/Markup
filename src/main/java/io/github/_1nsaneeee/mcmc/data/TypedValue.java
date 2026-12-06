@@ -10,7 +10,8 @@ public sealed interface TypedValue permits
         TypedValue.TextVal,
         TypedValue.IntVal,
         TypedValue.DecimalVal,
-        TypedValue.BoolVal {
+        TypedValue.BoolVal,
+        ItemContextData.ModifierList {
 
     String asDisplayString();
 

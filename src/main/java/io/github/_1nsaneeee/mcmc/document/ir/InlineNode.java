@@ -43,6 +43,8 @@ public sealed interface InlineNode permits
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
+        /** Resolved from the host stack at draw time, never via the item registry. */
+        public static final String SELF = "@self";
     }
 
     /**
@@ -67,8 +69,16 @@ public sealed interface InlineNode permits
             String targetId,
             float scale,
             HoverAttachment hover,
-            ClickAttachment click
+            ClickAttachment click,
+            List<InlineNode> fallback
     ) implements InlineNode {
+        public External {
+            fallback = List.copyOf(fallback);
+        }
+
+        public External(String providerId, String targetId, float scale, HoverAttachment hover, ClickAttachment click) {
+            this(providerId, targetId, scale, hover, click, List.of());
+        }
     }
 
     /**

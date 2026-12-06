@@ -12,6 +12,36 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ItemTooltipBindingsTest {
 
     @Test
+    void qualifiesBareReferencesButPreservesExplicitNamespaces() {
+        var bindings = new ItemTooltipBindings(ItemTooltipBindings.parseJson("local", """
+                {"items":{
+                  "minecraft:stone":"stone",
+                  "minecraft:diamond_sword":{"resource":"sword","namespace":"pack"},
+                  "minecraft:furnace":{"resource":"mcmc:furnace","namespace":"pack"}
+                }}
+                """));
+
+        assertEquals("local:stone", bindings.resolve("minecraft:stone").orElseThrow().documentId());
+        assertEquals("pack:sword", bindings.resolve("minecraft:diamond_sword").orElseThrow().documentId());
+        assertEquals("mcmc:furnace", bindings.resolve("minecraft:furnace").orElseThrow().documentId());
+    }
+
+    @Test
+    void canDisableAResourcePackBindingWithoutNamingADocument() {
+        var pack = ItemTooltipBindings.parseJson("example", "pack", """
+                {"items":{"minecraft:stone":"stone"}}
+                """);
+        var local = ItemTooltipBindings.parseJson("local", "local config", """
+                {"items":{"minecraft:stone":{"enabled":false}}}
+                """);
+        var merged = new java.util.LinkedHashMap<>(pack);
+        merged.putAll(local);
+        var bindings = new ItemTooltipBindings(merged);
+        assertTrue(bindings.resolve("minecraft:stone").isEmpty());
+        assertEquals("local config", bindings.inspect("minecraft:stone").orElseThrow().source());
+    }
+
+    @Test
     void parsesAppendReplaceAndShiftSettings() {
         String json = """
                 {

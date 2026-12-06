@@ -3,6 +3,9 @@ package io.github._1nsaneeee.mcmc.document.layout;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
+import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
+import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 
 import java.util.List;
 
@@ -19,6 +22,29 @@ public record RenderTree(
     public RenderTree {
         ops = List.copyOf(ops);
         hits = List.copyOf(hits);
+    }
+
+    public int contentWidth(TextRenderBackend backend, DocumentTheme theme) {
+        int width = 0;
+        for (DrawOp op : ops) {
+            width = Math.max(width, op.x() + op.width(backend, theme));
+        }
+        return width;
+    }
+
+    public boolean hasVisibleContent() {
+        for (DrawOp op : ops) {
+            boolean visible = switch (op) {
+                case DrawOp.TextRun text -> !text.text().isBlank();
+                case DrawOp.Rect rect -> rect.width() > 0 && rect.height() > 0 && rect.color() >>> 24 != 0;
+                case DrawOp.Outline outline -> outline.width() > 0 && outline.height() > 0 && outline.color() >>> 24 != 0;
+                default -> true;
+            };
+            if (visible) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public record HitRegion(
@@ -39,9 +65,36 @@ public record RenderTree(
             DrawOp.Outline,
             DrawOp.TextRun,
             DrawOp.ItemDraw,
-            DrawOp.RecipeDraw,
+            DrawOp.ExternalDraw,
             DrawOp.ImageDraw,
             DrawOp.IconDraw {
+        int x();
+
+        int y();
+
+        default int width(TextRenderBackend backend, DocumentTheme theme) {
+            return switch (this) {
+                case Rect rect -> rect.width();
+                case Outline outline -> outline.width();
+                case TextRun text -> backend.measureWidth(text.text(), text.style(), theme, text.scale());
+                case ItemDraw item -> Math.max(1, Math.round((item.slotFrame() ? 18 : 16) * item.scale()));
+                case ExternalDraw external -> external.content().width();
+                case ImageDraw image -> image.width();
+                case IconDraw icon -> icon.size();
+            };
+        }
+
+        default int height(TextRenderBackend backend, DocumentTheme theme) {
+            return switch (this) {
+                case Rect rect -> rect.height();
+                case Outline outline -> outline.height();
+                case TextRun text -> backend.lineHeight(theme, text.scale()) + 1;
+                case ItemDraw item -> width(backend, theme);
+                case ExternalDraw external -> external.content().height();
+                case ImageDraw image -> image.height();
+                case IconDraw icon -> icon.size();
+            };
+        }
 
         record Rect(int x, int y, int width, int height, int color) implements DrawOp {
         }
@@ -70,11 +123,10 @@ public record RenderTree(
         ) implements DrawOp {
         }
 
-        record RecipeDraw(
+        record ExternalDraw(
                 int x,
                 int y,
-                String recipeId,
-                float scale
+                ExternalContent content
         ) implements DrawOp {
         }
 

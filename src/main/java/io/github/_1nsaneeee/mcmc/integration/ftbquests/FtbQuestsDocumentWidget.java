@@ -32,10 +32,6 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.initialHeader = header;
         this.activeResourceId = header.isExternalResource() ? header.resourceId() : null;
 
-        DocumentTheme theme = header.themeId() != null
-                ? McmcResourceManager.INSTANCE.getTheme(header.themeId())
-                : DocumentTheme.DARK_HOST;
-        this.documentView.setTheme(theme);
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
 
         reloadDocument();
@@ -46,8 +42,12 @@ public final class FtbQuestsDocumentWidget extends Widget {
         if (targetDocId == null || targetDocId.isBlank()) {
             return;
         }
+        Optional<Document> target = McmcResourceManager.INSTANCE.loadDocument(targetDocId.trim());
+        if (target.isEmpty() || target.get().blocks().isEmpty()) {
+            return;
+        }
         this.activeResourceId = targetDocId.trim();
-        reloadDocument();
+        this.documentView.setDocument(target.get());
         updateMeasuredSize();
         this.parent.alignWidgets();
     }
@@ -55,24 +55,24 @@ public final class FtbQuestsDocumentWidget extends Widget {
     private void reloadDocument() {
         McmcResourceManager rm = McmcResourceManager.INSTANCE;
         this.loadedGeneration = rm.reloadGeneration();
+        this.documentView.setTheme(this.initialHeader.themeId() != null
+                ? rm.getTheme(this.initialHeader.themeId()) : DocumentTheme.DARK_HOST);
 
         Document doc;
         if (this.activeResourceId != null) {
-            Optional<Document> loaded = rm.loadDocument(this.activeResourceId);
-            if (loaded.isPresent()) {
-                doc = loaded.get();
-            } else {
-                String missing = "> 未找到外部文档 `" + this.activeResourceId + "`（请检查资源包路径并按 `F3+T` 重载）。";
-                doc = rm.compileSource(missing, this.initialHeader.namespace());
-            }
+            doc = rm.loadDocument(this.activeResourceId).orElse(null);
         } else {
             doc = rm.compileSource(this.initialHeader.inlineBody(), this.initialHeader.namespace());
         }
         this.documentView.setDocument(doc);
     }
 
+    public boolean hasContent() {
+        return this.documentView.hasVisibleContent(Math.max(1, this.parent.getWidth() - HORIZONTAL_PADDING * 2));
+    }
+
     private void updateMeasuredSize() {
-        int targetW = Math.max(100, this.parent.getWidth() - HORIZONTAL_PADDING * 2);
+        int targetW = Math.max(1, this.parent.getWidth() - HORIZONTAL_PADDING * 2);
         int contentH = this.documentView.measureHeight(targetW);
         this.setSize(targetW + HORIZONTAL_PADDING * 2, Math.max(16, contentH + VERTICAL_PADDING * 2));
     }
@@ -83,7 +83,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
             reloadDocument();
             updateMeasuredSize();
         }
-        int contentW = Math.max(60, w - HORIZONTAL_PADDING * 2);
+        int contentW = Math.max(1, w - HORIZONTAL_PADDING * 2);
         this.documentView.renderEmbedded(
                 graphics,
                 x + HORIZONTAL_PADDING,

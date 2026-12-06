@@ -20,7 +20,9 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 .\gradlew.bat runClient --no-daemon
 ```
 
-进入世界后执行 `/mcmc` 或 `/mcmc probe` 打开 P0 独立阅读界面，验证：
+进入世界后执行 `/mcmc probe` 打开独立探针，或用 `/mcmc open <文档ID>` 阅读已加载的文档。若要预览内置示例源码，把 [示例目录](examples/config/mcmc) 放到客户端 `config/mcmc/`，按 `F3+T` 后使用 `/mcmc preview`。示例绑定只在安装示例配置后生效。
+
+探针可验证：
 - 中英文混排与自动换行
 - 原生 `ItemStack` 渲染与 Hover Tooltip
 - 内置 `commonmark-java` (GFM Tables / Strikethrough) 解析
@@ -40,6 +42,37 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
   - **手写头部**：任务描述首行写 `#!mcmc`（内联）或 `#!mcmc resource=local:guide theme=mcmc:industrial width=380`。
 
 > 本地代理配置：编辑项目根目录的 `local.properties`（已加入 `.gitignore`，模板见 `local.properties.example`），开启 `proxy.enabled=true` 并填写 `proxy.host` / `proxy.port` 后，直接运行 `.\gradlew.bat runClient` 等命令即自动生效。
+
+## 编写文档和物品提示框
+
+- `/mcmc check local:guide`：列出文档的诊断、行列与错误代码。
+- `/mcmc tooltip draft sword`：手持物品时创建 `config/mcmc/documents/sword.md`，并在聊天栏给出绑定条目。草稿不会覆盖已有文件或自动启用绑定。
+- `/mcmc tooltip`：手持已绑定物品时查看生效规则的来源，输出诊断，并以当前物品的数据和绑定主题打开文档预览。
+
+在 `config/mcmc/bindings/tooltips.json` 中写入例如：
+
+```json
+{
+  "items": {
+    "minecraft:diamond_sword": { "resource": "local:sword", "mode": "append", "requireShift": true },
+    "minecraft:blast_furnace": { "enabled": false }
+  }
+}
+```
+
+`append` 是默认模式。`replace` 会在有效卡片准备好后替换已收集的原条目；找不到文档、卡片无可见内容或尺寸过大时保留原版。裸文档 ID 使用绑定的命名空间（本地配置默认 `local`）。资源包绑定使用 `assets/<namespace>/mcmc/bindings/tooltips.json`；本地配置优先，可以通过 `enabled: false` 禁用单个绑定。不同资源 ID 的包内绑定若匹配同一物品，按资源 ID 排序后取最后一个。
+
+物品提示框可引用 `item.id`、`item.count`，有耐久的物品还支持 `item.damage`、`item.maxDamage`、`item.durability`（剩余耐久）。普通攻略不默认绑定一个物品。`<Stat>` 支持 `label` 字面标签、`labelKey` 翻译键，以及 `format="number"`、`integer`、`percent`；未指定格式时沿用原样显示。
+
+可复用片段放到 `config/mcmc/templates/` 或 `assets/<namespace>/mcmc/templates/`。例如 `config/mcmc/templates/charge.md`：
+
+```xml
+<Template params="name:text, charge:number" default-charge="0">
+**{{ param.name }}**：<Stat value="{{ param.charge }}" format="percent" />
+</Template>
+```
+
+在文档中单独一行写 `<Include src="local:charge" name="充电进度" charge="0.75" />`。支持 `text`、`int`、`number`、`bool` 参数，以及把 `pack.*`、`item.*` 或上层 `param.*` 传给参数。`<Include>` 支持 `<Fallback>`；缺资源、类型错误或循环时使用备用内容。片段和绑定均随 `F3+T` 更新。
 
 ## 包结构约定
 

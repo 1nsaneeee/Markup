@@ -53,6 +53,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
     @Unique
     private FtbQuestsDocumentWidget mcmc$activeWidget;
+    @Unique
+    private int mcmc$generation = -1;
 
     protected ViewQuestPanelMixin(Panel panel) {
         super(panel);
@@ -99,6 +101,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
     @Inject(method = "addWidgets()V", at = @At("TAIL"))
     private void mcmc$addEditModeDocumentPickerButton(CallbackInfo ci) {
+        this.mcmc$generation = McmcResourceManager.INSTANCE.reloadGeneration();
         if (this.quest == null || this.quest.getQuestFile() == null || !this.quest.getQuestFile().canEdit()) {
             return;
         }
@@ -141,6 +144,9 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
         try {
             FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(this.panelText, headerOpt.get());
+            if (!widget.hasContent()) {
+                return;
+            }
             if (!TextUtils.isComponentEmpty(subtitle)) {
                 this.panelText.add(new VerticalSpaceWidget(this.panelText, 7));
             }
@@ -154,6 +160,20 @@ public abstract class ViewQuestPanelMixin extends Panel {
                     this.quest.getCodeString(),
                     t
             );
+        }
+    }
+
+    @Inject(
+            method = "draw(Lnet/minecraft/client/gui/GuiGraphics;Ldev/ftb/mods/ftblibrary/ui/Theme;IIII)V",
+            at = @At("HEAD")
+    )
+    private void mcmc$refreshOnResourceReload(GuiGraphics graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
+        int generation = McmcResourceManager.INSTANCE.reloadGeneration();
+        if (this.quest != null && this.panelText != null && this.mcmc$generation != generation) {
+            this.mcmc$generation = generation;
+            if (this.mcmc$activeWidget != null || mcmc$resolveQuestDocument(this.quest).isPresent()) {
+                this.refreshWidgets();
+            }
         }
     }
 

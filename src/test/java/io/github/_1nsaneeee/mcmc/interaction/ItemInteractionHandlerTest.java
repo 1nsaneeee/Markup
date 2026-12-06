@@ -1,5 +1,7 @@
 package io.github._1nsaneeee.mcmc.interaction;
 
+import io.github._1nsaneeee.mcmc.render.DocumentView;
+import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
@@ -49,6 +51,17 @@ class ItemInteractionHandlerTest {
         calls.clear();
         assertTrue(ItemInteractionHandler.dispatchItemClicked(stack, 0, true));
         assertEquals(List.of("observer", "emi"), calls);
+    }
+
+    @Test
+    void viewAcceptsReloadedThemeWithSameResourceId() {
+        String id = "pack:theme";
+        var first = ThemeJsonLoader.loadAll(Map.of(id, "{\"colors\":{\"text\":\"#123456\"}}")).get(id);
+        var reloaded = ThemeJsonLoader.loadAll(Map.of(id, "{\"colors\":{\"text\":\"#654321\"}}")).get(id);
+        var view = new DocumentView();
+        view.setTheme(first);
+        view.setTheme(reloaded);
+        assertEquals(reloaded.textColor(), view.getTheme().textColor());
     }
 
     @Test

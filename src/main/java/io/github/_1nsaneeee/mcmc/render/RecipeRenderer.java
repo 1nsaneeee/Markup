@@ -29,7 +29,7 @@ public final class RecipeRenderer {
     private static final int MISSING_BASE_WIDTH = 104;
     private static final int MISSING_BASE_HEIGHT = 18;
 
-    private static final List<RecipeRenderProvider> PROVIDERS = new ArrayList<>();
+    private static volatile List<RecipeRenderProvider> providers = List.of();
 
     static {
         registerProvider(new VanillaRecipeRenderProvider());
@@ -46,8 +46,11 @@ public final class RecipeRenderer {
 
     public static synchronized void registerProvider(RecipeRenderProvider provider) {
         if (provider != null) {
-            PROVIDERS.add(provider);
-            PROVIDERS.sort(Comparator.comparingInt(RecipeRenderProvider::priority).reversed());
+            List<RecipeRenderProvider> updated = new ArrayList<>(providers);
+            updated.add(provider);
+            updated.sort(Comparator.comparingInt(RecipeRenderProvider::priority).reversed());
+            providers = List.copyOf(updated);
+            ExternalContent.invalidate();
         }
     }
 
@@ -81,7 +84,7 @@ public final class RecipeRenderer {
     }
 
     public static Size measure(String recipeId, float scale) {
-        for (RecipeRenderProvider provider : PROVIDERS) {
+        for (RecipeRenderProvider provider : providers) {
             Optional<Size> measured = provider.measure(recipeId, scale);
             if (measured.isPresent()) {
                 return measured.get();
@@ -91,6 +94,29 @@ public final class RecipeRenderer {
                 Math.max(24, Math.round(MISSING_BASE_WIDTH * scale)),
                 Math.max(12, Math.round(MISSING_BASE_HEIGHT * scale))
         );
+    }
+
+    static Optional<ExternalContent> prepare(String recipeId, float scale, int maxWidth) {
+        for (RecipeRenderProvider provider : providers) {
+            Optional<Size> measured = provider.measure(recipeId, scale);
+            if (measured.isEmpty()) {
+                continue;
+            }
+            Size size = measured.get();
+            float fittedScale = scale;
+            if (size.width() > maxWidth) {
+                fittedScale = scale * maxWidth / size.width();
+                measured = provider.measure(recipeId, fittedScale);
+                if (measured.isEmpty() || measured.get().width() > maxWidth) {
+                    continue;
+                }
+                size = measured.get();
+            }
+            float drawScale = fittedScale;
+            return Optional.of(new ExternalContent(size.width(), size.height(), (graphics, font, theme, x, y, hits) ->
+                    provider.render(graphics, font, theme, recipeId, x, y, drawScale, hits)));
+        }
+        return Optional.empty();
     }
 
     public static void render(
@@ -103,7 +129,7 @@ public final class RecipeRenderer {
             float scale,
             List<SlotHit> outSlotHits
     ) {
-        for (RecipeRenderProvider provider : PROVIDERS) {
+        for (RecipeRenderProvider provider : providers) {
             if (provider.render(graphics, font, theme, recipeId, x, y, scale, outSlotHits)) {
                 return;
             }

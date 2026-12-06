@@ -11,6 +11,7 @@ import io.github._1nsaneeee.mcmc.document.parser.TagNode;
 import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -38,6 +39,14 @@ public interface CompileContext {
     String resolveStringAttr(String rawAttr, SourceSpan span);
 
     Optional<SemanticToken> resolveSemanticToken(String tokenId);
+
+    default Locale locale() {
+        return Locale.ROOT;
+    }
+
+    default String translate(String key) {
+        return key;
+    }
 
     NodeAttachments resolveProperties(TagNode.Element element);
 }

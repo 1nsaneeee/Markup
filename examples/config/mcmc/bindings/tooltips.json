@@ -13,13 +13,12 @@
       "mode": "replace",
       "width": 228
     },
-    "minecraft:diamond_sword": {
-      "resource": "local:tooltip_diamond_sword",
+    "#minecraft:swords": {
+      "resource": "tooltip_sword",
       "theme": "mcmc:dark_host",
-      "mode": "append",
+      "mode": "replace_attributes",
       "width": 216,
-      "requireShift": true,
-      "shiftHint": "按住 [Shift] 展开武器技能与属性"
+      "requireShift": true
     }
   }
 }

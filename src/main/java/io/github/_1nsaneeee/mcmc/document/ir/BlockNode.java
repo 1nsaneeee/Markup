@@ -122,8 +122,16 @@ public sealed interface BlockNode permits
             String targetId,
             float scale,
             HoverAttachment hover,
-            ClickAttachment click
+            ClickAttachment click,
+            List<BlockNode> fallback
     ) implements BlockNode {
+        public External {
+            fallback = List.copyOf(fallback);
+        }
+
+        public External(String providerId, String targetId, float scale, HoverAttachment hover, ClickAttachment click) {
+            this(providerId, targetId, scale, hover, click, List.of());
+        }
     }
 
     /**

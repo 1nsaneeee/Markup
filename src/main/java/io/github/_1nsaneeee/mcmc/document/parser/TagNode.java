@@ -2,6 +2,8 @@ package io.github._1nsaneeee.mcmc.document.parser;
 
 import io.github._1nsaneeee.mcmc.document.diagnostic.SourceSpan;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -17,10 +19,19 @@ public sealed interface TagNode permits TagNode.Element, TagNode.Text {
             List<TagNode> children,
             String rawInnerText,
             boolean selfClosing,
-            SourceSpan span
+            SourceSpan span,
+            int bodyStartLine,
+            int startOffset,
+            int bodyOffset,
+            int endOffset
     ) implements TagNode {
+        public Element(String name, Map<String, String> attributes, List<TagNode> children,
+                       String rawInnerText, boolean selfClosing, SourceSpan span) {
+            this(name, attributes, children, rawInnerText, selfClosing, span, span.startLine(), -1, -1, -1);
+        }
+
         public Element {
-            attributes = Map.copyOf(attributes);
+            attributes = Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
             children = List.copyOf(children);
         }
 
@@ -39,6 +50,27 @@ public sealed interface TagNode permits TagNode.Element, TagNode.Text {
                 }
             }
             return null;
+        }
+
+        String bodyWithoutFallback() {
+            if (bodyOffset < 0) {
+                return findDirectChild("Fallback") == null ? rawInnerText : null;
+            }
+            StringBuilder text = new StringBuilder(rawInnerText);
+            for (TagNode child : children) {
+                if (child instanceof Element el && el.name().equals("Fallback")) {
+                    int start = el.startOffset() - bodyOffset;
+                    int end = el.endOffset() - bodyOffset;
+                    if (start >= 0 && end <= text.length()) {
+                        for (int i = start; i < end; i++) {
+                            if (text.charAt(i) != '\n') {
+                                text.setCharAt(i, ' ');
+                            }
+                        }
+                    }
+                }
+            }
+            return text.toString();
         }
     }
 

@@ -7,13 +7,14 @@ import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
-import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.TokenStyle;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Pure atomic layout engine (Measure -> Arrange) powered exclusively by 4 layout primitives
@@ -23,6 +24,7 @@ import java.util.List;
 public final class DocumentLayoutEngine {
     private static final int BASE_LINE_HEIGHT = 11;
     private static final int BASE_ITEM_SIZE = 16;
+    private static final Pattern GRAPHEME = Pattern.compile("\\X");
 
     private DocumentLayoutEngine() {
     }
@@ -32,7 +34,7 @@ public final class DocumentLayoutEngine {
     }
 
     public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, TextRenderBackend textBackend, DocumentTheme theme) {
-        int safeWidth = Math.max(60, maxWidth);
+        int safeWidth = Math.max(1, maxWidth);
         List<RenderTree.DrawOp> ops = new ArrayList<>();
         List<RenderTree.HitRegion> hits = new ArrayList<>();
         int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, textBackend, theme, ops, hits);
@@ -55,12 +57,16 @@ public final class DocumentLayoutEngine {
             if (block instanceof BlockNode.Empty) {
                 continue;
             }
+            int start = y;
             if (!first) {
                 boolean section = block instanceof BlockNode.Flow f && f.isSectionHeader();
-                y += section ? theme.sectionSpacing() : theme.paragraphSpacing();
+                start += section ? theme.sectionSpacing() : theme.paragraphSpacing();
             }
-            first = false;
-            y = layoutBlock(block, originX, y, maxWidth, font, theme, ops, hits);
+            int next = layoutBlock(block, originX, start, maxWidth, font, theme, ops, hits);
+            if (next > start) {
+                y = next;
+                first = false;
+            }
         }
         return y;
     }
@@ -88,14 +94,16 @@ public final class DocumentLayoutEngine {
             return layoutFlowBlock(flow, x, y, maxWidth, font, theme, ops, hits);
         }
         if (block instanceof BlockNode.External ext) {
-            if ("recipe".equals(ext.providerId())) {
-                RecipeRenderer.Size size = RecipeRenderer.measure(ext.targetId(), ext.scale());
-                ops.add(new RenderTree.DrawOp.RecipeDraw(x, y, ext.targetId(), ext.scale()));
-                if (ext.hover() != null || ext.click() != null) {
-                    hits.add(new RenderTree.HitRegion(x, y, size.width(), size.height(), ext.hover(), ext.click()));
-                }
-                return y + size.height();
+            var prepared = ExternalContent.prepare(ext.providerId(), ext.targetId(), ext.scale(), maxWidth);
+            if (prepared.isEmpty()) {
+                return layoutBlockList(ext.fallback(), x, y, maxWidth, font, theme, ops, hits);
             }
+            ExternalContent content = prepared.get();
+            ops.add(new RenderTree.DrawOp.ExternalDraw(x, y, content));
+            if (ext.hover() != null || ext.click() != null) {
+                hits.add(new RenderTree.HitRegion(x, y, content.width(), content.height(), ext.hover(), ext.click()));
+            }
+            return y + content.height();
         }
         return y;
     }
@@ -111,10 +119,12 @@ public final class DocumentLayoutEngine {
             List<RenderTree.HitRegion> hits
     ) {
         BoxStyle s = box.style();
-        int innerX = x + s.padLeft();
+        int leftPadding = Math.min(s.padLeft(), Math.max(0, maxWidth - 1));
+        int innerX = x + leftPadding;
         int innerY = y + s.padTop();
-        int innerW = Math.max(12, maxWidth - s.padLeft() - s.padRight());
+        int innerW = Math.max(1, maxWidth - leftPadding - s.padRight());
         List<RenderTree.DrawOp> innerOps = new ArrayList<>();
+        int firstChildHit = hits.size();
         int endY = box.children().isEmpty()
                 ? innerY
                 : layoutBlockList(box.children(), innerX, innerY, innerW, font, theme, innerOps, hits);
@@ -127,7 +137,7 @@ public final class DocumentLayoutEngine {
         if (s.leftAccentWidth() > 0) {
             Integer accent = theme.resolveColorRef(s.leftAccentColorRef());
             if (accent != null) {
-                ops.add(new RenderTree.DrawOp.Rect(x, y, s.leftAccentWidth(), boxH, accent));
+                ops.add(new RenderTree.DrawOp.Rect(x, y, Math.min(s.leftAccentWidth(), maxWidth), boxH, accent));
             }
         }
         Integer border = theme.resolveColorRef(s.borderColorRef());
@@ -136,7 +146,7 @@ public final class DocumentLayoutEngine {
         }
         ops.addAll(innerOps);
         if (box.hover() != null || box.click() != null) {
-            hits.add(new RenderTree.HitRegion(x, y, maxWidth, boxH, box.hover(), box.click()));
+            hits.add(firstChildHit, new RenderTree.HitRegion(x, y, maxWidth, boxH, box.hover(), box.click()));
         }
         return y + boxH;
     }
@@ -243,8 +253,10 @@ public final class DocumentLayoutEngine {
         if (node == null || node instanceof BlockNode.Empty) {
             return 0;
         }
-        if (node instanceof BlockNode.External ext && "recipe".equals(ext.providerId())) {
-            return RecipeRenderer.measure(ext.targetId(), ext.scale()).width();
+        if (node instanceof BlockNode.External ext) {
+            return ExternalContent.prepare(ext.providerId(), ext.targetId(), ext.scale(), Integer.MAX_VALUE)
+                    .map(ExternalContent::width)
+                    .orElseGet(() -> ext.fallback().stream().mapToInt(DocumentLayoutEngine::estimateMinBlockWidth).max().orElse(0));
         }
         if (node instanceof BlockNode.Box box) {
             int pad = box.style().padLeft() + box.style().padRight();
@@ -283,7 +295,11 @@ public final class DocumentLayoutEngine {
     ) {
         int cols = Math.max(1, grid.cols());
         int gap = grid.gap();
-        int cellW = Math.max(24, (maxWidth - gap * (cols - 1)) / cols);
+        int cellW = (maxWidth - gap * (cols - 1)) / cols;
+        if (cols > 1 && cellW < 24) {
+            return layoutBlockList(grid.children(), x, y, maxWidth, font, theme, ops, hits);
+        }
+        cellW = Math.max(1, cellW);
         int tableWidth = Math.min(maxWidth, cellW * cols);
 
         List<BlockNode> cells = grid.children();
@@ -300,8 +316,9 @@ public final class DocumentLayoutEngine {
                 if (idx >= cells.size()) {
                     break;
                 }
-                int cellX = x + c * (cellW + gap) + (grid.drawTableLines() ? 4 : 0);
-                int innerW = Math.max(16, cellW - (grid.drawTableLines() ? 8 : 0));
+                int padding = grid.drawTableLines() ? Math.min(4, (cellW - 1) / 2) : 0;
+                int cellX = x + c * (cellW + gap) + padding;
+                int innerW = cellW - 2 * padding;
                 int cellTop = curY + (grid.drawTableLines() ? 3 : 0);
                 int cellEndY = layoutBlock(cells.get(idx), cellX, cellTop, innerW, font, theme, rowOps, hits);
                 rowHeight = Math.max(rowHeight, (cellEndY - curY) + (grid.drawTableLines() ? 3 : 0));
@@ -365,7 +382,9 @@ public final class DocumentLayoutEngine {
         record GraphicPiece(String sourceSpec, int width, int height, int tintColor, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
-        record ExternalPiece(String providerId, String targetId, float scale, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
+        record ExternalPiece(ExternalContent content, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
+            @Override public int width() { return content.width(); }
+            @Override public int height() { return content.height(); }
         }
 
         record LineBreakPiece() implements FlowPiece {
@@ -401,17 +420,18 @@ public final class DocumentLayoutEngine {
                 currentWidth = 0;
                 continue;
             }
-            boolean hangingPunct = isClosingPunctuation(piece) && (currentWidth + piece.width() <= maxWidth + 8);
-            if (!hangingPunct && currentWidth > 0 && currentWidth + piece.width() > maxWidth) {
+            int leadingGap = currentLine.isEmpty() ? 0 : gapAfter(currentLine.getLast());
+            if (currentWidth > 0 && currentWidth + leadingGap + piece.width() > maxWidth) {
                 lines.add(currentLine);
                 currentLine = new ArrayList<>();
                 currentWidth = 0;
+                leadingGap = 0;
                 if (piece instanceof FlowPiece.TextPiece tp && tp.text().equals(" ") && !tp.style().code()) {
                     continue;
                 }
             }
             currentLine.add(piece);
-            currentWidth += piece.width();
+            currentWidth += leadingGap + piece.width();
         }
         if (!currentLine.isEmpty()) {
             lines.add(currentLine);
@@ -440,12 +460,12 @@ public final class DocumentLayoutEngine {
                     }
                     curX += tp.width();
                 } else if (p instanceof FlowPiece.ItemPiece ip) {
-                    int py = curY + Math.max(0, (lineHeight - ip.height()) / 2) - 1;
+                    int py = curY + Math.max(0, (lineHeight - ip.height()) / 2 - 1);
                     ops.add(new RenderTree.DrawOp.ItemDraw(curX, py, ip.itemId(), ip.count(), ip.slotFrame(), ip.scale()));
                     if (ip.hover() != null || ip.click() != null) {
                         hits.add(new RenderTree.HitRegion(curX, py, ip.width(), ip.height(), ip.hover(), ip.click()));
                     }
-                    curX += ip.width() + 2;
+                    curX += ip.width() + gapAfter(ip);
                 } else if (p instanceof FlowPiece.GraphicPiece gp) {
                     int py = curY + Math.max(0, (lineHeight - gp.height()) / 2);
                     if (gp.sourceSpec().startsWith("icon:") || gp.sourceSpec().startsWith("item:")) {
@@ -456,21 +476,23 @@ public final class DocumentLayoutEngine {
                     if (gp.hover() != null || gp.click() != null) {
                         hits.add(new RenderTree.HitRegion(curX, py, gp.width(), gp.height(), gp.hover(), gp.click()));
                     }
-                    curX += gp.width() + 2;
+                    curX += gp.width() + gapAfter(gp);
                 } else if (p instanceof FlowPiece.ExternalPiece ep) {
-                    if ("recipe".equals(ep.providerId())) {
-                        int py = curY + Math.max(0, (lineHeight - ep.height()) / 2);
-                        ops.add(new RenderTree.DrawOp.RecipeDraw(curX, py, ep.targetId(), ep.scale()));
-                        if (ep.hover() != null || ep.click() != null) {
-                            hits.add(new RenderTree.HitRegion(curX, py, ep.width(), ep.height(), ep.hover(), ep.click()));
-                        }
-                        curX += ep.width() + 2;
+                    int py = curY + Math.max(0, (lineHeight - ep.height()) / 2);
+                    ops.add(new RenderTree.DrawOp.ExternalDraw(curX, py, ep.content()));
+                    if (ep.hover() != null || ep.click() != null) {
+                        hits.add(new RenderTree.HitRegion(curX, py, ep.width(), ep.height(), ep.hover(), ep.click()));
                     }
+                    curX += ep.width() + gapAfter(ep);
                 }
             }
             curY += lineHeight + 1;
         }
         return curY;
+    }
+
+    private static int gapAfter(FlowPiece piece) {
+        return piece instanceof FlowPiece.TextPiece ? 0 : 2;
     }
 
     private static void flattenInlines(
@@ -517,8 +539,9 @@ public final class DocumentLayoutEngine {
                 HoverAttachment effHover = item.hover() != null ? item.hover() : inheritedHover;
                 ClickAttachment effClick = item.click() != null ? item.click() : inheritedClick;
                 int base = item.slotFrame() ? (BASE_ITEM_SIZE + 2) : BASE_ITEM_SIZE;
-                int size = Math.max(8, Math.round(base * item.scale()));
-                out.add(new FlowPiece.ItemPiece(item.itemId(), item.count(), item.slotFrame(), item.scale(), size, size, effHover, effClick));
+                float scale = Math.min(item.scale(), (float) maxWidth / base);
+                int size = Math.max(1, Math.round(base * scale));
+                out.add(new FlowPiece.ItemPiece(item.itemId(), item.count(), item.slotFrame(), scale, size, size, effHover, effClick));
             } else if (node instanceof InlineNode.Graphic graphic) {
                 HoverAttachment effHover = graphic.hover() != null ? graphic.hover() : inheritedHover;
                 ClickAttachment effClick = graphic.click() != null ? graphic.click() : inheritedClick;
@@ -534,16 +557,19 @@ public final class DocumentLayoutEngine {
                     }
                     int w = Math.min(maxWidth, graphic.width());
                     int h = graphic.width() > maxWidth
-                            ? Math.max(8, Math.round((float) graphic.height() * w / graphic.width()))
+                            ? Math.max(1, Math.round((float) graphic.height() * w / graphic.width()))
                             : graphic.height();
                     out.add(new FlowPiece.GraphicPiece(spec, w, h, tint != null ? tint : defaultColor, effHover, effClick));
                 }
             } else if (node instanceof InlineNode.External ext) {
-                if ("recipe".equals(ext.providerId())) {
-                    HoverAttachment effHover = ext.hover() != null ? ext.hover() : inheritedHover;
-                    ClickAttachment effClick = ext.click() != null ? ext.click() : inheritedClick;
-                    RecipeRenderer.Size size = RecipeRenderer.measure(ext.targetId(), ext.scale());
-                    out.add(new FlowPiece.ExternalPiece(ext.providerId(), ext.targetId(), ext.scale(), size.width(), size.height(), effHover, effClick));
+                HoverAttachment effHover = ext.hover() != null ? ext.hover() : inheritedHover;
+                ClickAttachment effClick = ext.click() != null ? ext.click() : inheritedClick;
+                var prepared = ExternalContent.prepare(ext.providerId(), ext.targetId(), ext.scale(), maxWidth);
+                if (prepared.isPresent()) {
+                    out.add(new FlowPiece.ExternalPiece(prepared.get(), effHover, effClick));
+                } else {
+                    flattenInlines(ext.fallback(), inheritedTokenStyle, effHover, effClick, maxWidth, font, theme,
+                            defaultColor, textScale, out);
                 }
             } else if (node instanceof InlineNode.Group group) {
                 HoverAttachment effHover = group.hover() != null ? group.hover() : inheritedHover;
@@ -575,36 +601,41 @@ public final class DocumentLayoutEngine {
         int lineH = Math.max(BASE_LINE_HEIGHT, Math.round(BASE_LINE_HEIGHT * textScale));
         int i = 0;
         while (i < text.length()) {
-            char c = text.charAt(i);
+            int c = text.codePointAt(i);
             if (c == '\n') {
                 out.add(FlowPiece.LineBreakPiece.INSTANCE);
-                i++;
+                i += Character.charCount(c);
                 continue;
             }
             if (Character.isWhitespace(c)) {
                 int w = Math.max(2, font.measureWidth(" ", style, theme, textScale));
                 out.add(new FlowPiece.TextPiece(" ", w, lineH, style, color, textScale, hover, click));
-                i++;
+                i += Character.charCount(c);
                 continue;
             }
             if (isCjkOrBreakable(c)) {
-                String ch = String.valueOf(c);
+                String ch = new String(Character.toChars(c));
                 int w = Math.max(1, font.measureWidth(ch, style, theme, textScale));
                 out.add(new FlowPiece.TextPiece(ch, w, lineH, style, color, textScale, hover, click));
-                i++;
+                i += Character.charCount(c);
                 continue;
             }
             int start = i;
-            while (i < text.length() && !Character.isWhitespace(text.charAt(i)) && !isCjkOrBreakable(text.charAt(i))) {
-                i++;
+            while (i < text.length()) {
+                int codePoint = text.codePointAt(i);
+                if (Character.isWhitespace(codePoint) || isCjkOrBreakable(codePoint)) {
+                    break;
+                }
+                i += Character.charCount(codePoint);
             }
             String word = text.substring(start, i);
             int w = font.measureWidth(word, style, theme, textScale);
             if (w <= maxWidth) {
                 out.add(new FlowPiece.TextPiece(word, Math.max(1, w), lineH, style, color, textScale, hover, click));
             } else {
-                for (int k = 0; k < word.length(); k++) {
-                    String ch = String.valueOf(word.charAt(k));
+                var pieces = GRAPHEME.matcher(word);
+                while (pieces.find()) {
+                    String ch = pieces.group();
                     int cw = Math.max(1, font.measureWidth(ch, style, theme, textScale));
                     out.add(new FlowPiece.TextPiece(ch, cw, lineH, style, color, textScale, hover, click));
                 }
@@ -649,15 +680,7 @@ public final class DocumentLayoutEngine {
         hits.add(new RenderTree.HitRegion(x, y, w, h, hover, click));
     }
 
-    private static boolean isClosingPunctuation(FlowPiece piece) {
-        if (!(piece instanceof FlowPiece.TextPiece tp) || tp.text().length() != 1) {
-            return false;
-        }
-        char c = tp.text().charAt(0);
-        return "。，、；：！？）》】」』.,;:!?)".indexOf(c) >= 0;
-    }
-
-    private static boolean isCjkOrBreakable(char c) {
+    private static boolean isCjkOrBreakable(int c) {
         Character.UnicodeBlock block = Character.UnicodeBlock.of(c);
         return block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS
                 || block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A

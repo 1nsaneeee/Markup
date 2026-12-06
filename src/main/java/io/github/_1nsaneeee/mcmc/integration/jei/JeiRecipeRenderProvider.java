@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.integration.jei;
 
 import io.github._1nsaneeee.mcmc.render.RecipeRenderProvider;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import mezz.jei.api.constants.VanillaTypes;
@@ -38,6 +39,7 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
         this.runtime = runtime;
         this.layoutCache.clear();
         this.lastTickedGameTime.clear();
+        ExternalContent.invalidate();
     }
 
     public void clearCache() {
@@ -92,12 +94,15 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
         drawable.setPosition(insetX, insetY);
 
         graphics.pose().pushPose();
-        graphics.pose().translate(x, y, 0);
-        if (Math.abs(scale - 1.0f) >= 0.01f) {
-            graphics.pose().scale(scale, scale, 1.0f);
+        try {
+            graphics.pose().translate(x, y, 0);
+            if (Math.abs(scale - 1.0f) >= 0.01f) {
+                graphics.pose().scale(scale, scale, 1.0f);
+            }
+            drawable.drawRecipe(graphics, -10000, -10000);
+        } finally {
+            graphics.pose().popPose();
         }
-        drawable.drawRecipe(graphics, -10000, -10000);
-        graphics.pose().popPose();
 
         // Export slot hit boxes aligned with inset + scale so tooltips & R/U/Bookmark match visually
         if (outSlotHits != null) {

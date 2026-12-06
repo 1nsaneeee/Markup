@@ -6,6 +6,7 @@ import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
@@ -16,8 +17,18 @@ import java.util.Optional;
 public record McmcTooltipData(
         DocumentTheme theme,
         TextRenderBackend backend,
-        RenderTree tree
+        RenderTree tree,
+        ItemStack contextStack
 ) implements TooltipComponent {
+    public McmcTooltipData(DocumentTheme theme, TextRenderBackend backend, RenderTree tree) {
+        this(theme, backend, tree, null);
+    }
+
+    /** Attach only to an emitted card. Cached layouts never hold an ItemStack. */
+    McmcTooltipData withStack(ItemStack stack) {
+        return new McmcTooltipData(theme, backend, tree, stack);
+    }
+
     static Optional<McmcTooltipData> prepare(
             Document document, DocumentTheme theme, TextRenderBackend backend, int maxWidth, int maxHeight
     ) {
@@ -25,7 +36,10 @@ public record McmcTooltipData(
             return Optional.empty();
         }
         RenderTree tree = DocumentLayoutEngine.layout(document, maxWidth, backend, theme);
-        if (tree.ops().isEmpty() || tree.totalHeight() <= 0 || tree.totalHeight() + 2 > maxHeight) {
+        // Allow up to 8px tolerance for hanging CJK/closing punctuation at line ends.
+        int contentW = tree.contentWidth(backend, theme);
+        if (contentW > maxWidth + 8 || tree.totalHeight() + 2 > maxHeight
+                || !tree.hasVisibleContent()) {
             return Optional.empty();
         }
         return Optional.of(new McmcTooltipData(theme, backend, tree));

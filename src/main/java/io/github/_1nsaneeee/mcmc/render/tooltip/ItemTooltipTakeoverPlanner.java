@@ -9,6 +9,11 @@ final class ItemTooltipTakeoverPlanner {
     private ItemTooltipTakeoverPlanner() {
     }
 
+    static boolean shouldSkipVanillaAttributes(ItemTooltipBindings.BindingEntry binding, RenderTree tree, boolean shiftDown) {
+        return binding != null && binding.mode() == ItemTooltipBindings.Mode.REPLACE_ATTRIBUTES
+                && plan(binding, tree, shiftDown) == Decision.APPEND_CARD;
+    }
+
     static Decision plan(ItemTooltipBindings.BindingEntry binding, RenderTree tree, boolean shiftDown) {
         if (binding == null || tree == null || tree.ops().isEmpty() || tree.totalHeight() <= 0) {
             return Decision.PASS_THROUGH;

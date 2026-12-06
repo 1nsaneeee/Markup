@@ -5,6 +5,7 @@ import io.github._1nsaneeee.mcmc.document.diagnostic.SourceSpan;
 
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +29,16 @@ public final class VariableResolver {
             SourceSpan span,
             Consumer<Diagnostic> diagnostics
     ) {
+        return resolveSingleExpression(raw, documentNamespace, expression -> store.resolve(documentNamespace, expression), span, diagnostics);
+    }
+
+    public static Optional<TypedValue> resolveSingleExpression(
+            String raw,
+            String documentNamespace,
+            Function<String, Optional<TypedValue>> lookup,
+            SourceSpan span,
+            Consumer<Diagnostic> diagnostics
+    ) {
         if (raw == null) {
             return Optional.empty();
         }
@@ -37,7 +48,7 @@ public final class VariableResolver {
             return Optional.empty();
         }
         String expr = m.group(1);
-        Optional<TypedValue> val = store.resolve(documentNamespace, expr);
+        Optional<TypedValue> val = lookup.apply(expr);
         if (val.isEmpty()) {
             diagnostics.accept(Diagnostic.warn(
                     "UNDEFINED_VARIABLE",
@@ -62,6 +73,16 @@ public final class VariableResolver {
             SourceSpan span,
             Consumer<Diagnostic> diagnostics
     ) {
+        return interpolateText(text, documentNamespace, expression -> store.resolve(documentNamespace, expression), span, diagnostics);
+    }
+
+    public static String interpolateText(
+            String text,
+            String documentNamespace,
+            Function<String, Optional<TypedValue>> lookup,
+            SourceSpan span,
+            Consumer<Diagnostic> diagnostics
+    ) {
         if (text == null || !text.contains("{{")) {
             return text;
         }
@@ -69,7 +90,7 @@ public final class VariableResolver {
         StringBuilder sb = new StringBuilder(text.length());
         while (m.find()) {
             String expr = m.group(1);
-            Optional<TypedValue> val = store.resolve(documentNamespace, expr);
+            Optional<TypedValue> val = lookup.apply(expr);
             String replacement;
             if (val.isPresent()) {
                 replacement = val.get().asDisplayString();

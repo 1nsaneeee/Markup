@@ -6,6 +6,7 @@ import dev.emi.emi.api.EmiRegistry;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.interaction.ItemInteractionHandler;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import net.minecraft.client.Minecraft;
 
 @EmiEntrypoint
@@ -22,6 +23,7 @@ public final class McmcEmiPlugin implements EmiPlugin {
                 registered = true;
                 McmcMod.LOGGER.info("MCMC EMI integration active (R/U/Favorite + EMI recipe renderer enabled).");
             }
+            ExternalContent.invalidate();
         });
     }
 }

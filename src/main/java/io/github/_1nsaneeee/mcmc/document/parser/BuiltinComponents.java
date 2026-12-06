@@ -2,6 +2,7 @@ package io.github._1nsaneeee.mcmc.document.parser;
 
 import io.github._1nsaneeee.mcmc.api.CompileContext;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
+import io.github._1nsaneeee.mcmc.data.ItemContextData;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.data.VariableResolver;
 import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
@@ -19,6 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.text.NumberFormat;
+import java.math.BigDecimal;
 
 /**
  * Registers built-in atomic primitives, orthogonal property handlers, and higher-level components
@@ -48,6 +51,7 @@ public final class BuiltinComponents {
         registry.registerBlock("Column", BuiltinComponents::createColumn);
         registry.registerBlock("Grid", BuiltinComponents::createGrid);
         registry.registerBlock("StatList", BuiltinComponents::createStatList);
+        registry.registerBlock("ItemModifiers", BuiltinComponents::createItemModifiers);
         registry.registerBlock("Stats", BuiltinComponents::createStatList);
         registry.registerBlock("Image", BuiltinComponents::createBlockImage);
 
@@ -130,7 +134,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(BlockNode.Flex.row(gap, children));
+        return Optional.of(withBlockProperties(BlockNode.Flex.row(gap, children), el, ctx));
     }
 
     private static Optional<BlockNode> createColumn(TagNode.Element el, CompileContext ctx) {
@@ -139,7 +143,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(BlockNode.Flex.column(gap, children));
+        return Optional.of(withBlockProperties(BlockNode.Flex.column(gap, children), el, ctx));
     }
 
     private static Optional<BlockNode> createGrid(TagNode.Element el, CompileContext ctx) {
@@ -149,7 +153,7 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(BlockNode.Grid.simple(cols, gap, children));
+        return Optional.of(withBlockProperties(BlockNode.Grid.simple(cols, gap, children), el, ctx));
     }
 
     /**
@@ -159,13 +163,14 @@ public final class BuiltinComponents {
     private static Optional<BlockNode> createStatList(TagNode.Element el, CompileContext ctx) {
         int cols = clampInt(parsePositiveIntStrict(el.attr("cols"), 1, el.span(), ctx), 1, 4);
         int gap = clampInt(parsePositiveOrZeroInt(el.attr("gap"), cols > 1 ? 6 : 2, el.span(), ctx), 0, 24);
-        String raw = el.rawInnerText();
+        String raw = el.bodyWithoutFallback();
         if (raw == null || raw.isBlank()) {
             return Optional.empty();
         }
         List<BlockNode> items = new ArrayList<>();
-        for (String line : raw.replace("\r\n", "\n").split("\n")) {
-            String trimmed = line.trim();
+        String[] lines = raw.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String trimmed = lines[i].trim();
             if (trimmed.isEmpty()) {
                 continue;
             }
@@ -175,16 +180,49 @@ public final class BuiltinComponents {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            List<BlockNode> parsed = ctx.parseBlocks(trimmed, el.span().startLine());
+            List<BlockNode> parsed = ctx.parseBlocks(trimmed, el.bodyStartLine() + i);
             items.addAll(parsed);
         }
         if (items.isEmpty()) {
             return Optional.empty();
         }
-        if (cols > 1) {
-            return Optional.of(BlockNode.Grid.simple(cols, gap, items));
+        BlockNode layout = cols > 1 ? BlockNode.Grid.simple(cols, gap, items) : BlockNode.Flex.column(gap, items);
+        return Optional.of(withBlockProperties(layout, el, ctx));
+    }
+
+    private static BlockNode withBlockProperties(BlockNode node, TagNode.Element el, CompileContext ctx) {
+        NodeAttachments attachments = ctx.resolveProperties(el);
+        if (attachments.hover() == null && attachments.click() == null) {
+            return node;
         }
-        return Optional.of(BlockNode.Flex.column(gap, items));
+        return new BlockNode.Box(BoxStyle.PLAIN, List.of(node), attachments.hover(), attachments.click());
+    }
+
+    private static Optional<BlockNode> createItemModifiers(TagNode.Element el, CompileContext ctx) {
+        var modifiers = ctx.resolveTypedAttr("{{ item.modifiers }}", el.span()).orElse(null);
+        if (!(modifiers instanceof ItemContextData.ModifierList list)) {
+            return Optional.empty();
+        }
+        String slot = resolveStr(el.attr("slot"), "mainhand", el.span(), ctx);
+        List<BlockNode> rows = new ArrayList<>();
+        for (var entry : list.entries()) {
+            if (!entry.appliesTo(slot)) {
+                continue;
+            }
+            String label = entry.translationKey() ? ctx.translate(entry.displayKey()) : entry.displayKey();
+            BigDecimal amount = BigDecimal.valueOf(entry.amount());
+            String suffix = switch (entry.operation()) {
+                case ADD_VALUE -> "";
+                case ADD_MULTIPLIED_BASE -> "% " + ctx.translate("mcmc.modifier.of_base");
+                case ADD_MULTIPLIED_TOTAL -> "% " + ctx.translate("mcmc.modifier.of_total");
+            };
+            if (entry.operation() != ItemContextData.Operation.ADD_VALUE) {
+                amount = amount.movePointRight(2);
+            }
+            String signed = (amount.signum() > 0 ? "+" : "") + amount.stripTrailingZeros().toPlainString();
+            rows.add(BlockNode.Flow.paragraph(List.of(new InlineNode.TextSpan(label + ": " + signed + suffix, TextStyle.PLAIN))));
+        }
+        return rows.isEmpty() ? Optional.empty() : Optional.of(withBlockProperties(BlockNode.Flex.column(2, rows), el, ctx));
     }
 
     private static Optional<BlockNode> createBlockImage(TagNode.Element el, CompileContext ctx) {
@@ -208,7 +246,10 @@ public final class BuiltinComponents {
         }
         float scale = parseScale(el.attr("scale"), 1.0f, 0.4f, 2.5f, el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new BlockNode.External("recipe", id, scale, att.hover(), att.click()));
+        TagNode.Element fallback = el.findDirectChild("Fallback");
+        List<BlockNode> fallbackBlocks = fallback == null ? List.of()
+                : ctx.parseBlocks(fallback.rawInnerText(), fallback.bodyStartLine());
+        return Optional.of(new BlockNode.External("recipe", id, scale, att.hover(), att.click(), fallbackBlocks));
     }
 
     private static Optional<BlockNode> createBlockTooltip(TagNode.Element el, CompileContext ctx) {
@@ -217,12 +258,16 @@ public final class BuiltinComponents {
     }
 
     private static Optional<InlineNode> createInlineItem(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
-        String id = resolveResourceIdAttr(el.attr("id"), el.span(), ctx);
+        boolean self = "true".equalsIgnoreCase(el.attr("self")) || InlineNode.Item.SELF.equals(el.attr("id"));
+        if (self && ctx.resolveTypedAttr("{{ item.id }}", el.span()).isEmpty()) {
+            return Optional.empty();
+        }
+        String id = self ? InlineNode.Item.SELF : resolveResourceIdAttr(el.attr("id"), el.span(), ctx);
         if (id == null) {
             ctx.report(Diagnostic.warn("INVALID_ITEM_ID", "<Item> requires a valid resource id.", el.span()));
             return Optional.empty();
         }
-        if (!ctx.isKnownItemId(id)) {
+        if (!self && !ctx.isKnownItemId(id)) {
             ctx.report(Diagnostic.warn("UNKNOWN_ITEM_ID", "Item '" + id + "' is not registered.", el.span()));
             return Optional.empty();
         }
@@ -266,7 +311,10 @@ public final class BuiltinComponents {
         }
         float scale = parseScale(el.attr("scale"), 0.75f, 0.4f, 2.5f, el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
-        return Optional.of(new InlineNode.External("recipe", id, scale, att.hover(), att.click()));
+        TagNode.Element fallback = el.findDirectChild("Fallback");
+        List<InlineNode> fallbackInlines = fallback == null ? List.of()
+                : ctx.parseInlines(fallback.rawInnerText(), fallback.bodyStartLine(), inherited);
+        return Optional.of(new InlineNode.External("recipe", id, scale, att.hover(), att.click(), fallbackInlines));
     }
 
     private static Optional<InlineNode> createInlineSpan(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -330,20 +378,29 @@ public final class BuiltinComponents {
         String tokenId = resolveStr(el.attr("token"), resolveStr(el.attr("id"), "", el.span(), ctx), el.span(), ctx).trim();
         String rawVal = el.attr("value");
         String displayValue;
+        TypedValue value = null;
         if (rawVal == null || rawVal.isBlank()) {
             displayValue = "?";
             ctx.report(Diagnostic.warn("MISSING_STAT_VALUE", "<Stat> requires a 'value' attribute.", el.span()));
         } else if (VariableResolver.isSinglePlaceholder(rawVal)) {
-            Optional<TypedValue> tv = ctx.resolveTypedAttr(rawVal, el.span());
-            displayValue = tv.map(TypedValue::asDisplayString).orElse("?");
+            value = ctx.resolveTypedAttr(rawVal, el.span()).orElse(null);
+            displayValue = value == null ? "?" : value.asDisplayString();
         } else {
             displayValue = ctx.resolveStringAttr(rawVal, el.span());
+        }
+        String format = resolveStr(el.attr("format"), "plain", el.span(), ctx);
+        if (!format.equals("plain")) {
+            displayValue = formatStat(displayValue, value, format, el, ctx);
+            if (displayValue == null) {
+                return Optional.empty();
+            }
         }
 
         Optional<SemanticToken> tokenOpt = ctx.resolveSemanticToken(tokenId);
         String styleName = "";
         String unit = resolveStr(el.attr("unit"), "", el.span(), ctx);
         String label = resolveStr(el.attr("label"), "", el.span(), ctx);
+        String labelKey = resolveStr(el.attr("labelKey"), "", el.span(), ctx);
         NodeAttachments att = ctx.resolveProperties(el);
         HoverAttachment hover = att.hover();
 
@@ -354,13 +411,19 @@ public final class BuiltinComponents {
                 unit = token.unit();
             }
             if (label.isBlank()) {
-                label = token.label();
+                label = token.label().isBlank() ? "" : ctx.translate(token.label());
             }
             if (hover == null && token.tooltip() != null && !token.tooltip().isBlank()) {
                 hover = new HoverAttachment.TextTooltip(token.tooltip());
             }
         } else if (!tokenId.isBlank()) {
             ctx.report(Diagnostic.warn("UNKNOWN_SEMANTIC_TOKEN", "Semantic token '" + tokenId + "' is not defined; rendering stat value plainly.", el.span()));
+        }
+        if (!labelKey.isBlank()) {
+            String translated = ctx.translate(labelKey);
+            if (!translated.equals(labelKey) || label.isBlank()) {
+                label = translated;
+            }
         }
 
         boolean showLabel = "true".equalsIgnoreCase(resolveStr(el.attr("showLabel"), "false", el.span(), ctx));
@@ -377,8 +440,35 @@ public final class BuiltinComponents {
         if (!styleName.isBlank()) {
             composed.add(new InlineNode.Graphic("theme:" + styleName, 9, 9, styleName, null, null));
         }
-        composed.add(new InlineNode.TextSpan(sb.toString(), TextStyle.PLAIN));
+        composed.add(new InlineNode.TextSpan(sb.toString(), inherited));
         return Optional.of(new InlineNode.Group(composed, styleName.isBlank() ? null : styleName, hover, att.click()));
+    }
+
+    private static String formatStat(String literal, TypedValue value, String format, TagNode.Element el, CompileContext ctx) {
+        NumberFormat formatter = switch (format) {
+            case "number" -> NumberFormat.getNumberInstance(ctx.locale());
+            case "integer" -> NumberFormat.getIntegerInstance(ctx.locale());
+            case "percent" -> NumberFormat.getPercentInstance(ctx.locale());
+            default -> null;
+        };
+        if (formatter == null) {
+            ctx.report(Diagnostic.warn("INVALID_STAT_FORMAT", "Unknown Stat format '" + format + "'.", el.span()));
+            return null;
+        }
+        try {
+            if (value instanceof TypedValue.IntVal integer) {
+                return formatter.format(integer.value());
+            }
+            double number = value instanceof TypedValue.DecimalVal decimal ? decimal.value()
+                    : value == null ? Double.parseDouble(literal.trim()) : Double.NaN;
+            if (Double.isFinite(number)) {
+                return formatter.format(number);
+            }
+        } catch (NumberFormatException ignored) {
+            // Non-numeric values use the component's fallback.
+        }
+        ctx.report(Diagnostic.warn("INVALID_STAT_NUMBER", "Stat format '" + format + "' requires a number.", el.span()));
+        return null;
     }
 
     private static Optional<InlineNode> createInlineImage(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
@@ -401,7 +491,7 @@ public final class BuiltinComponents {
         if (triggerEl != null && contentEl != null) {
             triggerNodes = triggerEl.children();
             List<BlockNode> contentBlocks = contentEl.rawInnerText() != null && !contentEl.rawInnerText().isBlank()
-                    ? ctx.parseBlocks(contentEl.rawInnerText(), contentEl.span().startLine())
+                    ? ctx.parseBlocks(contentEl.rawInnerText(), contentEl.bodyStartLine())
                     : ctx.compileTagChildrenAsBlocks(contentEl.children());
             if (contentBlocks.isEmpty()) {
                 return Optional.empty();
@@ -426,8 +516,9 @@ public final class BuiltinComponents {
     }
 
     private static List<BlockNode> compileContainerBlocks(TagNode.Element el, CompileContext ctx) {
-        if (el.rawInnerText() != null && !el.rawInnerText().isBlank() && el.findDirectChild("Fallback") == null) {
-            return ctx.parseBlocks(el.rawInnerText(), el.span().startLine());
+        String body = el.bodyWithoutFallback();
+        if (body != null) {
+            return ctx.parseBlocks(body, el.bodyStartLine());
         }
         return ctx.compileTagChildrenAsBlocks(stripFallbackChildren(el.children()));
     }

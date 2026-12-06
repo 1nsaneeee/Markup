@@ -26,7 +26,7 @@ public final class ClientRecipeProbe {
 
     public static Optional<RecipePreview> lookup(ResourceLocation recipeId) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) {
+        if (mc == null || mc.level == null) {
             return Optional.empty();
         }
         RecipeManager manager = mc.level.getRecipeManager();

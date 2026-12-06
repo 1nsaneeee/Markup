@@ -157,4 +157,17 @@ class DataTokenThemeTest {
         assertNotNull(themes.get("pack:cycleA"));
         assertNotNull(themes.get("pack:cycleB"));
     }
+
+    @Test
+    void canFormatNumericStatsAndFallBackOnNonNumericValues() {
+        var doc = createParser().parse("""
+                <Stat label="Charge" showLabel="true" value="0.5" format="percent" />
+
+                <Stat value="high" format="number"><Fallback>Unknown charge</Fallback></Stat>
+                """, "examplepack");
+        assertTrue(doc.blocks().getFirst().toString().contains("Charge 50%"));
+        assertTrue(doc.blocks().getLast().toString().contains("Unknown charge"));
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> d.code().equals("INVALID_STAT_NUMBER")));
+    }
+
 }

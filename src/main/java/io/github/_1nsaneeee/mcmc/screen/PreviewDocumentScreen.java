@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.screen;
 
 import io.github._1nsaneeee.mcmc.document.ir.Document;
+import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
@@ -10,6 +11,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -19,17 +21,24 @@ import java.util.Optional;
  */
 public final class PreviewDocumentScreen extends Screen {
     private final DocumentView documentView = new DocumentView();
+    private final Map<String, TypedValue> itemVariables;
     private String currentDocId;
     private int loadedGeneration = -1;
-    private int themeIndex = 0;
+    private String themeId;
 
     public PreviewDocumentScreen() {
-        this("mcmc:demo");
+        this("local:demo");
     }
 
     public PreviewDocumentScreen(String docId) {
+        this(docId, Map.of(), null);
+    }
+
+    public PreviewDocumentScreen(String docId, Map<String, TypedValue> itemVariables, String themeId) {
         super(Component.translatable("screen.mcmc.probe.title"));
-        this.currentDocId = (docId == null || docId.isBlank()) ? "mcmc:demo" : docId.trim();
+        this.currentDocId = (docId == null || docId.isBlank()) ? "local:demo" : docId.trim();
+        this.itemVariables = Map.copyOf(itemVariables);
+        this.themeId = themeId;
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
         reloadCurrentDocument();
     }
@@ -45,23 +54,19 @@ public final class PreviewDocumentScreen extends Screen {
     private void reloadCurrentDocument() {
         McmcResourceManager rm = McmcResourceManager.INSTANCE;
         this.loadedGeneration = rm.reloadGeneration();
-        Optional<Document> docOpt = rm.loadDocument(this.currentDocId);
+        Optional<Document> docOpt = rm.loadDocument(this.currentDocId, this.itemVariables);
         if (docOpt.isPresent()) {
             this.documentView.setDocument(docOpt.get());
         } else {
             String missingMd = "# 文档未找到\n\n未能从资源包加载 `" + this.currentDocId + "`。\n\n"
                     + "请检查 `assets/<namespace>/mcmc/documents/<lang>/<path>.md` 是否存在，然后按 `F3+T` 重载。\n\n"
-                    + "<Link to=\"mcmc:demo\">← 返回默认示例页</Link>";
+                     + "<Link to=\"local:demo\">← 返回默认示例页</Link>";
             this.documentView.setDocument(rm.compileSource(missingMd, "mcmc"));
         }
     }
 
     private DocumentTheme currentTheme() {
-        List<DocumentTheme> themes = McmcResourceManager.INSTANCE.availableThemes();
-        if (themes.isEmpty()) {
-            return DocumentTheme.VANILLA;
-        }
-        return themes.get(Math.floorMod(this.themeIndex, themes.size()));
+        return McmcResourceManager.INSTANCE.getTheme(this.themeId);
     }
 
     @Override
@@ -70,14 +75,15 @@ public final class PreviewDocumentScreen extends Screen {
         this.documentView.setTheme(currentTheme());
         int btnY = this.height - 28;
         this.addRenderableWidget(
-                Button.builder(Component.literal("主题: " + currentTheme().id()), btn -> {
+                Button.builder(Component.translatable("mcmc.preview.theme", currentTheme().id()), btn -> {
                             List<DocumentTheme> themes = McmcResourceManager.INSTANCE.availableThemes();
                             if (!themes.isEmpty()) {
-                                this.themeIndex = (this.themeIndex + 1) % themes.size();
+                                int nextIndex = (themes.indexOf(currentTheme()) + 1) % themes.size();
+                                this.themeId = themes.get(nextIndex).id();
                             }
                             DocumentTheme next = currentTheme();
                             this.documentView.setTheme(next);
-                            btn.setMessage(Component.literal("主题: " + next.id()));
+                            btn.setMessage(Component.translatable("mcmc.preview.theme", next.id()));
                         })
                         .bounds(this.width / 2 - 134, btnY, 150, 20)
                         .build()

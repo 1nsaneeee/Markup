@@ -7,12 +7,14 @@ import io.github._1nsaneeee.mcmc.data.VariableStore;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
 import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -25,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,8 +35,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -48,23 +51,16 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     public static final McmcResourceManager INSTANCE = new McmcResourceManager();
     public static final String LOCAL_NAMESPACE = "local";
     private static final Pattern LANG_PREFIX_PATTERN = Pattern.compile("^[a-z]{2}_[a-z]{2}/");
+    private static final int MAX_COMPILED_DOCUMENTS = 256;
+    private static final int MAX_RESOURCE_BYTES = 1_048_576;
 
     private final ComponentRegistry componentRegistry = BuiltinComponents.createDefaultRegistry();
-    private final AtomicInteger reloadGeneration = new AtomicInteger(0);
-
-    private volatile VariableStore variableStore = VariableStore.EMPTY;
-    private volatile SemanticTokenRegistry tokenRegistry = SemanticTokenRegistry.EMPTY;
-    private volatile FtbQuestsBindings ftbQuestsBindings = FtbQuestsBindings.EMPTY;
-    private volatile PatchouliBindings patchouliBindings = PatchouliBindings.EMPTY;
-    private volatile GuideMeBindings guideMeBindings = GuideMeBindings.EMPTY;
-    private volatile ItemTooltipBindings itemTooltipBindings = ItemTooltipBindings.EMPTY;
-    private volatile Map<String, DocumentTheme> themes = Map.of(
-            DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA,
-            DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST
+    private volatile Snapshot snapshot = new Snapshot(
+            0, VariableStore.EMPTY, SemanticTokenRegistry.EMPTY,
+            FtbQuestsBindings.EMPTY, PatchouliBindings.EMPTY, GuideMeBindings.EMPTY, ItemTooltipBindings.EMPTY,
+            Map.of(DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA, DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST),
+            Map.of(), Map.of(), new LinkedHashMap<>(16, 0.75f, true)
     );
-    // key: "<ns>:<relativePathUnderDocuments>" (e.g. "mcmc:zh_cn/demo", "local:steam") -> raw markdown
-    private volatile Map<String, String> rawDocuments = Map.of();
-    private final Map<String, Document> compiledCache = new ConcurrentHashMap<>();
 
     private McmcResourceManager() {
     }
@@ -74,42 +70,39 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     public int reloadGeneration() {
-        return reloadGeneration.get();
+        return snapshot.generation();
     }
 
     public VariableStore variableStore() {
-        return variableStore;
+        return snapshot.variables();
     }
 
     public SemanticTokenRegistry tokenRegistry() {
-        return tokenRegistry;
+        return snapshot.tokens();
     }
 
     public FtbQuestsBindings ftbQuestsBindings() {
-        return ftbQuestsBindings;
+        return snapshot.ftbQuests();
     }
 
     public PatchouliBindings patchouliBindings() {
-        return patchouliBindings;
+        return snapshot.patchouli();
     }
 
     public GuideMeBindings guideMeBindings() {
-        return guideMeBindings;
+        return snapshot.guideMe();
     }
 
     public ItemTooltipBindings itemTooltipBindings() {
-        return itemTooltipBindings;
+        return snapshot.itemTooltips();
     }
 
     public List<DocumentTheme> availableThemes() {
-        return new ArrayList<>(themes.values());
+        return snapshot.themes().values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
     }
 
     public DocumentTheme getTheme(String themeId) {
-        if (themeId == null || themeId.isBlank()) {
-            return DocumentTheme.VANILLA;
-        }
-        return themes.getOrDefault(themeId.trim(), DocumentTheme.VANILLA);
+        return snapshot.theme(themeId);
     }
 
     /**
@@ -117,7 +110,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
      */
     public List<String> listAvailableDocumentIds() {
         Set<String> ids = new TreeSet<>();
-        for (String key : rawDocuments.keySet()) {
+        for (String key : snapshot.documents().keySet()) {
             int colon = key.indexOf(':');
             if (colon <= 0) {
                 continue;
@@ -140,6 +133,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Map<String, SemanticToken> loadedTokens = new LinkedHashMap<>();
         Map<String, String> rawThemeJsons = new LinkedHashMap<>();
         Map<String, String> loadedDocs = new LinkedHashMap<>();
+        Map<String, String> loadedTemplates = new LinkedHashMap<>();
         Map<String, FtbQuestsBindings.BindingEntry> loadedBindings = new LinkedHashMap<>();
         Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings = new LinkedHashMap<>();
         Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings = new LinkedHashMap<>();
@@ -147,28 +141,33 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
         // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
         loadFromResourcePacks(resourceManager, globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
+        for (var entry : resourceManager.listResources("mcmc/templates", rl -> rl.getPath().endsWith(".md")).entrySet()) {
+            var resourceId = entry.getKey();
+            String path = stripPrefixAndSuffix(resourceId.getPath(), "mcmc/templates/", ".md");
+            readUtf8(entry.getValue()).ifPresent(md -> loadedTemplates.put(resourceId.getNamespace() + ":" + path, md));
+        }
 
         // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
-        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
+        loadFromConfigDirectory(globalsByNs, loadedTokens, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
+                loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
 
-        this.variableStore = new VariableStore(globalsByNs);
-        this.tokenRegistry = new SemanticTokenRegistry(loadedTokens);
-        this.themes = ThemeJsonLoader.loadAll(rawThemeJsons);
-        this.rawDocuments = Map.copyOf(loadedDocs);
-        this.ftbQuestsBindings = new FtbQuestsBindings(loadedBindings);
-        this.patchouliBindings = new PatchouliBindings(loadedPatchouliBindings);
-        this.guideMeBindings = new GuideMeBindings(loadedGuideMeBindings);
-        this.itemTooltipBindings = new ItemTooltipBindings(loadedItemTooltipBindings);
-        this.compiledCache.clear();
-        int gen = this.reloadGeneration.incrementAndGet();
+        Snapshot next = new Snapshot(
+                this.snapshot.generation() + 1, new VariableStore(globalsByNs), new SemanticTokenRegistry(loadedTokens),
+                new FtbQuestsBindings(loadedBindings), new PatchouliBindings(loadedPatchouliBindings),
+                new GuideMeBindings(loadedGuideMeBindings), new ItemTooltipBindings(loadedItemTooltipBindings),
+                Map.copyOf(ThemeJsonLoader.loadAll(rawThemeJsons)), Map.copyOf(loadedDocs), Map.copyOf(loadedTemplates),
+                new LinkedHashMap<>(16, 0.75f, true)
+        );
+        this.snapshot = next;
+        ExternalContent.invalidate();
 
         McmcMod.LOGGER.info(
                 "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tokens={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}, itemTooltips={}",
-                gen,
+                next.generation(),
                 loadedDocs.size(),
                 globalsByNs.size(),
                 loadedTokens.size(),
-                this.themes.size(),
+                next.themes().size(),
                 loadedBindings.size(),
                 loadedPatchouliBindings.size(),
                 loadedGuideMeBindings.size(),
@@ -257,11 +256,12 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/tooltips.json")).entrySet()) {
+        var tooltipResources = resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/tooltips.json"));
+        for (var entry : tooltipResources.entrySet().stream().sorted(Comparator.comparing(e -> e.getKey().toString())).toList()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
-                    loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(rl.getNamespace(), json));
+                    loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(rl.getNamespace(), rl.toString(), json));
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse MCMC tooltip bindings at {}: {}", rl, ex.getMessage());
                 }
@@ -274,6 +274,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, SemanticToken> loadedTokens,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
+            Map<String, String> loadedTemplates,
             Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
             Map<String, PatchouliBindings.BindingEntry> loadedPatchouliBindings,
             Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings,
@@ -336,6 +337,14 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
+        Path templatesDir = root.resolve("templates");
+        if (Files.isDirectory(templatesDir)) {
+            walkFiles(templatesDir, ".md").forEach(file -> {
+                String rel = normalizeRel(templatesDir, file, ".md");
+                readFileUtf8(file).ifPresent(md -> loadedTemplates.put(LOCAL_NAMESPACE + ":" + rel, md));
+            });
+        }
+
         // config/mcmc/bindings/ftbquests.json
         Path bindingsFile = root.resolve("bindings").resolve("ftbquests.json");
         if (Files.isRegularFile(bindingsFile)) {
@@ -377,7 +386,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         if (Files.isRegularFile(tooltipsBindingsFile)) {
             readFileUtf8(tooltipsBindingsFile).ifPresent(json -> {
                 try {
-                    loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(LOCAL_NAMESPACE, json));
+                    loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(LOCAL_NAMESPACE, tooltipsBindingsFile.toString(), json));
                 } catch (Exception ex) {
                     McmcMod.LOGGER.warn("Failed to parse {}: {}", tooltipsBindingsFile, ex.getMessage());
                 }
@@ -394,6 +403,38 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     public Optional<Document> loadDocument(String documentId, String defaultNamespace) {
+        return loadDocument(this.snapshot, documentId, defaultNamespace, Map.of());
+    }
+
+    public Optional<Document> loadDocument(String documentId, Map<String, TypedValue> itemVariables) {
+        return loadDocument(this.snapshot, documentId, McmcMod.MOD_ID, itemVariables);
+    }
+
+    public Optional<BoundItemTooltip> loadItemTooltip(String itemId) {
+        return loadItemTooltip(itemId, Map.of());
+    }
+
+    public Optional<BoundItemTooltip> loadItemTooltip(String itemId, Map<String, TypedValue> variables) {
+        return loadItemTooltip(itemId, () -> variables);
+    }
+
+    public Optional<BoundItemTooltip> loadItemTooltip(String itemId, Supplier<Map<String, TypedValue>> variables) {
+        return loadItemTooltip(bindings -> bindings.resolve(itemId), variables);
+    }
+
+    public Optional<BoundItemTooltip> loadItemTooltip(Function<ItemTooltipBindings, Optional<ItemTooltipBindings.BindingEntry>> select,
+                                                      Supplier<Map<String, TypedValue>> variables) {
+        Snapshot current = this.snapshot;
+        return select.apply(current.itemTooltips()).flatMap(binding ->
+                loadDocument(current, binding.resourceId(), binding.namespace(), variables.get()).map(document ->
+                        new BoundItemTooltip(binding, document, current.theme(binding.themeId()), current.generation())));
+    }
+
+    public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {
+    }
+
+    private Optional<Document> loadDocument(Snapshot current, String documentId, String defaultNamespace,
+                                            Map<String, TypedValue> variables) {
         if (documentId == null || documentId.isBlank()) {
             return Optional.empty();
         }
@@ -416,51 +457,73 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         }
 
         String lang = currentClientLanguage();
-        String cacheKey = reloadGeneration.get() + "|" + lang + "|" + ns + ":" + path;
-        Document cached = compiledCache.get(cacheKey);
-        if (cached != null) {
-            return Optional.of(cached);
-        }
-
-        String raw = findRawDocument(ns, path, lang);
+        String id = ns + ":" + path;
+        String raw = findRawDocument(current.documents(), ns, path, lang);
         if (raw == null) {
             return Optional.empty();
         }
 
-        Document compiled = compileSource(raw, ns);
-        compiledCache.put(cacheKey, compiled);
-        return Optional.of(compiled);
-    }
-
-    public Optional<BoundItemTooltip> loadItemTooltip(String itemId) {
-        return itemTooltipBindings().resolve(itemId).flatMap(binding ->
-                loadDocument(binding.resourceId(), binding.namespace()).map(document ->
-                        new BoundItemTooltip(binding, document, getTheme(binding.themeId()), reloadGeneration())));
-    }
-
-    public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {
+        CompilationKey key = new CompilationKey(lang, id, Map.copyOf(variables));
+        Map<CompilationKey, Document> cache = current.compiled();
+        synchronized (cache) {
+            Document compiled = cache.get(key);
+            if (compiled == null) {
+                compiled = compileSource(current, raw, ns, lang, key.variables());
+                cache.put(key, compiled);
+                if (cache.size() > MAX_COMPILED_DOCUMENTS) {
+                    cache.remove(cache.keySet().iterator().next());
+                }
+            }
+            return Optional.of(compiled);
+        }
     }
 
     public Document compileSource(String markdown, String namespace) {
+        return compileSource(this.snapshot, markdown, namespace, currentClientLanguage(), Map.of());
+    }
+
+    private Document compileSource(Snapshot current, String markdown, String namespace, String language,
+                                   Map<String, TypedValue> variables) {
         DocumentParser parser = new DocumentParser(
                 this.componentRegistry,
                 RecipeRenderer::isRegisteredItem,
-                this.variableStore,
-                this.tokenRegistry
+                current.variables(),
+                current.tokens(),
+                id -> {
+                    int separator = id.indexOf(':');
+                    return Optional.ofNullable(findRawDocument(current.templates(), id.substring(0, separator),
+                            id.substring(separator + 1), language));
+                },
+                Locale.forLanguageTag(language.replace('_', '-')),
+                key -> I18n.exists(key) ? I18n.get(key) : key
         );
-        return parser.parse(markdown, namespace);
+        return parser.parse(markdown, namespace, variables);
     }
 
-    private String findRawDocument(String ns, String path, String lang) {
-        String byLang = rawDocuments.get(ns + ":" + lang + "/" + path);
+    private static String findRawDocument(Map<String, String> documents, String ns, String path, String lang) {
+        String byLang = documents.get(ns + ":" + lang + "/" + path);
         if (byLang != null) {
             return byLang;
         }
-        String byEnUs = rawDocuments.get(ns + ":en_us/" + path);
+        String byEnUs = documents.get(ns + ":en_us/" + path);
         if (byEnUs != null) {
             return byEnUs;
         }
-        return rawDocuments.get(ns + ":" + path);
+        return documents.get(ns + ":" + path);
+    }
+
+    private record CompilationKey(String language, String documentId, Map<String, TypedValue> variables) {
+    }
+
+    private record Snapshot(
+            int generation, VariableStore variables, SemanticTokenRegistry tokens,
+            FtbQuestsBindings ftbQuests, PatchouliBindings patchouli, GuideMeBindings guideMe, ItemTooltipBindings itemTooltips,
+            Map<String, DocumentTheme> themes, Map<String, String> documents, Map<String, String> templates,
+            Map<CompilationKey, Document> compiled
+    ) {
+        DocumentTheme theme(String id) {
+            return id == null ? DocumentTheme.VANILLA : themes.getOrDefault(id.trim(), DocumentTheme.VANILLA);
+        }
     }
 
     private static List<Path> walkFiles(Path dir, String suffix) {
@@ -484,8 +547,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     private static Optional<String> readFileUtf8(Path path) {
-        try {
-            return Optional.of(Files.readString(path, StandardCharsets.UTF_8));
+        try (InputStream in = Files.newInputStream(path)) {
+            return Optional.of(readBoundedUtf8(in));
         } catch (IOException ex) {
             McmcMod.LOGGER.warn("Failed to read local MCMC file {}: {}", path, ex.getMessage());
             return Optional.empty();
@@ -505,11 +568,19 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     private static Optional<String> readUtf8(Resource resource) {
         try (InputStream in = resource.open()) {
-            return Optional.of(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            return Optional.of(readBoundedUtf8(in));
         } catch (IOException ex) {
             McmcMod.LOGGER.warn("Failed to read MCMC resource: {}", ex.getMessage());
             return Optional.empty();
         }
+    }
+
+    private static String readBoundedUtf8(InputStream in) throws IOException {
+        byte[] bytes = in.readNBytes(MAX_RESOURCE_BYTES + 1);
+        if (bytes.length > MAX_RESOURCE_BYTES) {
+            throw new IOException("MCMC resource exceeds " + MAX_RESOURCE_BYTES + " bytes");
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private static String stripPrefixAndSuffix(String path, String prefix, String suffix) {

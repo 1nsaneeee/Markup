@@ -118,8 +118,7 @@ public final class PatchouliPageTakeover {
 
         // If the left page spans across both pages, suppress rendering of the right page entirely
         if (isRight && leftPage != null) {
-            Optional<TakeoverSpec> leftSpec = resolveSpec(gui.getEntry(), leftPage, leftIndex);
-            if (leftSpec.isPresent() && leftSpec.get().spanBoth()) {
+            if (isLeftSpanningBoth(gui, leftPage)) {
                 host.right.renderedThisFrame = false;
                 return true;
             }
@@ -135,7 +134,6 @@ public final class PatchouliPageTakeover {
 
         TakeoverSpec spec = specOpt.get();
         PageSlotState slot = isLeft ? host.left : host.right;
-        syncSlot(gui, slot, targetPage, pageIndex, spec);
 
         // GuiBook.drawScreenAfterScale already translated PoseStack by (bookLeft, bookTop),
         // while GuiGraphics.enableScissor and incoming mouseX/mouseY use screen-space coordinates.
@@ -154,6 +152,11 @@ public final class PatchouliPageTakeover {
         graphics.pose().pushPose();
         graphics.pose().translate(-gui.bookLeft, -gui.bookTop, 0);
         try {
+            syncSlot(gui, slot, targetPage, pageIndex, spec);
+            if (!slot.view.hasVisibleContent(drawW - 8)) {
+                slot.renderedThisFrame = false;
+                return false;
+            }
             slot.view.render(graphics, drawX, drawY, drawW, drawH, mouseX, mouseY);
         } catch (Throwable ex) {
             McmcMod.LOGGER.error("MCMC failed to render Patchouli page {}#{}: {}",
@@ -173,8 +176,9 @@ public final class PatchouliPageTakeover {
         if (gui == null || leftPage == null) {
             return false;
         }
-        Optional<TakeoverSpec> leftSpec = resolveSpec(gui.getEntry(), leftPage, gui.getSpread() * 2);
-        return leftSpec.isPresent() && leftSpec.get().spanBoth();
+        EntryHostState host = HOST_STATES.get(gui);
+        return host != null && host.left.boundPage == leftPage && host.left.renderedThisFrame
+                && host.left.spec != null && host.left.spec.spanBoth();
     }
 
     /**
@@ -293,7 +297,7 @@ public final class PatchouliPageTakeover {
         if (!pageChanged && !specChanged && slot.lastReloadGen == gen) {
             return;
         }
-        if (pageChanged) {
+        if (pageChanged || specChanged) {
             slot.activeDocOverride = null;
         }
         slot.boundPage = page;
@@ -316,11 +320,7 @@ public final class PatchouliPageTakeover {
                 ? activeDocOverride
                 : spec.resourceId();
         if (targetRes != null && !targetRes.isBlank()) {
-            return McmcResourceManager.INSTANCE.loadDocument(targetRes)
-                    .orElseGet(() -> McmcResourceManager.INSTANCE.compileSource(
-                            "## Missing MCMC Document\n\nResource `" + targetRes + "` was not found.",
-                            spec.namespace()
-                    ));
+            return McmcResourceManager.INSTANCE.loadDocument(targetRes).orElse(null);
         }
         return McmcResourceManager.INSTANCE.compileSource(
                 spec.inlineMarkdown(),
@@ -352,10 +352,12 @@ public final class PatchouliPageTakeover {
         }
 
         // Navigate in-place to another MCMC document inside this Patchouli page
-        slot.activeDocOverride = trimmed;
-        slot.lastReloadGen = -1;
         if (slot.spec != null) {
-            slot.view.setDocument(resolveDocument(slot.spec, trimmed));
+            Document targetDoc = resolveDocument(slot.spec, trimmed);
+            if (targetDoc != null && !targetDoc.blocks().isEmpty()) {
+                slot.activeDocOverride = trimmed;
+                slot.view.setDocument(targetDoc);
+            }
         }
     }
 

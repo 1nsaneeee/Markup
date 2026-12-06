@@ -7,6 +7,7 @@ import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
 import io.github._1nsaneeee.mcmc.render.McmcCursor;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
@@ -20,6 +21,8 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -41,6 +44,10 @@ public final class McmcClient {
         NeoForge.EVENT_BUS.addListener(this::onScreenRenderPost);
         NeoForge.EVENT_BUS.addListener(this::onScreenClosing);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherTooltipComponents);
+        NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherSkippedAttributes);
+        NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onAddAttributeTooltips);
+        NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent event) -> ExternalContent.invalidate());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ExternalContent.invalidate());
     }
 
     private void onScreenRenderPost(ScreenEvent.Render.Post event) {
@@ -64,6 +71,8 @@ public final class McmcClient {
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(
                 Commands.literal("mcmc")
+                        .then(AuthorCommands.check())
+                        .then(AuthorCommands.tooltip())
                         .then(Commands.literal("preview").executes(ctx -> {
                             openPreview("local:demo");
                             return Command.SINGLE_SUCCESS;

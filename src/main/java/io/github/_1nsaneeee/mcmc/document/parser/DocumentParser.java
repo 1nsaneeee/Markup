@@ -29,7 +29,6 @@ import org.commonmark.ext.gfm.tables.TableCell;
 import org.commonmark.ext.gfm.tables.TableHead;
 import org.commonmark.ext.gfm.tables.TableRow;
 import org.commonmark.ext.gfm.tables.TablesExtension;
-import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BlockQuote;
 import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
@@ -51,16 +50,23 @@ import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Text;
 import org.commonmark.node.ThematicBreak;
+import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
@@ -69,6 +75,7 @@ import java.util.regex.Pattern;
  */
 public final class DocumentParser {
     private static final int MAX_INPUT_CHARS = 256_000;
+    private static final int MAX_INCLUDES = 64;
     private static final Pattern RESOURCE_ID_PATTERN = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$|^[a-z0-9_./-]+$");
 
     private static final List<Extension> EXTENSIONS = List.of(
@@ -78,12 +85,19 @@ public final class DocumentParser {
 
     private static final Parser MARKDOWN_PARSER = Parser.builder()
             .extensions(EXTENSIONS)
+            .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
+            .customInlineContentParserFactory(new MarkupInlineParser())
+            .maxOpenBlockParsers(64)
+            .maxInlineNesting(64)
             .build();
 
     private final ComponentRegistry registry;
     private final Predicate<String> itemValidator;
     private final VariableStore variableStore;
     private final SemanticTokenRegistry tokenRegistry;
+    private final Function<String, Optional<String>> templates;
+    private final Locale locale;
+    private final UnaryOperator<String> translator;
 
     public DocumentParser(ComponentRegistry registry, Predicate<String> itemValidator) {
         this(registry, itemValidator, VariableStore.EMPTY, SemanticTokenRegistry.EMPTY);
@@ -95,10 +109,31 @@ public final class DocumentParser {
             VariableStore variableStore,
             SemanticTokenRegistry tokenRegistry
     ) {
+        this(registry, itemValidator, variableStore, tokenRegistry, id -> Optional.empty());
+    }
+
+    public DocumentParser(
+            ComponentRegistry registry,
+            Predicate<String> itemValidator,
+            VariableStore variableStore,
+            SemanticTokenRegistry tokenRegistry,
+            Function<String, Optional<String>> templates
+    ) {
+        this(registry, itemValidator, variableStore, tokenRegistry, templates, Locale.ROOT, UnaryOperator.identity());
+    }
+
+    public DocumentParser(
+            ComponentRegistry registry, Predicate<String> itemValidator,
+            VariableStore variableStore, SemanticTokenRegistry tokenRegistry,
+            Function<String, Optional<String>> templates, Locale locale, UnaryOperator<String> translator
+    ) {
         this.registry = registry;
         this.itemValidator = itemValidator == null ? id -> true : itemValidator;
         this.variableStore = variableStore == null ? VariableStore.EMPTY : variableStore;
         this.tokenRegistry = tokenRegistry == null ? SemanticTokenRegistry.EMPTY : tokenRegistry;
+        this.templates = templates;
+        this.locale = locale;
+        this.translator = translator;
     }
 
     public Document parse(String source) {
@@ -106,6 +141,10 @@ public final class DocumentParser {
     }
 
     public Document parse(String source, String documentNamespace) {
+        return parse(source, documentNamespace, Map.of());
+    }
+
+    public Document parse(String source, String documentNamespace, Map<String, TypedValue> itemVariables) {
         String normalized = source == null ? "" : source.replace("\r\n", "\n").replace('\r', '\n');
         List<Diagnostic> diagnostics = new ArrayList<>();
 
@@ -119,9 +158,10 @@ public final class DocumentParser {
         }
 
         String ns = (documentNamespace == null || documentNamespace.isBlank()) ? "mcmc" : documentNamespace.trim();
-        CompileSession session = new CompileSession(ns, diagnostics);
+        CompileSession session = new CompileSession(ns, diagnostics, Map.copyOf(itemVariables));
         List<BlockNode> blocks = session.parseBlocks(normalized, 1);
-        return new Document(sha256(ns + "\0" + normalized), blocks, diagnostics);
+        return new Document(sha256(ns + "\0" + locale.toLanguageTag() + "\0" + new TreeMap<>(itemVariables)
+                + "\0" + normalized + session.dependencies), blocks, diagnostics);
     }
 
     public static boolean isValidResourceIdFormat(String id) {
@@ -141,13 +181,21 @@ public final class DocumentParser {
     }
 
     private final class CompileSession implements CompileContext {
-        private final String documentNamespace;
+        private String documentNamespace;
         private final List<Diagnostic> diagnostics;
+        private final Map<String, TypedValue> itemVariables;
+        private Map<String, TypedValue> parameters = Map.of();
+        private final ArrayDeque<String> includeStack = new ArrayDeque<>();
+        private final StringBuilder dependencies = new StringBuilder();
+        private int includes;
+        private int includedChars;
+        private int compiledTags;
         private int recursionDepth = 0;
 
-        private CompileSession(String documentNamespace, List<Diagnostic> diagnostics) {
+        private CompileSession(String documentNamespace, List<Diagnostic> diagnostics, Map<String, TypedValue> itemVariables) {
             this.documentNamespace = documentNamespace;
             this.diagnostics = diagnostics;
+            this.itemVariables = itemVariables;
         }
 
         @Override
@@ -157,22 +205,47 @@ public final class DocumentParser {
 
         @Override
         public void report(Diagnostic diagnostic) {
-            this.diagnostics.add(diagnostic);
+            if (includeStack.isEmpty()) {
+                this.diagnostics.add(diagnostic);
+            } else {
+                this.diagnostics.add(new Diagnostic(diagnostic.severity(), diagnostic.code(),
+                        includeStack.peek() + ": " + diagnostic.message(), diagnostic.span()));
+            }
         }
 
         @Override
         public Optional<TypedValue> resolveTypedAttr(String rawAttr, SourceSpan span) {
-            return VariableResolver.resolveSingleExpression(rawAttr, this.documentNamespace, variableStore, span, this::report);
+            return VariableResolver.resolveSingleExpression(rawAttr, this.documentNamespace, this::lookupVariable, span, this::report);
         }
 
         @Override
         public String resolveStringAttr(String rawAttr, SourceSpan span) {
-            return VariableResolver.interpolateText(rawAttr, this.documentNamespace, variableStore, span, this::report);
+            return VariableResolver.interpolateText(rawAttr, this.documentNamespace, this::lookupVariable, span, this::report);
+        }
+
+        private Optional<TypedValue> lookupVariable(String expression) {
+            if (expression.startsWith("item.")) {
+                return Optional.ofNullable(itemVariables.get(expression));
+            }
+            if (expression.startsWith("param.")) {
+                return Optional.ofNullable(parameters.get(expression));
+            }
+            return variableStore.resolve(documentNamespace, expression);
         }
 
         @Override
         public Optional<SemanticToken> resolveSemanticToken(String tokenId) {
             return tokenRegistry.get(tokenId, this.documentNamespace);
+        }
+
+        @Override
+        public Locale locale() {
+            return locale;
+        }
+
+        @Override
+        public String translate(String key) {
+            return translator.apply(key);
         }
 
         @Override
@@ -234,7 +307,8 @@ public final class DocumentParser {
                 if (child instanceof Paragraph p) {
                     collectInlines(p, baseStyle, baseLine, out);
                 } else if (child instanceof HtmlBlock htmlBlock) {
-                    ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), baseLine, diagnostics);
+                    SourceSpan span = markdownSpan(htmlBlock, baseLine);
+                    ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics);
                     out.addAll(compileTagChildrenAsInlines(tagParser.parseAll(), baseStyle));
                 } else {
                     collectInlines(child, baseStyle, baseLine, out);
@@ -271,7 +345,7 @@ public final class DocumentParser {
                     }
                     mdBuf.append(text.content());
                 } else if (child instanceof TagNode.Element el) {
-                    boolean hasBlockFactory = registry.getBlockFactory(el.name()).isPresent();
+                    boolean hasBlockFactory = el.name().equals("Include") || registry.getBlockFactory(el.name()).isPresent();
                     if (hasBlockFactory && mdBuf.toString().isBlank()) {
                         mdBuf.setLength(0);
                         resolveBlockElement(el, out);
@@ -349,7 +423,8 @@ public final class DocumentParser {
             } else if (node instanceof CustomBlock custom && custom instanceof TableBlock tableBlock) {
                 out.add(lowerTable(tableBlock, baseLine));
             } else if (node instanceof HtmlBlock htmlBlock) {
-                ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), baseLine, diagnostics);
+                SourceSpan span = markdownSpan(htmlBlock, baseLine);
+                ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics);
                 for (TagNode tn : tagParser.parseAll()) {
                     if (tn instanceof TagNode.Element el) {
                         resolveBlockElement(el, out);
@@ -491,50 +566,21 @@ public final class DocumentParser {
         }
 
         private void collectInlines(Node container, TextStyle baseStyle, int baseLine, List<InlineNode> out) {
-            // Reconstruct raw inline stream when HtmlInline tokens exist so controlled XML tags (including nested ones
-            // like <Tooltip><Trigger>...</Trigger><Content>...</Content></Tooltip>) are parsed structurally.
-            if (containsHtmlInline(container)) {
-                String raw = serializeInlineContainer(container);
-                ControlledTagParser tagParser = new ControlledTagParser(raw, baseLine, diagnostics);
-                for (TagNode tn : tagParser.parseAll()) {
-                    if (tn instanceof TagNode.Text text) {
-                        if (!text.content().isEmpty()) {
-                            collectMarkdownOnlyInlines(text.content(), baseStyle, baseLine, out);
-                        }
-                    } else if (tn instanceof TagNode.Element el) {
-                        resolveInlineElement(el, baseStyle, out);
-                    }
-                }
-                return;
-            }
-            walkPureMarkdownInlines(container, baseStyle, null, out);
+            walkInlines(container, baseStyle, null, baseLine, out);
         }
 
-        private void collectMarkdownOnlyInlines(String fragment, TextStyle baseStyle, int baseLine, List<InlineNode> out) {
-            Node root = MARKDOWN_PARSER.parse(fragment);
-            for (Node child = root.getFirstChild(); child != null; child = child.getNext()) {
-                walkPureMarkdownInlines(child, baseStyle, null, out);
-            }
-        }
-
-        private void walkPureMarkdownInlines(Node parent, TextStyle style, ClickAttachment click, List<InlineNode> out) {
+        private void walkInlines(Node parent, TextStyle style, ClickAttachment click, int baseLine, List<InlineNode> out) {
             for (Node child = parent.getFirstChild(); child != null; child = child.getNext()) {
                 if (child instanceof Text text) {
                     // Interpolate {{ pack.* }} AFTER Markdown/tag parsing so variable text can never inject new tags.
-                    String resolvedText = VariableResolver.interpolateText(
-                            text.getLiteral(),
-                            this.documentNamespace,
-                            variableStore,
-                            SourceSpan.UNKNOWN,
-                            this::report
-                    );
+                    String resolvedText = resolveStringAttr(text.getLiteral(), markdownSpan(text, baseLine));
                     out.add(new InlineNode.TextSpan(resolvedText, style, null, click));
                 } else if (child instanceof StrongEmphasis) {
-                    walkPureMarkdownInlines(child, style.withBold(true), click, out);
+                    walkInlines(child, style.withBold(true), click, baseLine, out);
                 } else if (child instanceof Emphasis) {
-                    walkPureMarkdownInlines(child, style.withItalic(true), click, out);
+                    walkInlines(child, style.withItalic(true), click, baseLine, out);
                 } else if (child instanceof CustomNode && child instanceof Strikethrough) {
-                    walkPureMarkdownInlines(child, style.withStrikethrough(true), click, out);
+                    walkInlines(child, style.withStrikethrough(true), click, baseLine, out);
                 } else if (child instanceof Code code) {
                     out.add(new InlineNode.TextSpan(code.getLiteral(), style.withCode(true), null, click));
                 } else if (child instanceof SoftLineBreak) {
@@ -546,68 +592,54 @@ public final class DocumentParser {
                     ClickAttachment linkClick = (dest != null && !dest.isBlank() && !dest.startsWith("http://") && !dest.startsWith("https://"))
                             ? new ClickAttachment.DocumentLink(dest)
                             : click;
-                    walkPureMarkdownInlines(child, style.withUnderline(true), linkClick, out);
+                    walkInlines(child, style.withUnderline(true), linkClick, baseLine, out);
+                } else if (child instanceof MarkupInlineParser.Markup markup) {
+                    SourceSpan span = markdownSpan(markup, baseLine);
+                    var parsed = new ControlledTagParser(markup.source(), span.startLine(), span.startColumn(), diagnostics);
+                    List<InlineNode> target = click == null ? out : new ArrayList<>();
+                    for (TagNode tag : parsed.parseAll()) {
+                        if (tag instanceof TagNode.Element element) {
+                            resolveInlineElement(element, style, target);
+                        }
+                    }
+                    if (click != null && !target.isEmpty()) {
+                        out.add(new InlineNode.Group(target, null, click));
+                    }
                 } else if (child instanceof HtmlInline htmlInline) {
                     // Fallback safety: ignore disallowed lowercase HTML
-                    report(Diagnostic.warn("IGNORED_RAW_HTML", "Raw HTML token ignored: " + htmlInline.getLiteral(), SourceSpan.UNKNOWN));
+                    report(Diagnostic.warn("IGNORED_RAW_HTML", "Raw HTML token ignored: " + htmlInline.getLiteral(), markdownSpan(child, baseLine)));
                 } else {
-                    walkPureMarkdownInlines(child, style, click, out);
+                    walkInlines(child, style, click, baseLine, out);
                 }
             }
         }
 
-        private boolean containsHtmlInline(Node container) {
-            boolean[] found = {false};
-            container.accept(new AbstractVisitor() {
-                @Override
-                public void visit(HtmlInline htmlInline) {
-                    found[0] = true;
-                }
-            });
-            return found[0];
-        }
-
-        private String serializeInlineContainer(Node container) {
-            StringBuilder sb = new StringBuilder();
-            appendSerializedInlines(container, sb);
-            return sb.toString();
-        }
-
-        private void appendSerializedInlines(Node parent, StringBuilder sb) {
-            for (Node child = parent.getFirstChild(); child != null; child = child.getNext()) {
-                if (child instanceof Text text) {
-                    sb.append(text.getLiteral());
-                } else if (child instanceof HtmlInline htmlInline) {
-                    sb.append(htmlInline.getLiteral());
-                } else if (child instanceof StrongEmphasis) {
-                    sb.append("**");
-                    appendSerializedInlines(child, sb);
-                    sb.append("**");
-                } else if (child instanceof Emphasis) {
-                    sb.append("*");
-                    appendSerializedInlines(child, sb);
-                    sb.append("*");
-                } else if (child instanceof CustomNode && child instanceof Strikethrough) {
-                    sb.append("~~");
-                    appendSerializedInlines(child, sb);
-                    sb.append("~~");
-                } else if (child instanceof Code code) {
-                    sb.append('`').append(code.getLiteral()).append('`');
-                } else if (child instanceof SoftLineBreak) {
-                    sb.append('\n');
-                } else if (child instanceof HardLineBreak) {
-                    sb.append("  \n");
-                } else if (child instanceof Link link) {
-                    sb.append('[');
-                    appendSerializedInlines(child, sb);
-                    sb.append("](").append(link.getDestination() == null ? "" : link.getDestination()).append(')');
-                } else {
-                    appendSerializedInlines(child, sb);
-                }
+        private SourceSpan markdownSpan(Node node, int baseLine) {
+            var spans = node.getSourceSpans();
+            if (spans.isEmpty()) {
+                return SourceSpan.point(baseLine, 1);
             }
+            var first = spans.getFirst();
+            var last = spans.getLast();
+            return new SourceSpan(
+                    baseLine + first.getLineIndex(), first.getColumnIndex() + 1,
+                    baseLine + last.getLineIndex(), last.getColumnIndex() + last.getLength() + 1
+            );
         }
 
         private void resolveBlockElement(TagNode.Element el, List<BlockNode> out) {
+            if (!countTag(el)) {
+                return;
+            }
+            if (el.name().equals("Include")) {
+                List<BlockNode> expanded = expandTemplate(el);
+                if (expanded.isEmpty()) {
+                    appendBlockFallback(el, out);
+                } else {
+                    out.addAll(expanded);
+                }
+                return;
+            }
             Optional<BlockTagFactory> factoryOpt = registry.getBlockFactory(el.name());
             if (factoryOpt.isPresent()) {
                 try {
@@ -627,7 +659,7 @@ public final class DocumentParser {
                 Optional<InlineTagFactory> inlineFactoryOpt = registry.getInlineFactory(el.name());
                 if (inlineFactoryOpt.isPresent()) {
                     List<InlineNode> inlines = new ArrayList<>();
-                    resolveInlineElement(el, TextStyle.PLAIN, inlines);
+                    resolveCountedInlineElement(el, TextStyle.PLAIN, inlines);
                     if (!inlines.isEmpty()) {
                         out.add(BlockNode.Flow.paragraph(inlines));
                     }
@@ -636,18 +668,96 @@ public final class DocumentParser {
                 report(Diagnostic.warn("UNKNOWN_COMPONENT", "Unregistered component tag <" + el.name() + ">.", el.span()));
             }
 
-            // Fallback / Ignore contract: render <Fallback> child if present; otherwise ignore completely (0 space).
+            appendBlockFallback(el, out);
+        }
+
+        private void appendBlockFallback(TagNode.Element el, List<BlockNode> out) {
             TagNode.Element fallback = el.findDirectChild("Fallback");
             if (fallback != null) {
                 if (fallback.rawInnerText() != null && !fallback.rawInnerText().isBlank()) {
-                    out.addAll(parseBlocks(fallback.rawInnerText(), fallback.span().startLine()));
+                    out.addAll(parseBlocks(fallback.rawInnerText(), fallback.bodyStartLine()));
                 } else {
                     out.addAll(compileTagChildrenAsBlocks(fallback.children()));
                 }
             }
         }
 
+        private List<BlockNode> expandTemplate(TagNode.Element include) {
+            String reference = resolveStringAttr(include.attrOrDefault("src", ""), include.span()).trim();
+            if (reference.endsWith(".md")) {
+                reference = reference.substring(0, reference.length() - 3);
+            }
+            if (!isValidResourceId(reference)) {
+                report(Diagnostic.warn("INVALID_TEMPLATE_ID", "<Include> requires a template resource id.", include.span()));
+                return List.of();
+            }
+            String id = reference.indexOf(':') < 0 ? documentNamespace + ":" + reference : reference;
+            if (includeStack.contains(id)) {
+                report(Diagnostic.warn("INCLUDE_CYCLE", "Template would include itself: " + id, include.span()));
+                return List.of();
+            }
+            if (++includes > MAX_INCLUDES || includeStack.size() >= ControlledTagParser.MAX_DEPTH) {
+                report(Diagnostic.warn("INCLUDE_LIMIT", "Template expansion limit reached.", include.span()));
+                return List.of();
+            }
+            Optional<String> loaded = templates.apply(id);
+            if (loaded.isEmpty()) {
+                report(Diagnostic.warn("MISSING_TEMPLATE", "Template '" + id + "' not found.", include.span()));
+                return List.of();
+            }
+            String source = normalizeLineEndings(loaded.get());
+            if (source.length() > MAX_INPUT_CHARS - includedChars) {
+                report(Diagnostic.warn("INCLUDE_LIMIT", "Expanded templates exceeded the document size budget.", include.span()));
+                return List.of();
+            }
+            includedChars += source.length();
+            var templateDiagnostics = new ArrayList<Diagnostic>();
+            var roots = new ControlledTagParser(source, 1, templateDiagnostics).parseAll().stream()
+                    .filter(node -> !(node instanceof TagNode.Text text) || !text.content().isBlank())
+                    .toList();
+            if (roots.size() != 1 || !(roots.getFirst() instanceof TagNode.Element template)
+                    || !template.name().equals("Template") || !templateDiagnostics.isEmpty()) {
+                report(Diagnostic.warn("INVALID_TEMPLATE", "Template '" + id + "' requires a single valid <Template> root.", include.span()));
+                return List.of();
+            }
+            var bound = TemplateParameters.bind(template, include, this);
+            if (bound.isEmpty()) {
+                return List.of();
+            }
+            dependencies.append('\0').append(id).append('\0').append(source);
+            String callerNamespace = documentNamespace;
+            Map<String, TypedValue> callerParameters = parameters;
+            includeStack.push(id);
+            documentNamespace = id.substring(0, id.indexOf(':'));
+            parameters = bound.get();
+            try {
+                return parseBlocks(template.rawInnerText(), template.bodyStartLine());
+            } finally {
+                includeStack.pop();
+                documentNamespace = callerNamespace;
+                parameters = callerParameters;
+            }
+        }
+
         private void resolveInlineElement(TagNode.Element el, TextStyle style, List<InlineNode> out) {
+            if (countTag(el)) {
+                resolveCountedInlineElement(el, style, out);
+            }
+        }
+
+        private boolean countTag(TagNode.Element el) {
+            if (compiledTags < ControlledTagParser.MAX_NODES) {
+                compiledTags++;
+                return true;
+            }
+            if (compiledTags == ControlledTagParser.MAX_NODES) {
+                compiledTags++;
+                report(Diagnostic.warn("LIMIT_MAX_NODES", "Document tag limit reached.", el.span()));
+            }
+            return false;
+        }
+
+        private void resolveCountedInlineElement(TagNode.Element el, TextStyle style, List<InlineNode> out) {
             Optional<InlineTagFactory> factoryOpt = registry.getInlineFactory(el.name());
             if (factoryOpt.isPresent()) {
                 try {
@@ -671,6 +781,10 @@ public final class DocumentParser {
         }
     }
 
+    private static String normalizeLineEndings(String source) {
+        return source.replace("\r\n", "\n").replace('\r', '\n');
+    }
+
     private record TopLevelSegment(boolean isBlockTag, int startLine, String content) {
     }
 
@@ -683,24 +797,19 @@ public final class DocumentParser {
         List<TopLevelSegment> segments = new ArrayList<>();
         StringBuilder mdBuf = new StringBuilder();
         int mdStartLine = baseLine;
-        boolean inFence = false;
-        String fenceMarker = null;
+        MarkdownFence fence = null;
 
         int i = 0;
         while (i < lines.length) {
             String line = lines[i];
             String trimmed = line.trim();
+            String leading = line.substring(0, line.length() - line.stripLeading().length());
+            boolean indentedCode = leading.length() >= 4 || leading.indexOf('\t') >= 0;
 
             // Track fenced code blocks
-            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
-                String marker = trimmed.substring(0, 3);
-                if (!inFence) {
-                    inFence = true;
-                    fenceMarker = marker;
-                } else if (marker.equals(fenceMarker)) {
-                    inFence = false;
-                    fenceMarker = null;
-                }
+            MarkdownFence opening = fence == null ? MarkdownFence.open(line) : null;
+            if (opening != null || fence != null) {
+                fence = opening != null ? opening : fence.closes(line) ? null : fence;
                 if (mdBuf.isEmpty()) {
                     mdStartLine = baseLine + i;
                 }
@@ -709,7 +818,7 @@ public final class DocumentParser {
                 continue;
             }
 
-            if (!inFence && isStandaloneBlockTagStart(trimmed)) {
+            if (!indentedCode && isStandaloneBlockTagStart(trimmed)) {
                 String tagName = extractOpeningTagName(trimmed);
                 if (tagName != null) {
                     boolean singleLineSelfClosing = trimmed.endsWith("/>") && countTagDepthDelta(trimmed, tagName) == 0;
@@ -730,15 +839,19 @@ public final class DocumentParser {
                         }
                         StringBuilder tagBuf = new StringBuilder();
                         int depth = 0;
-                        boolean innerFence = false;
+                        MarkdownFence innerFence = null;
                         while (i < lines.length) {
                             String cur = lines[i];
-                            String curTrim = cur.trim();
                             tagBuf.append(cur).append('\n');
-                            if (curTrim.startsWith("```") || curTrim.startsWith("~~~")) {
-                                innerFence = !innerFence;
-                            } else if (!innerFence) {
-                                depth += countTagDepthDelta(cur, tagName);
+                            if (innerFence != null) {
+                                if (innerFence.closes(cur)) {
+                                    innerFence = null;
+                                }
+                            } else {
+                                innerFence = MarkdownFence.open(cur);
+                                if (innerFence == null) {
+                                    depth += countTagDepthDelta(cur, tagName);
+                                }
                             }
                             i++;
                             if (depth <= 0) {

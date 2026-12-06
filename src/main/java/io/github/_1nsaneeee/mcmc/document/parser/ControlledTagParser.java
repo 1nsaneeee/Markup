@@ -25,14 +25,19 @@ public final class ControlledTagParser {
     private int nodeCount = 0;
 
     public ControlledTagParser(String input, int baseLine, List<Diagnostic> diagnostics) {
+        this(input, baseLine, 1, diagnostics);
+    }
+
+    public ControlledTagParser(String input, int baseLine, int baseColumn, List<Diagnostic> diagnostics) {
         this.input = input == null ? "" : input;
         this.baseLine = Math.max(1, baseLine);
         this.line = this.baseLine;
+        this.col = Math.max(1, baseColumn);
         this.diagnostics = diagnostics;
     }
 
     public List<TagNode> parseAll() {
-        return parseChildren(null, 0);
+        return parseChildren(null, 0).nodes();
     }
 
     public static boolean isControlledTagName(String name) {
@@ -44,16 +49,16 @@ public final class ControlledTagParser {
             return false;
         }
         for (int i = 1; i < name.length(); i++) {
-            char c = name.charAt(i);
-            boolean ok = (c >= 'A' && c <= 'Z')
-                    || (c >= 'a' && c <= 'z')
-                    || (c >= '0' && c <= '9')
-                    || c == '_' || c == '-' || c == ':';
-            if (!ok) {
+            if (!isNameCharacter(name.charAt(i))) {
                 return false;
             }
         }
         return true;
+    }
+
+    static boolean isNameCharacter(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == ':';
     }
 
     /**
@@ -104,7 +109,10 @@ public final class ControlledTagParser {
         }
     }
 
-    private List<TagNode> parseChildren(String closingTagName, int depth) {
+    private record Children(List<TagNode> nodes, int endOffset) {
+    }
+
+    private Children parseChildren(String closingTagName, int depth) {
         List<TagNode> nodes = new ArrayList<>();
         StringBuilder textBuf = new StringBuilder();
         int textStartLine = this.line;
@@ -116,13 +124,37 @@ public final class ControlledTagParser {
                 break;
             }
 
-            // Preserve fenced code blocks and inline backtick code spans verbatim so tags like `<Callout>` are never parsed as tags
+            if ((peek() == '`' || peek() == '~') && col <= 4) {
+                int lineStart = input.lastIndexOf('\n', pos - 1) + 1;
+                int lineEnd = lineEnd(pos);
+                MarkdownFence fence = MarkdownFence.open(input.substring(lineStart, lineEnd));
+                if (fence != null && input.substring(lineStart, pos).isBlank()) {
+                    if (textBuf.isEmpty()) {
+                        textStartLine = this.line;
+                        textStartCol = this.col;
+                    }
+                    consumeFence(textBuf, fence, lineEnd);
+                    continue;
+                }
+            }
+
+            // Preserve inline code spans verbatim.
             if (peek() == '`') {
                 if (textBuf.isEmpty()) {
                     textStartLine = this.line;
                     textStartCol = this.col;
                 }
                 consumeBacktickSpan(textBuf);
+                continue;
+            }
+
+            if (peek() == '\\' && pos + 1 < input.length()
+                    && (input.charAt(pos + 1) == '<' || input.charAt(pos + 1) == '\\' || input.charAt(pos + 1) == '`')) {
+                if (textBuf.isEmpty()) {
+                    textStartLine = this.line;
+                    textStartCol = this.col;
+                }
+                textBuf.append(advance()).append(advance());
                 continue;
             }
 
@@ -152,7 +184,7 @@ public final class ControlledTagParser {
                         advance(); // '>'
                         flushText(nodes, textBuf, textStartLine, textStartCol);
                         if (closingTagName != null && closingTagName.equals(closeName)) {
-                            return nodes;
+                            return new Children(nodes, savedPos);
                         }
                         diagnostics.add(Diagnostic.warn(
                                 "UNEXPECTED_CLOSING_TAG",
@@ -194,7 +226,7 @@ public final class ControlledTagParser {
                                     List.of(),
                                     "",
                                     true,
-                                    new SourceSpan(savedLine, savedCol, line, col)
+                                    new SourceSpan(savedLine, savedCol, line, col), line, savedPos, pos, pos
                             ));
                         } else if (depth + 1 > MAX_DEPTH) {
                             diagnostics.add(Diagnostic.error(
@@ -204,16 +236,17 @@ public final class ControlledTagParser {
                             ));
                         } else {
                             int innerStart = this.pos;
-                            List<TagNode> children = parseChildren(tagName, depth + 1);
-                            int innerEnd = computeRawInnerEnd(innerStart, tagName);
-                            String rawInner = innerEnd >= innerStart ? input.substring(innerStart, innerEnd) : "";
+                            int innerStartLine = this.line;
+                            Children children = parseChildren(tagName, depth + 1);
+                            String rawInner = input.substring(innerStart, children.endOffset());
                             nodes.add(new TagNode.Element(
                                     tagName,
                                     attrs,
-                                    children,
+                                    children.nodes(),
                                     rawInner,
                                     false,
-                                    new SourceSpan(savedLine, savedCol, line, col)
+                                    new SourceSpan(savedLine, savedCol, line, col),
+                                    innerStartLine, savedPos, innerStart, pos
                             ));
                         }
                         textStartLine = this.line;
@@ -252,7 +285,7 @@ public final class ControlledTagParser {
                     SourceSpan.point(line, col)
             ));
         }
-        return nodes;
+        return new Children(nodes, pos);
     }
 
     private void consumeBacktickSpan(StringBuilder textBuf) {
@@ -283,13 +316,23 @@ public final class ControlledTagParser {
         }
     }
 
-    private int computeRawInnerEnd(int innerStart, String tagName) {
-        String closingSuffix = "</" + tagName + ">";
-        int idx = input.lastIndexOf(closingSuffix, this.pos);
-        if (idx >= innerStart) {
-            return idx;
+    private int lineEnd(int start) {
+        int end = input.indexOf('\n', start);
+        return end < 0 ? input.length() : end;
+    }
+
+    private void consumeFence(StringBuilder text, MarkdownFence fence, int openingEnd) {
+        int end = openingEnd;
+        while (end < input.length()) {
+            int start = end + 1;
+            end = lineEnd(start);
+            if (fence.closes(input.substring(start, end))) {
+                break;
+            }
         }
-        return this.pos;
+        while (pos < end) {
+            text.append(advance());
+        }
     }
 
     private Map<String, String> readAttributes() {

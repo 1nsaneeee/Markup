@@ -82,13 +82,14 @@ public final class GuideMePageTakeover {
         }
 
         ScreenHostState state = HOST_STATES.computeIfAbsent(screen, k -> new ScreenHostState());
-        syncWholePage(guideScreen, state, pageId.toString(), bindingOpt.get());
-
-        state.lastRect = rect;
-        state.takeoverActiveThisFrame = true;
-
         context.pushScissor(rect);
         try {
+            syncWholePage(guideScreen, state, pageId.toString(), bindingOpt.get());
+            if (!state.view.hasVisibleContent(rect.width() - 8)) {
+                return false;
+            }
+            state.lastRect = rect;
+            state.takeoverActiveThisFrame = true;
             state.view.render(
                     context.guiGraphics(),
                     rect.x(),
@@ -142,8 +143,7 @@ public final class GuideMePageTakeover {
     public static boolean onScaledMouseScrolled(DocumentScreen screen, double mouseX, double mouseY, double scrollY) {
         ScreenHostState state = HOST_STATES.get(screen);
         if (state != null && state.takeoverActiveThisFrame && isInside(state.lastRect, mouseX, mouseY)) {
-            state.view.mouseScrolled(scrollY);
-            return true;
+            return state.view.mouseScrolled(scrollY);
         }
         return false;
     }
@@ -220,7 +220,7 @@ public final class GuideMePageTakeover {
         if (!pageChanged && !bindingChanged && state.lastReloadGen == gen) {
             return;
         }
-        if (pageChanged) {
+        if (pageChanged || bindingChanged) {
             state.activeDocOverride = null;
         }
         state.boundPageId = pageId;
@@ -241,11 +241,7 @@ public final class GuideMePageTakeover {
         String targetRes = (activeDocOverride != null && !activeDocOverride.isBlank())
                 ? activeDocOverride
                 : binding.resourceId();
-        return McmcResourceManager.INSTANCE.loadDocument(targetRes)
-                .orElseGet(() -> McmcResourceManager.INSTANCE.compileSource(
-                        "## Missing MCMC Document\n\nResource `" + targetRes + "` was not found.",
-                        binding.namespace()
-                ));
+        return McmcResourceManager.INSTANCE.loadDocument(targetRes).orElse(null);
     }
 
     private static void handleLinkClick(GuideScreen guideScreen, ScreenHostState state, String target) {
@@ -261,10 +257,12 @@ public final class GuideMePageTakeover {
             }
             return;
         }
-        state.activeDocOverride = trimmed;
-        state.lastReloadGen = -1;
         if (state.boundEntry != null) {
-            state.view.setDocument(resolveDocument(state.boundEntry, trimmed));
+            Document targetDoc = resolveDocument(state.boundEntry, trimmed);
+            if (targetDoc != null && !targetDoc.blocks().isEmpty()) {
+                state.activeDocOverride = trimmed;
+                state.view.setDocument(targetDoc);
+            }
         }
     }
 

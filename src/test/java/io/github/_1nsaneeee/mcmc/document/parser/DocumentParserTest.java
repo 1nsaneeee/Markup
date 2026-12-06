@@ -1,14 +1,19 @@
 package io.github._1nsaneeee.mcmc.document.parser;
 
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
+import io.github._1nsaneeee.mcmc.data.TypedValue;
+import io.github._1nsaneeee.mcmc.data.VariableStore;
 import io.github._1nsaneeee.mcmc.document.ir.BlockNode;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
+import io.github._1nsaneeee.mcmc.semantic.SemanticTokenRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,6 +27,158 @@ class DocumentParserTest {
 
     private DocumentParser createParser() {
         return new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains);
+    }
+
+    @Test
+    void rendersPerItemValuesWithoutReinterpretingMarkup() {
+        var source = """
+                Name: {{ item.name }}
+
+                <Stat value="{{ item.durability }}" unit="HP" />
+                """;
+        var parser = createParser();
+        var literal = new TypedValue.TextVal("<Item id=\"minecraft:furnace\" />");
+        var full = parser.parse(source, "mcmc", Map.of("item.durability", new TypedValue.IntVal(100), "item.name", literal));
+        var used = parser.parse(source, "mcmc", Map.of("item.durability", new TypedValue.IntVal(7), "item.name", literal));
+        assertTrue(full.diagnostics().isEmpty());
+        assertTrue(used.diagnostics().isEmpty());
+        assertTrue(assertInstanceOf(InlineNode.TextSpan.class,
+                assertInstanceOf(BlockNode.Flow.class, used.blocks().getFirst()).children().getFirst()).text().contains("<Item"));
+        assertTrue(full.blocks().getLast().toString().contains("100 HP"));
+        assertTrue(used.blocks().getLast().toString().contains("7 HP"));
+        assertNotEquals(full.sourceHash(), used.sourceHash());
+    }
+
+    @Test
+    void includesTypedReusableFragmentsAndRestoresTheCallingScope() {
+        var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
+                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY,
+                id -> id.equals("pack:card") ? Optional.of("""
+                        <Template params="label:text, count:int" default-count="9">
+                        {{ param.label }}: <Stat value="{{ param.count }}" />
+                        </Template>
+                        """) : Optional.empty());
+        var source = """
+                <Include src="pack:card" label="Current" count="{{ item.durability }}" />
+
+                <Include src="pack:card" label="Default" />
+
+                Outside: {{ param.count }}
+                """;
+        var doc = parser.parse(source, "local", Map.of("item.durability", new TypedValue.IntVal(3)));
+        assertEquals(3, doc.blocks().size());
+        assertTrue(doc.blocks().get(0).toString().contains("text=3,"));
+        assertTrue(doc.blocks().get(1).toString().contains("text=9,"));
+        assertEquals(java.util.List.of("UNDEFINED_VARIABLE"), doc.diagnostics().stream().map(d -> d.code()).toList());
+    }
+
+    @Test
+    void detectsTemplateCyclesAndUsesIncludeFallback() {
+        var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), KNOWN_ITEMS::contains,
+                VariableStore.EMPTY, SemanticTokenRegistry.EMPTY,
+                id -> Optional.of("<Template><Include src=\"loop\"><Fallback>Cycle fallback</Fallback></Include></Template>"));
+        var doc = parser.parse("<Include src=\"loop\" />", "local");
+        assertTrue(doc.blocks().toString().contains("Cycle fallback"));
+        assertTrue(doc.diagnostics().stream().anyMatch(d -> d.code().equals("INCLUDE_CYCLE")));
+    }
+
+    @Test
+    void keepsEmphasisAndLinkAcrossAnInlineComponent() {
+        var source = "[**Before <Item id=\"minecraft:furnace\" /> after**](mcmc:demo)";
+        var flow = assertInstanceOf(BlockNode.Flow.class, createParser().parse(source).blocks().getFirst());
+        assertEquals("Before ", assertInstanceOf(InlineNode.TextSpan.class, flow.children().get(0)).text());
+        var group = assertInstanceOf(InlineNode.Group.class, flow.children().get(1));
+        assertInstanceOf(InlineNode.Item.class, group.children().getFirst());
+        assertEquals(new ClickAttachment.DocumentLink("mcmc:demo"), group.click());
+        var text = assertInstanceOf(InlineNode.TextSpan.class, flow.children().get(2));
+        assertEquals(" after", text.text());
+        assertTrue(text.style().bold());
+    }
+
+    @Test
+    void namespacedInlineComponentsWorkInsideOrdinaryProse() {
+        var registry = BuiltinComponents.createDefaultRegistry();
+        registry.registerInline("Pack:Card", (tag, style, ctx) ->
+                Optional.of(new InlineNode.TextSpan("card", style)));
+        var flow = assertInstanceOf(BlockNode.Flow.class,
+                new DocumentParser(registry, KNOWN_ITEMS::contains).parse("a <Pack:Card /> b").blocks().getFirst());
+        assertEquals("card", assertInstanceOf(InlineNode.TextSpan.class, flow.children().get(1)).text());
+    }
+
+    @Test
+    void rejectsAmbiguousRegistrationsInTheSameCategory() {
+        var registry = BuiltinComponents.createDefaultRegistry();
+        assertThrows(IllegalArgumentException.class, () -> registry.registerInline("Item",
+                (tag, style, ctx) -> Optional.of(new InlineNode.TextSpan("replacement", style))));
+        assertTrue(registry.getInlineFactory("Item").isPresent());
+    }
+
+    @Test
+    void preservesEscapedAndIndentedTagLiteralsBesideRealTags() {
+        var doc = createParser().parse("""
+                    <Item id="minecraft:furnace" />
+
+                &lt;Item id="minecraft:furnace" /&gt; and <Item id="minecraft:coal" />
+                """);
+        assertInstanceOf(BlockNode.Box.class, doc.blocks().getFirst());
+        var flow = assertInstanceOf(BlockNode.Flow.class, doc.blocks().getLast());
+        assertEquals(1, flow.children().stream().filter(InlineNode.Item.class::isInstance).count());
+        assertTrue(assertInstanceOf(InlineNode.TextSpan.class, flow.children().getFirst()).text().contains("<Item"));
+    }
+
+    @Test
+    void reportsOriginalPositionsInAttributeLists() {
+        var doc = createParser().parse("""
+                # Heading
+
+                <StatList>
+                - Valid line
+                - <Missing />
+                - <OtherMissing />
+                </StatList>
+                """);
+        assertEquals(java.util.List.of(5, 6), doc.diagnostics().stream()
+                .filter(diagnostic -> diagnostic.code().equals("UNKNOWN_COMPONENT"))
+                .map(diagnostic -> diagnostic.span().startLine())
+                .toList());
+    }
+
+    @Test
+    void aDormantFallbackDoesNotChangeMarkdownInsideAContainer() {
+        var parser = createParser();
+        var body = "- before <Item id=\"minecraft:furnace\" /> after\n";
+        var plain = parser.parse("<Box>\n" + body + "</Box>");
+        var withFallback = parser.parse("<Box>\n" + body + "<Fallback>Unused</Fallback>\n</Box>");
+        assertEquals(plain.blocks(), withFallback.blocks());
+    }
+
+    @Test
+    void fencedExamplesInsideContainersAreNotTreatedAsFallbackMarkup() {
+        var doc = createParser().parse("""
+                <Callout>
+                ~~~~xml
+                <Fallback>example</Fallback>
+                ~~~
+                </Callout>
+                ~~~~
+                </Callout>
+
+                After
+                """);
+        assertTrue(doc.diagnostics().isEmpty(), doc.diagnostics().toString());
+        assertEquals(2, doc.blocks().size());
+        var callout = assertInstanceOf(BlockNode.Box.class, doc.blocks().getFirst());
+        var code = assertInstanceOf(BlockNode.Box.class, callout.children().getFirst());
+        var header = assertInstanceOf(BlockNode.Flex.class, code.children().getFirst());
+        var button = assertInstanceOf(BlockNode.Box.class, header.children().getLast().node());
+        assertTrue(assertInstanceOf(ClickAttachment.CopyText.class, button.click()).text().contains("<Fallback>example</Fallback>"));
+    }
+
+    @Test
+    void layoutContainersCanCarryLinks() {
+        var doc = createParser().parse("<Row link=\"local:guide\">open it</Row>");
+        var box = assertInstanceOf(BlockNode.Box.class, doc.blocks().getFirst());
+        assertEquals(new ClickAttachment.DocumentLink("local:guide"), box.click());
     }
 
     @Test

@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.render;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
+import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.layout.DocumentLayoutEngine;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.interaction.ItemInteractionHandler;
@@ -21,7 +22,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -40,10 +40,9 @@ public final class DocumentView {
     private Consumer<String> onDocumentLinkClick;
 
     private RenderTree cachedTree;
-    private String cachedHash;
     private int cachedWidth = -1;
-    private String cachedThemeId;
-    private String cachedTextBackendId;
+    private int cachedExternalRevision;
+    private BubbleLayout bubbleLayout;
 
     private double scrollOffset = 0.0;
     private int maxScroll = 0;
@@ -65,14 +64,16 @@ public final class DocumentView {
         if (this.document != document) {
             this.document = document;
             this.cachedTree = null;
+            this.bubbleLayout = null;
             this.scrollOffset = 0.0;
         }
     }
 
     public void setTheme(DocumentTheme theme) {
-        if (theme != null && !Objects.equals(this.theme.id(), theme.id())) {
+        if (theme != null && !this.theme.equals(theme)) {
             this.theme = theme;
             this.cachedTree = null;
+            this.bubbleLayout = null;
         }
     }
 
@@ -86,9 +87,10 @@ public final class DocumentView {
 
     public void setTextRenderBackend(TextRenderBackend backend) {
         TextRenderBackend next = backend != null ? backend : VanillaTextRenderBackend.getDefault();
-        if (!Objects.equals(this.textBackend.id(), next.id())) {
+        if (this.textBackend != next) {
             this.textBackend = next;
             this.cachedTree = null;
+            this.bubbleLayout = null;
         }
     }
 
@@ -111,8 +113,12 @@ public final class DocumentView {
         if (this.document == null || width <= 8) {
             return 0;
         }
-        RenderTree tree = ensureLayout(Math.max(40, width));
+        RenderTree tree = ensureLayout(width);
         return tree.totalHeight();
+    }
+
+    public boolean hasVisibleContent(int width) {
+        return this.document != null && width > 0 && ensureLayout(width).hasVisibleContent();
     }
 
     /**
@@ -137,10 +143,11 @@ public final class DocumentView {
         }
 
         Font font = Minecraft.getInstance().font;
-        RenderTree tree = ensureLayout(Math.max(40, width));
+        RenderTree tree = ensureLayout(width);
         this.lastViewportH = tree.totalHeight();
 
-        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, x, y, this.frameRecipeSlotHits, this.frameStandaloneItemHits);
+        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, x, y, this.frameRecipeSlotHits,
+                this.frameStandaloneItemHits, Integer.MIN_VALUE, Integer.MAX_VALUE, null);
 
         if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + tree.totalHeight()) {
             updateHoverState(tree, x, y, mouseX, mouseY);
@@ -207,7 +214,7 @@ public final class DocumentView {
         }
 
         Font font = Minecraft.getInstance().font;
-        int contentWidth = Math.max(40, width - 8);
+        int contentWidth = width - 8;
         RenderTree tree = ensureLayout(contentWidth);
 
         this.maxScroll = Math.max(0, tree.totalHeight() - height);
@@ -219,15 +226,17 @@ public final class DocumentView {
         if (manageScissor) {
             graphics.enableScissor(x, y, x + width, y + height);
         }
-        executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY, this.frameRecipeSlotHits, this.frameStandaloneItemHits);
-
-        // Hit testing & hover visual feedback inside viewport scissor
-        if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
-            updateHoverState(tree, originX, originY, mouseX, mouseY);
-            renderHoverHighlight(graphics, originX, originY);
-        }
-        if (manageScissor) {
-            graphics.disableScissor();
+        try {
+            executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY,
+                    this.frameRecipeSlotHits, this.frameStandaloneItemHits, y, y + height, null);
+            if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height) {
+                updateHoverState(tree, originX, originY, mouseX, mouseY);
+                renderHoverHighlight(graphics, originX, originY);
+            }
+        } finally {
+            if (manageScissor) {
+                graphics.disableScissor();
+            }
         }
 
         // Scrollbar indicator
@@ -385,37 +394,59 @@ public final class DocumentView {
             return;
         }
 
-        // Rich bubble tooltip (RecipeTooltip or DocumentTooltip) rendered via pluggable TooltipSurfaceRenderer
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 400);
-
-        if (hover instanceof HoverAttachment.RecipeTooltip recipeTooltip) {
-            RecipeRenderer.Size size = RecipeRenderer.measure(recipeTooltip.recipeId(), recipeTooltip.scale());
-            int boxW = size.width() + TOOLTIP_PADDING * 2;
-            int boxH = size.height() + TOOLTIP_PADDING * 2;
-            BubblePos pos = computeBubblePosition(trigger, boxW, boxH, screenWidth, screenHeight, mouseX, mouseY);
-            this.tooltipSurface.renderSurface(graphics, pos.x(), pos.y(), boxW, boxH, pos.pointerOnLeft(), pos.pointerY());
-            RecipeRenderer.render(
-                    graphics,
-                    font,
-                    DocumentTheme.VANILLA,
-                    recipeTooltip.recipeId(),
-                    pos.x() + TOOLTIP_PADDING,
-                    pos.y() + TOOLTIP_PADDING,
-                    recipeTooltip.scale(),
-                    null
-            );
-        } else if (hover instanceof HoverAttachment.DocumentTooltip docTooltip) {
-            RenderTree subTree = DocumentLayoutEngine.layoutBlocks(docTooltip.blocks(), TOOLTIP_MAX_WIDTH, this.textBackend, DocumentTheme.VANILLA);
-            int contentW = computeTightContentWidth(subTree, this.textBackend, DocumentTheme.VANILLA);
-            int boxW = Math.max(20, contentW) + TOOLTIP_PADDING * 2;
-            int boxH = Math.max(14, subTree.totalHeight()) + TOOLTIP_PADDING * 2;
-            BubblePos pos = computeBubblePosition(trigger, boxW, boxH, screenWidth, screenHeight, mouseX, mouseY);
-            this.tooltipSurface.renderSurface(graphics, pos.x(), pos.y(), boxW, boxH, pos.pointerOnLeft(), pos.pointerY());
-            executeRenderTree(graphics, font, this.textBackend, DocumentTheme.VANILLA, subTree, pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING, null, null);
+        int available = Math.min(TOOLTIP_MAX_WIDTH, screenWidth - 2 * (TOOLTIP_PADDING + 6));
+        if (available < 20) {
+            return;
         }
+        graphics.pose().pushPose();
+        try {
+            graphics.pose().translate(0, 0, 400);
+            if (hover instanceof HoverAttachment.RecipeTooltip recipeTooltip) {
+                var prepared = ExternalContent.prepare("recipe", recipeTooltip.recipeId(), recipeTooltip.scale(), available);
+                if (prepared.isEmpty()) {
+                    return;
+                }
+                ExternalContent content = prepared.get();
+                BubblePos pos = drawBubble(graphics, trigger, content.width(), content.height(), screenWidth, screenHeight, mouseX, mouseY);
+                if (pos != null) {
+                    content.drawer().draw(graphics, font, this.theme, pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING, null);
+                }
+            } else if (hover instanceof HoverAttachment.DocumentTooltip docTooltip) {
+                int revision = ExternalContent.revision();
+                if (this.bubbleLayout == null || this.bubbleLayout.hover() != docTooltip
+                        || this.bubbleLayout.width() != available || this.bubbleLayout.externalRevision() != revision) {
+                    RenderTree tree = DocumentLayoutEngine.layoutBlocks(docTooltip.blocks(), available, this.textBackend, this.theme);
+                    int contentWidth = tree.contentWidth(this.textBackend, this.theme);
+                    this.bubbleLayout = new BubbleLayout(docTooltip, available, revision, contentWidth, tree);
+                }
+                RenderTree tree = this.bubbleLayout.tree();
+                int contentWidth = Math.max(20, this.bubbleLayout.contentWidth());
+                BubblePos pos = drawBubble(graphics, trigger, contentWidth, tree.totalHeight(), screenWidth, screenHeight, mouseX, mouseY);
+                if (pos != null) {
+                    renderTreeStatic(graphics, font, this.textBackend, this.theme, tree,
+                            pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING);
+                } else {
+                    graphics.renderTooltip(font, Component.translatable("mcmc.tooltip.too_large"), mouseX, mouseY);
+                }
+            }
+        } finally {
+            graphics.pose().popPose();
+        }
+    }
 
-        graphics.pose().popPose();
+    private BubblePos drawBubble(GuiGraphics graphics, RenderTree.HitRegion trigger, int contentWidth, int contentHeight,
+                                 int screenWidth, int screenHeight, int mouseX, int mouseY) {
+        int width = contentWidth + TOOLTIP_PADDING * 2;
+        int height = contentHeight + TOOLTIP_PADDING * 2;
+        if (width > screenWidth - 12 || height > screenHeight - 16) {
+            return null;
+        }
+        BubblePos pos = computeBubblePosition(trigger, width, height, screenWidth, screenHeight, mouseX, mouseY);
+        this.tooltipSurface.renderSurface(graphics, pos.x(), pos.y(), width, height, pos.pointerOnLeft(), pos.pointerY());
+        return pos;
+    }
+
+    private record BubbleLayout(HoverAttachment.DocumentTooltip hover, int width, int externalRevision, int contentWidth, RenderTree tree) {
     }
 
     private record BubblePos(int x, int y, boolean pointerOnLeft, int pointerY) {
@@ -450,44 +481,14 @@ public final class DocumentView {
         return new BubblePos(bx, by, pointerOnLeft, triggerMidY);
     }
 
-    private static int computeTightContentWidth(RenderTree tree, TextRenderBackend textBackend, DocumentTheme theme) {
-        int maxRight = 0;
-        for (RenderTree.DrawOp op : tree.ops()) {
-            if (op instanceof RenderTree.DrawOp.Rect r) {
-                maxRight = Math.max(maxRight, r.x() + r.width());
-            } else if (op instanceof RenderTree.DrawOp.Outline o) {
-                maxRight = Math.max(maxRight, o.x() + o.width());
-            } else if (op instanceof RenderTree.DrawOp.TextRun t) {
-                int w = textBackend.measureWidth(t.text(), t.style(), theme, t.scale());
-                maxRight = Math.max(maxRight, t.x() + w);
-            } else if (op instanceof RenderTree.DrawOp.ItemDraw item) {
-                int s = Math.round((item.slotFrame() ? 18 : 16) * item.scale());
-                maxRight = Math.max(maxRight, item.x() + s);
-            } else if (op instanceof RenderTree.DrawOp.RecipeDraw r) {
-                RecipeRenderer.Size sz = RecipeRenderer.measure(r.recipeId(), r.scale());
-                maxRight = Math.max(maxRight, r.x() + sz.width());
-            } else if (op instanceof RenderTree.DrawOp.ImageDraw img) {
-                maxRight = Math.max(maxRight, img.x() + img.width());
-            } else if (op instanceof RenderTree.DrawOp.IconDraw icon) {
-                maxRight = Math.max(maxRight, icon.x() + icon.size());
-            }
-        }
-        return maxRight > 0 ? Math.min(tree.width(), maxRight) : tree.width();
-    }
-
     private RenderTree ensureLayout(int width) {
-        if (this.cachedTree != null
-                && this.cachedWidth == width
-                && Objects.equals(this.cachedHash, this.document.sourceHash())
-                && Objects.equals(this.cachedThemeId, this.theme.id())
-                && Objects.equals(this.cachedTextBackendId, this.textBackend.id())) {
+        int revision = ExternalContent.revision();
+        if (this.cachedTree != null && this.cachedWidth == width && this.cachedExternalRevision == revision) {
             return this.cachedTree;
         }
         this.cachedTree = DocumentLayoutEngine.layout(this.document, width, this.textBackend, this.theme);
         this.cachedWidth = width;
-        this.cachedHash = this.document.sourceHash();
-        this.cachedThemeId = this.theme.id();
-        this.cachedTextBackendId = this.textBackend.id();
+        this.cachedExternalRevision = revision;
         return this.cachedTree;
     }
 
@@ -503,10 +504,10 @@ public final class DocumentView {
             int originX,
             int originY
     ) {
-        executeRenderTree(graphics, font, textBackend, theme, tree, originX, originY, null, null);
+        renderTreeStatic(graphics, font, textBackend, theme, tree, originX, originY, null);
     }
 
-    private static void executeRenderTree(
+    public static void renderTreeStatic(
             GuiGraphics graphics,
             Font font,
             TextRenderBackend textBackend,
@@ -514,10 +515,22 @@ public final class DocumentView {
             RenderTree tree,
             int originX,
             int originY,
-            List<RecipeRenderer.SlotHit> outSlotHits,
-            List<RecipeRenderer.SlotHit> outStandaloneItemHits
+            ItemStack contextStack
+    ) {
+        executeRenderTree(graphics, font, textBackend, theme, tree, originX, originY, null, null,
+                Integer.MIN_VALUE, Integer.MAX_VALUE, contextStack);
+    }
+
+    private static void executeRenderTree(
+            GuiGraphics graphics, Font font, TextRenderBackend textBackend, DocumentTheme theme, RenderTree tree,
+            int originX, int originY, List<RecipeRenderer.SlotHit> outSlotHits, List<RecipeRenderer.SlotHit> outStandaloneItemHits,
+            int clipTop, int clipBottom, ItemStack contextStack
     ) {
         for (RenderTree.DrawOp op : tree.ops()) {
+            int drawY = originY + op.y();
+            if (drawY >= clipBottom || (drawY < clipTop && drawY + op.height(textBackend, theme) <= clipTop)) {
+                continue;
+            }
             if (op instanceof RenderTree.DrawOp.Rect rect) {
                 graphics.fill(
                         originX + rect.x(),
@@ -547,18 +560,9 @@ public final class DocumentView {
                         textRun.scale()
                 );
             } else if (op instanceof RenderTree.DrawOp.ItemDraw itemDraw) {
-                drawItem(graphics, font, theme, itemDraw, originX, originY, outStandaloneItemHits);
-            } else if (op instanceof RenderTree.DrawOp.RecipeDraw recipeDraw) {
-                RecipeRenderer.render(
-                        graphics,
-                        font,
-                        theme,
-                        recipeDraw.recipeId(),
-                        originX + recipeDraw.x(),
-                        originY + recipeDraw.y(),
-                        recipeDraw.scale(),
-                        outSlotHits
-                );
+                drawItem(graphics, font, theme, itemDraw, originX, originY, outStandaloneItemHits, contextStack);
+            } else if (op instanceof RenderTree.DrawOp.ExternalDraw external) {
+                external.content().drawer().draw(graphics, font, theme, originX + external.x(), originY + external.y(), outSlotHits);
             } else if (op instanceof RenderTree.DrawOp.ImageDraw imageDraw) {
                 ResourceLocation tex = ResourceLocation.tryParse(imageDraw.textureId());
                 if (tex != null) {
@@ -616,10 +620,11 @@ public final class DocumentView {
             RenderTree.DrawOp.ItemDraw draw,
             int originX,
             int originY,
-            List<RecipeRenderer.SlotHit> outStandaloneItemHits
+            List<RecipeRenderer.SlotHit> outStandaloneItemHits, ItemStack contextStack
     ) {
-        ItemStack stack = RecipeRenderer.resolveItemStack(draw.itemId(), draw.count());
-        if (stack.isEmpty()) {
+        ItemStack stack = InlineNode.Item.SELF.equals(draw.itemId()) ? contextStack
+                : RecipeRenderer.resolveItemStack(draw.itemId(), draw.count());
+        if (stack == null || stack.isEmpty()) {
             return;
         }
         int drawX = originX + draw.x();
@@ -639,7 +644,7 @@ public final class DocumentView {
         graphics.pose().popPose();
 
         if (outStandaloneItemHits != null) {
-            int size = Math.max(8, Math.round((draw.slotFrame() ? 18 : 16) * draw.scale()));
+            int size = Math.max(1, Math.round((draw.slotFrame() ? 18 : 16) * draw.scale()));
             outStandaloneItemHits.add(new RecipeRenderer.SlotHit(drawX, drawY, size, size, stack));
         }
     }
