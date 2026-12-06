@@ -106,4 +106,25 @@ class TemplateExpressionComponentsTest {
         var whenDoc = parser.parse("<When has=\"item.enchanted\">Glow</When>", "local", enchanted.variables());
         assertTrue(whenDoc.blocks().toString().contains("Glow"));
     }
+
+    @Test
+    void consecutiveInlineTagsStayInSingleParagraph() {
+        var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), id -> true);
+        var badges = parser.parse(
+                "<Span bg=\"#3A2610\" color=\"#FFB84D\"> A </Span> <Span bg=\"#1B2A3D\" color=\"#6BC5FF\"> B </Span> <Span bg=\"#2E1B42\" color=\"#D69EFF\"> C </Span>",
+                "local"
+        );
+        assertEquals(1, badges.blocks().size());
+        var badgeFlow = (BlockNode.Flow) badges.blocks().getFirst();
+        assertTrue(badgeFlow.children().size() >= 5, "Expected 3 badges plus separating spaces in one flow: " + badgeFlow.children());
+
+        var boxed = parser.parse("""
+                <Box pad="4">
+                <Span color="text.muted">Hit</Span> <Icon name="heat" color="#FF7A45" /> **18** <Span color="text.muted">and heal</Span> <Icon name="heart" color="#FF5C77" /> **2**
+                </Box>
+                """, "local");
+        assertEquals(1, boxed.blocks().size());
+        var box = (BlockNode.Box) boxed.blocks().getFirst();
+        assertEquals(1, box.children().size(), "Expected mixed inline tags inside <Box> to stay in one paragraph: " + box.children());
+    }
 }

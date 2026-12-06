@@ -303,13 +303,7 @@ public final class DocumentParser {
                 for (TopLevelSegment seg : segments) {
                     if (seg.isBlockTag()) {
                         ControlledTagParser tagParser = new ControlledTagParser(seg.content(), seg.startLine(), diagnostics);
-                        for (TagNode node : tagParser.parseAll()) {
-                            if (node instanceof TagNode.Element el) {
-                                resolveBlockElement(el, result);
-                            } else if (node instanceof TagNode.Text text && !text.content().isBlank()) {
-                                result.addAll(parsePureMarkdown(text.content(), text.span().startLine()));
-                            }
-                        }
+                        result.addAll(compileTagChildrenAsBlocks(tagParser.parseAll()));
                     } else {
                         result.addAll(parsePureMarkdown(seg.content(), seg.startLine()));
                     }
@@ -361,6 +355,7 @@ public final class DocumentParser {
             StringBuilder mdBuf = new StringBuilder();
             int mdStartLine = 1;
             List<BlockNode> out = new ArrayList<>();
+            List<InlineNode> pendingInlines = new ArrayList<>();
 
             for (TagNode child : children) {
                 if (child instanceof TagNode.Text text) {
@@ -370,38 +365,95 @@ public final class DocumentParser {
                     mdBuf.append(text.content());
                 } else if (child instanceof TagNode.Element el) {
                     boolean hasBlockFactory = el.name().equals("Include") || registry.getBlockFactory(el.name()).isPresent();
-                    if (hasBlockFactory && mdBuf.toString().isBlank()) {
-                        mdBuf.setLength(0);
-                        resolveBlockElement(el, out);
-                    } else if (hasBlockFactory) {
-                        out.addAll(parseBlocks(mdBuf.toString(), mdStartLine));
-                        mdBuf.setLength(0);
+                    if (hasBlockFactory) {
+                        flushTextBeforeBlock(mdBuf, mdStartLine, pendingInlines, out);
+                        flushPendingInlines(pendingInlines, out);
                         resolveBlockElement(el, out);
                     } else {
-                        // Inline tag inside a block container -> preserve inline inside flow
-                        if (!mdBuf.toString().isBlank()) {
-                            List<InlineNode> inlines = new ArrayList<>(parseInlines(mdBuf.toString(), mdStartLine, TextStyle.PLAIN));
-                            mdBuf.setLength(0);
-                            resolveInlineElement(el, TextStyle.PLAIN, inlines);
-                            if (!inlines.isEmpty()) {
-                                out.add(BlockNode.Flow.paragraph(inlines));
-                            }
-                        } else {
-                            mdBuf.setLength(0);
-                            List<InlineNode> inlines = new ArrayList<>();
-                            resolveInlineElement(el, TextStyle.PLAIN, inlines);
-                            if (!inlines.isEmpty()) {
-                                out.add(BlockNode.Flow.paragraph(inlines));
-                            }
-                        }
+                        flushTextBeforeInline(mdBuf, mdStartLine, pendingInlines, out);
+                        resolveInlineElement(el, TextStyle.PLAIN, pendingInlines);
                     }
                 }
             }
 
-            if (!mdBuf.toString().isBlank()) {
-                out.addAll(parseBlocks(mdBuf.toString(), mdStartLine));
-            }
+            flushTextBeforeBlock(mdBuf, mdStartLine, pendingInlines, out);
+            flushPendingInlines(pendingInlines, out);
             return out;
+        }
+
+        private void flushPendingInlines(List<InlineNode> pendingInlines, List<BlockNode> out) {
+            if (!pendingInlines.isEmpty()) {
+                out.add(BlockNode.Flow.paragraph(new ArrayList<>(pendingInlines)));
+                pendingInlines.clear();
+            }
+        }
+
+        private void flushTextBeforeInline(StringBuilder mdBuf, int mdStartLine, List<InlineNode> pendingInlines, List<BlockNode> out) {
+            if (mdBuf.isEmpty()) {
+                return;
+            }
+            String raw = mdBuf.toString();
+            mdBuf.setLength(0);
+            String[] parts = raw.split("\\r?\\n[ \\t]*\\r?\\n", -1);
+            if (parts.length == 1) {
+                appendInlineTextFragment(parts[0], mdStartLine, pendingInlines, true);
+                return;
+            }
+            if (!pendingInlines.isEmpty()) {
+                appendInlineTextFragment(parts[0], mdStartLine, pendingInlines, false);
+                flushPendingInlines(pendingInlines, out);
+            } else if (!parts[0].isBlank()) {
+                out.addAll(parseBlocks(parts[0], mdStartLine));
+            }
+            for (int i = 1; i < parts.length - 1; i++) {
+                if (!parts[i].isBlank()) {
+                    out.addAll(parseBlocks(parts[i], mdStartLine));
+                }
+            }
+            appendInlineTextFragment(parts[parts.length - 1], mdStartLine, pendingInlines, true);
+        }
+
+        private void flushTextBeforeBlock(StringBuilder mdBuf, int mdStartLine, List<InlineNode> pendingInlines, List<BlockNode> out) {
+            if (mdBuf.isEmpty()) {
+                return;
+            }
+            String raw = mdBuf.toString();
+            mdBuf.setLength(0);
+            if (pendingInlines.isEmpty()) {
+                if (!raw.isBlank()) {
+                    out.addAll(parseBlocks(raw, mdStartLine));
+                }
+                return;
+            }
+            String[] parts = raw.split("\\r?\\n[ \\t]*\\r?\\n", -1);
+            appendInlineTextFragment(parts[0], mdStartLine, pendingInlines, false);
+            flushPendingInlines(pendingInlines, out);
+            for (int i = 1; i < parts.length; i++) {
+                if (!parts[i].isBlank()) {
+                    out.addAll(parseBlocks(parts[i], mdStartLine));
+                }
+            }
+        }
+
+        private void appendInlineTextFragment(String fragment, int startLine, List<InlineNode> target, boolean followedByInline) {
+            if (fragment == null || fragment.isEmpty()) {
+                return;
+            }
+            if (fragment.isBlank()) {
+                if (followedByInline && !target.isEmpty()) {
+                    target.add(new InlineNode.TextSpan(" ", TextStyle.PLAIN));
+                }
+                return;
+            }
+            boolean leadingSpace = Character.isWhitespace(fragment.charAt(0));
+            boolean trailingSpace = Character.isWhitespace(fragment.charAt(fragment.length() - 1));
+            if (leadingSpace && !target.isEmpty()) {
+                target.add(new InlineNode.TextSpan(" ", TextStyle.PLAIN));
+            }
+            target.addAll(parseInlines(fragment.trim(), startLine, TextStyle.PLAIN));
+            if (trailingSpace && followedByInline) {
+                target.add(new InlineNode.TextSpan(" ", TextStyle.PLAIN));
+            }
         }
 
         private List<BlockNode> parsePureMarkdown(String md, int baseLine) {
@@ -449,11 +501,7 @@ public final class DocumentParser {
             } else if (node instanceof HtmlBlock htmlBlock) {
                 SourceSpan span = markdownSpan(htmlBlock, baseLine);
                 ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics);
-                for (TagNode tn : tagParser.parseAll()) {
-                    if (tn instanceof TagNode.Element el) {
-                        resolveBlockElement(el, out);
-                    }
-                }
+                out.addAll(compileTagChildrenAsBlocks(tagParser.parseAll()));
             }
         }
 

@@ -14,7 +14,7 @@
 <Separator color="table.border" />
 
 <StatList cols="2" gap="6">
-<Stat token="local:heat" value="240" /> <Span color="text.muted">Scorch</Span>
+<Icon name="heat" color="#FF7A45" /> <Stat value="18" /> <Span color="text.muted">Solar DMG</Span>
 <Icon name="energy" color="#FFD166" /> <Stat value="0.35" format="percent" /> <Span color="text.muted">Crit</Span>
 <Icon name="time" color="#6BC5FF" /> <Stat value="1.6" unit="s" /> <Span color="text.muted">Charge</Span>
 <Icon name="heart" color="#FF5C77" /> <Stat value="2" unit="HP" /> <Span color="text.muted">Leech</Span>
@@ -37,7 +37,7 @@
 <Box bg="callout.warning.bg" border="table.border" accent="callout.warning.accent" pad="4">
 <Span bg="#3A2610" color="#FFB84D"> Passive </Span> **Eclipse Combo**
 
-<Span color="text.muted">Every 3rd hit triggers</Span> <Stat token="local:heat" value="180" /> <Span color="text.muted">Solar Rupture and restores</Span> <Icon name="heart" color="#FF5C77" /> **2** <Span color="text.muted">HP.</Span>
+<Span color="text.muted">Every 3rd hit triggers</Span> <Icon name="heat" color="#FF7A45" /> <Span color="#FF7A45">**18**</Span> <Span color="text.muted">Solar DMG and restores</Span> <Icon name="heart" color="#FF5C77" /> <Span color="#FF5C77">**2**</Span> <Span color="text.muted">HP.</Span>
 </Box>
 
 <Box bg="callout.tip.bg" border="table.border" accent="callout.tip.accent" pad="4">

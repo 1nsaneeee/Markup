@@ -14,7 +14,7 @@
 <Separator color="table.border" />
 
 <StatList cols="2" gap="6">
-<Stat token="local:heat" value="240" /> <Span color="text.muted">灼烧</Span>
+<Icon name="heat" color="#FF7A45" /> <Stat value="18" /> <Span color="text.muted">炽焰附伤</Span>
 <Icon name="energy" color="#FFD166" /> <Stat value="0.35" format="percent" /> <Span color="text.muted">暴击率</Span>
 <Icon name="time" color="#6BC5FF" /> <Stat value="1.6" unit="s" /> <Span color="text.muted">充能</Span>
 <Icon name="heart" color="#FF5C77" /> <Stat value="2" unit="HP" /> <Span color="text.muted">汲取</Span>
@@ -37,7 +37,7 @@
 <Box bg="callout.warning.bg" border="table.border" accent="callout.warning.accent" pad="4">
 <Span bg="#3A2610" color="#FFB84D"> 唯一被动 </Span> **星蚀连斩**
 
-<Span color="text.muted">连续命中同一目标 3 次引爆</Span> <Stat token="local:heat" value="180" /> <Span color="text.muted">炽焰裂伤，并回复</Span> <Icon name="heart" color="#FF5C77" /> **2** <Span color="text.muted">点生命。</Span>
+<Span color="text.muted">连续命中同一目标 3 次引爆</Span> <Icon name="heat" color="#FF7A45" /> <Span color="#FF7A45">**18**</Span> <Span color="text.muted">点炽焰裂伤，并回复</Span> <Icon name="heart" color="#FF5C77" /> <Span color="#FF5C77">**2**</Span> <Span color="text.muted">点生命。</Span>
 </Box>
 
 <Box bg="callout.tip.bg" border="table.border" accent="callout.tip.accent" pad="4">
