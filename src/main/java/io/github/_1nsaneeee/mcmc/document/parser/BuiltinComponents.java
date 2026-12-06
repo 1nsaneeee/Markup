@@ -53,13 +53,14 @@ public final class BuiltinComponents {
         // Block-level primitives & lowered components
         registry.registerBlock("Box", BuiltinComponents::createBox, attr("bg", "color"), attr("border", "color"),
                 attr("accent", "color"), derived("accentWidth", "integer", "3 with accent, otherwise 0"),
-                attr("pad", "integer", "6"), attr("minHeight", "integer", "0"));
+                attr("pad", "integer", "6"), attr("minHeight", "integer", "0"), attr("width", "integer", "0"));
         registry.registerBlock("Callout", BuiltinComponents::createCallout,
                 oneOf("type", "info", "info", "tip", "warning", "danger"));
         registry.registerBlock("Recipe", "none", BuiltinComponents::createBlockRecipe, attr("id", "resource-id"), attr("scale", "number", "1"));
         registry.registerBlock("Tooltip", "blocks", BuiltinComponents::createBlockTooltip, tooltip);
         registry.registerBlock("Row", "blocks", BuiltinComponents::createRow, attr("gap", "integer", "8"));
-        registry.registerBlock("Column", "blocks", BuiltinComponents::createColumn, attr("gap", "integer", "4"));
+        registry.registerBlock("Column", "blocks", BuiltinComponents::createColumn,
+                attr("gap", "integer", "4"), attr("width", "integer", "0"));
         registry.registerBlock("Grid", "blocks", BuiltinComponents::createGrid, attr("cols", "integer", "2"), attr("gap", "integer", "8"));
         registry.registerBlock("StatList", "blocks", BuiltinComponents::createStatList, stats);
         registry.registerBlock("ItemModifiers", "none", BuiltinComponents::createItemModifiers,
@@ -95,7 +96,7 @@ public final class BuiltinComponents {
                 attr("bg", "color", ""));
         registry.registerInline("Tooltip", "inlines", BuiltinComponents::createInlineTooltip, tooltip);
         registry.registerInline("Stat", "scalar", BuiltinComponents::createInlineStat, attr("value", "scalar"),
-                attr("icon", "icon-spec", ""), attr("color", "color", ""),
+                attr("icon", "icon-spec", ""), attr("color", "color", ""), attr("bold", "boolean", "false"),
                 oneOf("format", "plain", "plain", "number", "integer", "percent"),
                 attr("unit", "string", ""), attr("label", "string", ""),
                 attr("labelKey", "translation-key", ""), attr("showLabel", "boolean", "false"));
@@ -150,9 +151,10 @@ public final class BuiltinComponents {
         int pad = clampInt(parsePositiveOrZeroInt(el.attr("pad"), 6, el.span(), ctx), 0, 32);
         int padLeft = accentW > 0 ? pad + accentW + 1 : pad;
         int minH = clampInt(parsePositiveOrZeroInt(el.attr("minHeight"), 0, el.span(), ctx), 0, 512);
+        int fixedW = clampInt(parsePositiveOrZeroInt(el.attr("width"), 0, el.span(), ctx), 0, 512);
         NodeAttachments att = ctx.resolveProperties(el);
         List<BlockNode> children = compileContainerBlocks(el, ctx);
-        BoxStyle style = new BoxStyle(bg, border, accent, accentW, pad, pad, pad, padLeft, minH);
+        BoxStyle style = new BoxStyle(bg, border, accent, accentW, pad, pad, pad, padLeft, minH, fixedW);
         return Optional.of(new BlockNode.Box(style, children, att.hover(), att.click()));
     }
 
@@ -187,11 +189,18 @@ public final class BuiltinComponents {
 
     private static Optional<BlockNode> createColumn(TagNode.Element el, CompileContext ctx) {
         int gap = clampInt(parsePositiveOrZeroInt(el.attr("gap"), 4, el.span(), ctx), 0, 32);
+        int fixedW = clampInt(parsePositiveOrZeroInt(el.attr("width"), 0, el.span(), ctx), 0, 512);
         List<BlockNode> children = compileContainerBlocks(el, ctx);
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(withBlockProperties(BlockNode.Flex.column(gap, children), el, ctx));
+        BlockNode col = BlockNode.Flex.column(gap, children);
+        if (fixedW > 0) {
+            NodeAttachments att = ctx.resolveProperties(el);
+            BoxStyle wrapper = new BoxStyle(null, null, null, 0, 0, 0, 0, 0, 0, fixedW);
+            return Optional.of(new BlockNode.Box(wrapper, List.of(col), att.hover(), att.click()));
+        }
+        return Optional.of(withBlockProperties(col, el, ctx));
     }
 
     private static Optional<BlockNode> createGrid(TagNode.Element el, CompileContext ctx) {
@@ -613,6 +622,7 @@ public final class BuiltinComponents {
         }
         String colorRef = resolveStr(el.attr("color"), "", el.span(), ctx).trim();
         String effColor = colorRef.isBlank() ? null : colorRef;
+        boolean bold = "true".equalsIgnoreCase(resolveStr(el.attr("bold"), "false", el.span(), ctx));
         String unit = resolveStr(el.attr("unit"), "", el.span(), ctx);
         String label = resolveStr(el.attr("label"), "", el.span(), ctx);
         String labelKey = resolveStr(el.attr("labelKey"), "", el.span(), ctx);
@@ -639,7 +649,7 @@ public final class BuiltinComponents {
         if (!iconSpec.isBlank()) {
             composed.add(new InlineNode.Graphic(iconSpec, 9, 9, effColor, null, null));
         }
-        composed.add(new InlineNode.TextSpan(sb.toString(), effColor != null ? inherited.withBold(true) : inherited, effColor, null, null));
+        composed.add(new InlineNode.TextSpan(sb.toString(), bold ? inherited.withBold(true) : inherited, effColor, null, null));
         return Optional.of(new InlineNode.Group(composed, att.hover(), att.click()));
     }
 

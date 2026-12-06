@@ -4,6 +4,7 @@
   "defaults": {
     "icon": "energy",
     "color": "energy",
+    "bold": "true",
     "unit": "FE/t"
   }
 }

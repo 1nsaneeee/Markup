@@ -4,6 +4,7 @@
   "defaults": {
     "icon": "heat",
     "color": "heat",
+    "bold": "true",
     "unit": "°C"
   }
 }

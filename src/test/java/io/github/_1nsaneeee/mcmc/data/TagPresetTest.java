@@ -181,4 +181,26 @@ class TagPresetTest {
         assertEquals(0, row.children().get(0).fixedWidth(), "Custom empty accent Box must not be guessed as fixedWidth");
         assertEquals(2, row.children().get(1).fixedWidth(), "Vertical Separator must supply explicit fixedWidth");
     }
+
+    @Test
+    void statDecouplesBoldFromColorAndRowSupportsFixedWidthColumns() {
+        var parser = parserWith(TagPresetRegistry.EMPTY);
+        var statDoc = parser.parse("<Stat color=\"#FF7A45\" value=\"18\" />\n\n<Stat color=\"#FF7A45\" bold=\"true\" value=\"18\" />");
+        var g0 = (InlineNode.Group) ((BlockNode.Flow) statDoc.blocks().get(0)).children().getFirst();
+        var g1 = (InlineNode.Group) ((BlockNode.Flow) statDoc.blocks().get(1)).children().getFirst();
+        assertFalse(((InlineNode.TextSpan) g0.children().getFirst()).style().bold(), "color alone must not force bold");
+        assertTrue(((InlineNode.TextSpan) g1.children().getFirst()).style().bold(), "bold=true must apply bold");
+
+        var rowDoc = parser.parse("""
+                <Row>
+                <Column width="28">Icon</Column>
+                <Column>Flexible text</Column>
+                <Box width="40">Tag</Box>
+                </Row>
+                """);
+        var row = assertInstanceOf(BlockNode.Flex.class, rowDoc.blocks().getFirst());
+        assertEquals(28, row.children().get(0).fixedWidth());
+        assertEquals(0, row.children().get(1).fixedWidth());
+        assertEquals(40, row.children().get(2).fixedWidth());
+    }
 }

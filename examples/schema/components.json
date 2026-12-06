@@ -29,7 +29,8 @@
     {"scope":"block","name":"Box","bodyKind":"blocks","attributes":[
       {"name":"bg","type":"color"}, {"name":"border","type":"color"}, {"name":"accent","type":"color"},
       {"name":"accentWidth","type":"integer","defaultFrom":"3 with accent, otherwise 0"},
-      {"name":"pad","type":"integer","defaultValue":"6"}, {"name":"minHeight","type":"integer","defaultValue":"0"}
+      {"name":"pad","type":"integer","defaultValue":"6"}, {"name":"minHeight","type":"integer","defaultValue":"0"},
+      {"name":"width","type":"integer","defaultValue":"0"}
     ]},
     {"scope":"block","name":"Callout","bodyKind":"blocks","attributes":[
       {"name":"type","type":"enum","defaultValue":"info","choices":["info","tip","warning","danger"]}
@@ -42,7 +43,9 @@
       {"name":"item","type":"resource-id"}, {"name":"count","type":"integer","defaultValue":"1"}, {"name":"text","type":"string"}
     ]},
     {"scope":"block","name":"Row","bodyKind":"blocks","attributes":[{"name":"gap","type":"integer","defaultValue":"8"}]},
-    {"scope":"block","name":"Column","bodyKind":"blocks","attributes":[{"name":"gap","type":"integer","defaultValue":"4"}]},
+    {"scope":"block","name":"Column","bodyKind":"blocks","attributes":[
+      {"name":"gap","type":"integer","defaultValue":"4"}, {"name":"width","type":"integer","defaultValue":"0"}
+    ]},
     {"scope":"block","name":"Grid","bodyKind":"blocks","attributes":[
       {"name":"cols","type":"integer","defaultValue":"2"}, {"name":"gap","type":"integer","defaultValue":"8"}
     ]},
@@ -99,6 +102,7 @@
     ]},
     {"scope":"inline","name":"Stat","bodyKind":"scalar","attributes":[
       {"name":"value","type":"scalar"}, {"name":"icon","type":"icon-spec","defaultValue":""}, {"name":"color","type":"color","defaultValue":""},
+      {"name":"bold","type":"boolean","defaultValue":"false"},
       {"name":"format","type":"enum","defaultValue":"plain","choices":["plain","number","integer","percent"]},
       {"name":"unit","type":"string","defaultValue":""}, {"name":"label","type":"string","defaultValue":""},
       {"name":"labelKey","type":"translation-key","defaultValue":""}, {"name":"showLabel","type":"boolean","defaultValue":"false"}
