@@ -13,7 +13,7 @@
       "mode": "replace",
       "width": 228
     },
-    "minecraft:diamond_sword": {
+    "id:solaris_riftblade": {
       "resource": "local:tooltip_diamond_sword",
       "theme": "mcmc:dark_host",
       "mode": "replace",

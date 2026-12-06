@@ -2,6 +2,7 @@ package io.github._1nsaneeee.mcmc.render.tooltip;
 
 import com.mojang.datafixers.util.Either;
 import io.github._1nsaneeee.mcmc.McmcMod;
+import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.data.ItemContextData;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
@@ -110,7 +111,8 @@ public final class ItemTooltipTakeoverHandler {
         String itemId = itemKey.toString();
         try {
             return McmcResourceManager.INSTANCE.loadItemTooltip(bindings ->
-                    bindings.resolve(itemId, tag -> hasTag(stack, tag)).filter(needed), () -> itemVariables(itemId, stack));
+                    McmcTooltipApi.resolveBinding(stack, itemId, tag -> hasTag(stack, tag), bindings).filter(needed),
+                    () -> itemVariables(itemId, stack));
         } catch (RuntimeException ex) {
             McmcMod.LOGGER.warn("Cannot compile MCMC tooltip for {}", itemId, ex);
             return Optional.empty();
@@ -162,8 +164,15 @@ public final class ItemTooltipTakeoverHandler {
                         modifier.amount(), ItemContextData.Operation.valueOf(modifier.operation().name())));
             });
         }
-        return new ItemContextData(itemId, stack.getHoverName().getString(), stack.getCount(),
+        Map<String, TypedValue> base = new ItemContextData(itemId, stack.getHoverName().getString(), stack.getCount(),
                 stack.getDamageValue(), stack.getMaxDamage(), stack.isEnchanted(), modifiers).variables();
+        Map<String, TypedValue> extra = McmcTooltipApi.collectExtraVariables(stack);
+        if (extra.isEmpty()) {
+            return base;
+        }
+        Map<String, TypedValue> merged = new LinkedHashMap<>(base);
+        merged.putAll(extra);
+        return merged;
     }
 
     static void apply(

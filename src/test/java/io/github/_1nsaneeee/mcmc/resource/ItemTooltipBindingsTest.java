@@ -89,4 +89,61 @@ class ItemTooltipBindingsTest {
         assertEquals("local:furnace_tip", furnace.get().resourceId());
         assertEquals(220, furnace.get().width());
     }
+
+    @Test
+    void instanceIdWinsOverExactItemAndTag() {
+        var bindings = new ItemTooltipBindings(ItemTooltipBindings.parseJson("local", """
+                {
+                  "items": {
+                    "id:solaris_riftblade": { "resource": "local:tooltip_diamond_sword", "mode": "replace", "width": 244 },
+                    "minecraft:diamond_sword": { "resource": "local:generic_diamond", "mode": "append" },
+                    "#minecraft:swords": { "resource": "local:tooltip_sword", "mode": "replace_attributes" }
+                  }
+                }
+                """));
+
+        var special = bindings.resolve("minecraft:diamond_sword", "solaris_riftblade", "minecraft:swords"::equals);
+        assertTrue(special.isPresent());
+        assertEquals("local:tooltip_diamond_sword", special.get().resourceId());
+        assertEquals(ItemTooltipBindings.Mode.REPLACE, special.get().mode());
+
+        var normalDiamond = bindings.resolve("minecraft:diamond_sword", null, "minecraft:swords"::equals);
+        assertTrue(normalDiamond.isPresent());
+        assertEquals("local:generic_diamond", normalDiamond.get().resourceId());
+
+        var ironSword = bindings.resolve("minecraft:iron_sword", null, "minecraft:swords"::equals);
+        assertTrue(ironSword.isPresent());
+        assertEquals("local:tooltip_sword", ironSword.get().resourceId());
+    }
+
+    @Test
+    void runtimeApiBindingsOverrideJsonAndClearCleanly() {
+        var json = new ItemTooltipBindings(ItemTooltipBindings.parseJson("local", """
+                {
+                  "items": {
+                    "#minecraft:swords": { "resource": "local:tooltip_sword", "mode": "replace_attributes" }
+                  }
+                }
+                """));
+        try {
+            io.github._1nsaneeee.mcmc.api.McmcTooltipApi.bindItem(
+                    "minecraft:iron_sword",
+                    io.github._1nsaneeee.mcmc.api.McmcTooltipApi.TooltipSpec.replace("kjs:iron_blade", 230)
+            );
+            var resolved = io.github._1nsaneeee.mcmc.api.McmcTooltipApi.resolveBinding(
+                    null, "minecraft:iron_sword", "minecraft:swords"::equals, json
+            );
+            assertTrue(resolved.isPresent());
+            assertEquals("kjs:iron_blade", resolved.get().resourceId());
+            assertEquals(ItemTooltipBindings.Mode.REPLACE, resolved.get().mode());
+            assertEquals(230, resolved.get().width());
+        } finally {
+            io.github._1nsaneeee.mcmc.api.McmcTooltipApi.clearRuntimeRegistrations();
+        }
+        var afterClear = io.github._1nsaneeee.mcmc.api.McmcTooltipApi.resolveBinding(
+                null, "minecraft:iron_sword", "minecraft:swords"::equals, json
+        );
+        assertTrue(afterClear.isPresent());
+        assertEquals("local:tooltip_sword", afterClear.get().resourceId());
+    }
 }

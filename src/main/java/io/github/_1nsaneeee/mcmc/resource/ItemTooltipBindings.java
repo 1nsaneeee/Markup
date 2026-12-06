@@ -20,6 +20,7 @@ import java.util.function.Predicate;
 public final class ItemTooltipBindings {
     public static final ItemTooltipBindings EMPTY = new ItemTooltipBindings(Map.of());
     public static final int DEFAULT_WIDTH = 216;
+    public static final String INSTANCE_PREFIX = "id:";
 
     public enum Mode {
         APPEND,
@@ -83,6 +84,27 @@ public final class ItemTooltipBindings {
 
     public Optional<BindingEntry> resolve(String itemId, Predicate<String> hasTag) {
         return inspect(itemId, hasTag).filter(BindingEntry::enabled);
+    }
+
+    public Optional<BindingEntry> resolve(String itemId, String instanceId, Predicate<String> hasTag) {
+        return inspect(itemId, instanceId, hasTag).filter(BindingEntry::enabled);
+    }
+
+    /**
+     * Resolution priority: single-instance {@code id:<instanceId>} -> exact item ID -> lexical {@code #tag}.
+     * Disabled overrides at a more specific tier stop fallback to broader tiers.
+     */
+    public Optional<BindingEntry> inspect(String itemId, String instanceId, Predicate<String> hasTag) {
+        return inspectInstance(instanceId).or(() -> inspect(itemId, hasTag));
+    }
+
+    public Optional<BindingEntry> inspectInstance(String instanceId) {
+        if (instanceId == null || instanceId.isBlank()) {
+            return Optional.empty();
+        }
+        String norm = instanceId.trim().toLowerCase(Locale.ROOT);
+        String key = norm.startsWith(INSTANCE_PREFIX) ? norm : INSTANCE_PREFIX + norm;
+        return Optional.ofNullable(byItemId.get(key));
     }
 
     /** Exact IDs win, including disabled overrides. Overlapping tags use lexical resource-ID order. */
