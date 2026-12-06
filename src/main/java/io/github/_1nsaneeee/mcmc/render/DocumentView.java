@@ -183,6 +183,14 @@ public final class DocumentView {
     }
 
     public void render(GuiGraphics graphics, int x, int y, int width, int height, int mouseX, int mouseY) {
+        render(graphics, x, y, width, height, mouseX, mouseY, true);
+    }
+
+    /**
+     * Renders a scrollable document viewport. Pass manageScissor=false when the host screen manages
+     * its own scaled scissor stack (e.g. GuideME's IndepentScaleScreen via RenderContext.pushScissor).
+     */
+    public void render(GuiGraphics graphics, int x, int y, int width, int height, int mouseX, int mouseY, boolean manageScissor) {
         this.lastViewportX = x;
         this.lastViewportY = y;
         this.lastViewportW = width;
@@ -208,7 +216,9 @@ public final class DocumentView {
         int originX = x;
         int originY = y - (int) Math.round(this.scrollOffset);
 
-        graphics.enableScissor(x, y, x + width, y + height);
+        if (manageScissor) {
+            graphics.enableScissor(x, y, x + width, y + height);
+        }
         executeRenderTree(graphics, font, this.textBackend, this.theme, tree, originX, originY, this.frameRecipeSlotHits, this.frameStandaloneItemHits);
 
         // Hit testing & hover visual feedback inside viewport scissor
@@ -216,7 +226,9 @@ public final class DocumentView {
             updateHoverState(tree, originX, originY, mouseX, mouseY);
             renderHoverHighlight(graphics, originX, originY);
         }
-        graphics.disableScissor();
+        if (manageScissor) {
+            graphics.disableScissor();
+        }
 
         // Scrollbar indicator
         if (this.maxScroll > 0) {
@@ -235,26 +247,21 @@ public final class DocumentView {
 
         if (this.hoveredRegion != null && this.hoveredRegion.click() != null) {
             McmcCursor.requestHand();
-            int rx = originX + this.hoveredRegion.x();
-            int ry = originY + this.hoveredRegion.y();
-            int rw = this.hoveredRegion.width();
-            int rh = this.hoveredRegion.height();
             ClickAttachment click = this.hoveredRegion.click();
             if (click instanceof ClickAttachment.CopyText) {
+                int rx = originX + this.hoveredRegion.x();
+                int ry = originY + this.hoveredRegion.y();
+                int rw = this.hoveredRegion.width();
+                int rh = this.hoveredRegion.height();
                 graphics.fill(rx, ry, rx + rw, ry + rh, this.theme.textDropShadow() ? 0x28FFFFFF : 0x20000000);
                 graphics.renderOutline(rx, ry, rw, rh, this.theme.linkColor());
             } else if (click instanceof ClickAttachment.DocumentLink) {
-                int pillColor = this.theme.textDropShadow() ? 0x2A60A5FA : 0x1E2563EB;
-                graphics.fill(rx - 1, ry, rx + rw + 1, ry + rh, pillColor);
-                graphics.fill(rx, ry + rh - 1, rx + rw, ry + rh, this.theme.linkColor());
+                int pillColor = this.theme.textDropShadow() ? 0x2E60A5FA : 0x202563EB;
+                highlightMatchingRegions(graphics, originX, originY, this.hoveredRegion, pillColor);
             }
         } else if (this.hoveredRegion != null && this.hoveredRegion.hover() != null) {
-            // Subtle dotted/soft highlight on hover-only tooltips (e.g. <Span tooltip="...">)
-            int rx = originX + this.hoveredRegion.x();
-            int ry = originY + this.hoveredRegion.y();
-            int rw = this.hoveredRegion.width();
-            int rh = this.hoveredRegion.height();
-            graphics.fill(rx - 1, ry, rx + rw + 1, ry + rh, this.theme.textDropShadow() ? 0x18FFFFFF : 0x12000000);
+            int pillColor = this.theme.textDropShadow() ? 0x1EFFFFFF : 0x16000000;
+            highlightMatchingRegions(graphics, originX, originY, this.hoveredRegion, pillColor);
         }
 
         if (this.hoveredSlotHit != null) {
@@ -269,6 +276,33 @@ public final class DocumentView {
                 if (hasItemEnhancer || (this.hoveredRegion != null && this.hoveredRegion.click() != null)) {
                     McmcCursor.requestHand();
                 }
+            }
+        }
+    }
+
+    /**
+     * Highlights all hit regions belonging to the same interactive link/span (including wrapped multi-line segments).
+     */
+    private void highlightMatchingRegions(
+            GuiGraphics graphics,
+            int originX,
+            int originY,
+            RenderTree.HitRegion primary,
+            int fillColor
+    ) {
+        if (this.cachedTree == null) {
+            int rx = originX + primary.x();
+            int ry = originY + primary.y();
+            graphics.fill(rx - 1, ry, rx + primary.width() + 1, ry + primary.height(), fillColor);
+            return;
+        }
+        for (RenderTree.HitRegion region : this.cachedTree.hits()) {
+            boolean sameClick = primary.click() != null && region.click() == primary.click();
+            boolean sameHover = primary.click() == null && primary.hover() != null && region.hover() == primary.hover();
+            if (region == primary || sameClick || sameHover) {
+                int rx = originX + region.x();
+                int ry = originY + region.y();
+                graphics.fill(rx - 1, ry, rx + region.width() + 1, ry + region.height(), fillColor);
             }
         }
     }

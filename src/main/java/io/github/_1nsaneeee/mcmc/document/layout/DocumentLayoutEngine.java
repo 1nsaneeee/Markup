@@ -436,7 +436,7 @@ public final class DocumentLayoutEngine {
                     }
                     ops.add(new RenderTree.DrawOp.TextRun(curX, py, tp.text(), tp.style(), tp.color(), theme.textDropShadow() && !tp.style().code(), tp.scale()));
                     if (tp.hover() != null || tp.click() != null) {
-                        hits.add(new RenderTree.HitRegion(curX, py - 1, tp.width(), textH + 2, tp.hover(), tp.click()));
+                        addMergedHit(hits, curX, py - 1, tp.width(), textH + 2, tp.hover(), tp.click());
                     }
                     curX += tp.width();
                 } else if (p instanceof FlowPiece.ItemPiece ip) {
@@ -619,6 +619,34 @@ public final class DocumentLayoutEngine {
             }
         }
         return fallbackY;
+    }
+
+    private static void addMergedHit(
+            List<RenderTree.HitRegion> hits,
+            int x,
+            int y,
+            int w,
+            int h,
+            HoverAttachment hover,
+            ClickAttachment click
+    ) {
+        if (!hits.isEmpty()) {
+            RenderTree.HitRegion prev = hits.getLast();
+            boolean sameRow = Math.abs(prev.y() - y) <= 2 && Math.abs(prev.height() - h) <= 2;
+            boolean adjacent = x <= prev.x() + prev.width() + 2 && x >= prev.x();
+            boolean sameTarget = java.util.Objects.equals(prev.hover(), hover)
+                    && java.util.Objects.equals(prev.click(), click);
+            if (sameRow && adjacent && sameTarget) {
+                int newRight = Math.max(prev.x() + prev.width(), x + w);
+                int newTop = Math.min(prev.y(), y);
+                int newBottom = Math.max(prev.y() + prev.height(), y + h);
+                hits.set(hits.size() - 1, new RenderTree.HitRegion(
+                        prev.x(), newTop, newRight - prev.x(), newBottom - newTop, hover, click
+                ));
+                return;
+            }
+        }
+        hits.add(new RenderTree.HitRegion(x, y, w, h, hover, click));
     }
 
     private static boolean isClosingPunctuation(FlowPiece piece) {

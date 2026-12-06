@@ -87,6 +87,7 @@ public final class GuideMePageTakeover {
         state.lastRect = rect;
         state.takeoverActiveThisFrame = true;
 
+        context.pushScissor(rect);
         try {
             state.view.render(
                     context.guiGraphics(),
@@ -95,12 +96,15 @@ public final class GuideMePageTakeover {
                     rect.width(),
                     rect.height(),
                     state.lastMouseX,
-                    state.lastMouseY
+                    state.lastMouseY,
+                    false
             );
         } catch (Throwable ex) {
             McmcMod.LOGGER.error("MCMC failed to render GuideME page {}: {}", pageId, ex.getMessage(), ex);
             state.takeoverActiveThisFrame = false;
             return false;
+        } finally {
+            context.popScissor();
         }
         return true;
     }
