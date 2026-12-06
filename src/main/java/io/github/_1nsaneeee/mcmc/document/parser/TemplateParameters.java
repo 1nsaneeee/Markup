@@ -17,6 +17,15 @@ final class TemplateParameters {
     }
 
     static Optional<Map<String, TypedValue>> bind(TagNode.Element template, TagNode.Element include, CompileContext context) {
+        return bind(template, include, context, false);
+    }
+
+    static Optional<Map<String, TypedValue>> bind(
+            TagNode.Element template,
+            TagNode.Element include,
+            CompileContext context,
+            boolean ignoreUndeclared
+    ) {
         Map<String, TypedValue> variables = new LinkedHashMap<>();
         String declaration = template.attrOrDefault("params", "");
         if (!declaration.isBlank()) {
@@ -42,9 +51,11 @@ final class TemplateParameters {
                 variables.put("param." + name, typed.get());
             }
         }
-        for (String attribute : include.attributes().keySet()) {
-            if (!attribute.equals("src") && !variables.containsKey("param." + attribute)) {
-                return fail(include, context, "Undeclared template parameter '" + attribute + "'.");
+        if (!ignoreUndeclared) {
+            for (String attribute : include.attributes().keySet()) {
+                if (!attribute.equals("src") && !variables.containsKey("param." + attribute)) {
+                    return fail(include, context, "Undeclared template parameter '" + attribute + "'.");
+                }
             }
         }
         return Optional.of(Map.copyOf(variables));

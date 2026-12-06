@@ -373,7 +373,7 @@ public final class DocumentLayoutEngine {
         int width();
         int height();
 
-        record TextPiece(String text, int width, int height, TextStyle style, int color, float scale, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
+        record TextPiece(String text, int width, int height, TextStyle style, int color, Integer bgColor, float scale, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
         }
 
         record ItemPiece(String itemId, int count, boolean slotFrame, float scale, int width, int height, HoverAttachment hover, ClickAttachment click) implements FlowPiece {
@@ -451,7 +451,9 @@ public final class DocumentLayoutEngine {
                 if (p instanceof FlowPiece.TextPiece tp) {
                     int textH = font.lineHeight(theme, tp.scale());
                     int py = curY + Math.max(0, (lineHeight - textH) / 2);
-                    if (tp.style().code() && tp.color() == defaultColor) {
+                    if (tp.bgColor() != null) {
+                        ops.add(new RenderTree.DrawOp.Rect(curX - 1, py - 1, tp.width() + 2, textH + 2, tp.bgColor()));
+                    } else if (tp.style().code() && tp.color() == defaultColor) {
                         ops.add(new RenderTree.DrawOp.Rect(curX - 1, py - 1, tp.width() + 2, textH + 2, theme.codeBg()));
                     }
                     ops.add(new RenderTree.DrawOp.TextRun(curX, py, tp.text(), tp.style(), tp.color(), theme.textDropShadow() && !tp.style().code(), tp.scale()));
@@ -509,7 +511,7 @@ public final class DocumentLayoutEngine {
     ) {
         for (InlineNode node : nodes) {
             if (node instanceof InlineNode.SoftBreak) {
-                emitTextTokens(" ", TextStyle.PLAIN, inheritedHover, inheritedClick, maxWidth, font, theme, defaultColor, textScale, out);
+                emitTextTokens(" ", TextStyle.PLAIN, inheritedHover, inheritedClick, maxWidth, font, theme, defaultColor, null, textScale, out);
             } else if (node instanceof InlineNode.HardBreak) {
                 out.add(FlowPiece.LineBreakPiece.INSTANCE);
             } else if (node instanceof InlineNode.TextSpan span) {
@@ -534,7 +536,8 @@ public final class DocumentLayoutEngine {
                 } else {
                     color = defaultColor;
                 }
-                emitTextTokens(span.text(), effStyle, effHover, effClick, maxWidth, font, theme, color, textScale, out);
+                Integer bgColor = span.bgColorRef() != null ? theme.resolveColorRef(span.bgColorRef()) : null;
+                emitTextTokens(span.text(), effStyle, effHover, effClick, maxWidth, font, theme, color, bgColor, textScale, out);
             } else if (node instanceof InlineNode.Item item) {
                 HoverAttachment effHover = item.hover() != null ? item.hover() : inheritedHover;
                 ClickAttachment effClick = item.click() != null ? item.click() : inheritedClick;
@@ -592,6 +595,7 @@ public final class DocumentLayoutEngine {
             TextRenderBackend font,
             DocumentTheme theme,
             int color,
+            Integer bgColor,
             float textScale,
             List<FlowPiece> out
     ) {
@@ -609,14 +613,14 @@ public final class DocumentLayoutEngine {
             }
             if (Character.isWhitespace(c)) {
                 int w = Math.max(2, font.measureWidth(" ", style, theme, textScale));
-                out.add(new FlowPiece.TextPiece(" ", w, lineH, style, color, textScale, hover, click));
+                out.add(new FlowPiece.TextPiece(" ", w, lineH, style, color, bgColor, textScale, hover, click));
                 i += Character.charCount(c);
                 continue;
             }
             if (isCjkOrBreakable(c)) {
                 String ch = new String(Character.toChars(c));
                 int w = Math.max(1, font.measureWidth(ch, style, theme, textScale));
-                out.add(new FlowPiece.TextPiece(ch, w, lineH, style, color, textScale, hover, click));
+                out.add(new FlowPiece.TextPiece(ch, w, lineH, style, color, bgColor, textScale, hover, click));
                 i += Character.charCount(c);
                 continue;
             }
@@ -631,13 +635,13 @@ public final class DocumentLayoutEngine {
             String word = text.substring(start, i);
             int w = font.measureWidth(word, style, theme, textScale);
             if (w <= maxWidth) {
-                out.add(new FlowPiece.TextPiece(word, Math.max(1, w), lineH, style, color, textScale, hover, click));
+                out.add(new FlowPiece.TextPiece(word, Math.max(1, w), lineH, style, color, bgColor, textScale, hover, click));
             } else {
                 var pieces = GRAPHEME.matcher(word);
                 while (pieces.find()) {
                     String ch = pieces.group();
                     int cw = Math.max(1, font.measureWidth(ch, style, theme, textScale));
-                    out.add(new FlowPiece.TextPiece(ch, cw, lineH, style, color, textScale, hover, click));
+                    out.add(new FlowPiece.TextPiece(ch, cw, lineH, style, color, bgColor, textScale, hover, click));
                 }
             }
         }

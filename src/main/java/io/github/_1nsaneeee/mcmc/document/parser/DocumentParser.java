@@ -224,14 +224,37 @@ public final class DocumentParser {
             return VariableResolver.interpolateText(rawAttr, this.documentNamespace, this::lookupVariable, span, this::report);
         }
 
-        private Optional<TypedValue> lookupVariable(String expression) {
-            if (expression.startsWith("item.")) {
-                return Optional.ofNullable(itemVariables.get(expression));
+        @Override
+        public Optional<TypedValue> lookupVariable(String expression) {
+            if (expression == null || expression.isBlank()) {
+                return Optional.empty();
             }
-            if (expression.startsWith("param.")) {
-                return Optional.ofNullable(parameters.get(expression));
+            String trimmed = expression.trim();
+            if (trimmed.startsWith("item.")) {
+                return Optional.ofNullable(itemVariables.get(trimmed));
             }
-            return variableStore.resolve(documentNamespace, expression);
+            if (trimmed.startsWith("param.")) {
+                return Optional.ofNullable(parameters.get(trimmed));
+            }
+            return variableStore.resolve(documentNamespace, trimmed);
+        }
+
+        @Override
+        public List<BlockNode> expandTemplate(String templateRef, Map<String, String> rawParams, SourceSpan span) {
+            if (templateRef == null || templateRef.isBlank()) {
+                return List.of();
+            }
+            Map<String, String> attrs = new java.util.LinkedHashMap<>();
+            attrs.put("src", templateRef);
+            if (rawParams != null) {
+                rawParams.forEach((k, v) -> {
+                    if (k != null && !k.equals("src") && v != null) {
+                        attrs.put(k, v);
+                    }
+                });
+            }
+            TagNode.Element synthetic = new TagNode.Element("Include", attrs, List.of(), "", true, span);
+            return expandTemplate(synthetic, true);
         }
 
         @Override
@@ -684,6 +707,10 @@ public final class DocumentParser {
         }
 
         private List<BlockNode> expandTemplate(TagNode.Element include) {
+            return expandTemplate(include, false);
+        }
+
+        private List<BlockNode> expandTemplate(TagNode.Element include, boolean ignoreUndeclaredParams) {
             String reference = resolveStringAttr(include.attrOrDefault("src", ""), include.span()).trim();
             if (reference.endsWith(".md")) {
                 reference = reference.substring(0, reference.length() - 3);
@@ -725,7 +752,7 @@ public final class DocumentParser {
                 report(Diagnostic.warn("INVALID_TEMPLATE", "Template '" + id + "' requires a single valid <Template> root.", include.span()));
                 return List.of();
             }
-            var bound = TemplateParameters.bind(template, include, this);
+            var bound = TemplateParameters.bind(template, include, this, ignoreUndeclaredParams);
             if (bound.isEmpty()) {
                 return List.of();
             }

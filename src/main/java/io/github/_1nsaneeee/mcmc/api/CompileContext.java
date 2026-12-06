@@ -12,6 +12,7 @@ import io.github._1nsaneeee.mcmc.semantic.SemanticToken;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -35,6 +36,14 @@ public interface CompileContext {
     boolean isValidResourceId(String resourceId);
 
     Optional<TypedValue> resolveTypedAttr(String rawAttr, SourceSpan span);
+
+    default Optional<TypedValue> lookupVariable(String name) {
+        return Optional.empty();
+    }
+
+    default List<BlockNode> expandTemplate(String templateRef, Map<String, String> rawParams, SourceSpan span) {
+        return List.of();
+    }
 
     String resolveStringAttr(String rawAttr, SourceSpan span);
 

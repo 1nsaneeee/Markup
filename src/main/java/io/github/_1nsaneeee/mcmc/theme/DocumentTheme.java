@@ -39,6 +39,22 @@ public record DocumentTheme(
         tokenStyles = tokenStyles == null ? Map.of() : Map.copyOf(tokenStyles);
     }
 
+    /**
+     * Returns a tighter spacing variant tailored for in-game item tooltips so cards read like
+     * compact RPG item panels rather than long-form documents.
+     */
+    public DocumentTheme compactForTooltip() {
+        return new DocumentTheme(
+                id, fontId, panelBg, panelHighlight, panelShadow, panelOuterBorder,
+                textColor, mutedTextColor, headingColor, linkColor, textDropShadow,
+                dividerLight, dividerDark, codeBg, codeBorder, codeTextColor,
+                tableHeaderBg, tableBorderColor, slotBg, slotBorderDark, slotBorderLight,
+                Math.min(paragraphSpacing, 2),
+                Math.min(sectionSpacing, 4),
+                namedColors, tokenStyles
+        );
+    }
+
     private static final Map<String, Integer> DEFAULT_LIGHT_COLORS = Map.of(
             "energy", 0xFFB06D00,
             "heat", 0xFFB83B24,

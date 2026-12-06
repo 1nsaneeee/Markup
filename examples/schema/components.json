@@ -50,7 +50,16 @@
       {"name":"cols","type":"integer","defaultValue":"1"}, {"name":"gap","type":"integer","defaultFrom":"6 if cols > 1, otherwise 2"}
     ]},
     {"scope":"block","name":"ItemModifiers","attributes":[
-      {"name":"slot","type":"enum","defaultValue":"mainhand","choices":["any","mainhand","offhand","hand","feet","legs","chest","head","body","armor"]}
+      {"name":"slot","type":"enum","defaultValue":"mainhand","choices":["any","mainhand","offhand","hand","feet","legs","chest","head","body","armor"]},
+      {"name":"template","type":"resource-id","defaultValue":""}
+    ]},
+    {"scope":"block","name":"When","attributes":[
+      {"name":"has","type":"variable","defaultValue":""},
+      {"name":"var","type":"variable","defaultValue":""},
+      {"name":"eq","type":"string","defaultValue":""},
+      {"name":"gt","type":"number","defaultValue":""},
+      {"name":"lt","type":"number","defaultValue":""},
+      {"name":"not","type":"boolean","defaultValue":"false"}
     ]},
     {"scope":"block","name":"Stats","attributes":[
       {"name":"cols","type":"integer","defaultValue":"1"}, {"name":"gap","type":"integer","defaultFrom":"6 if cols > 1, otherwise 2"}
@@ -78,7 +87,9 @@
       {"name":"id","type":"resource-id"}, {"name":"scale","type":"number","defaultValue":"0.75"}
     ]},
     {"scope":"inline","name":"Span","attributes":[
-      {"name":"underline","type":"boolean","defaultFrom":"true with tooltip or link, otherwise false"}
+      {"name":"underline","type":"boolean","defaultFrom":"true with tooltip or link, otherwise false"},
+      {"name":"color","type":"color","defaultValue":""},
+      {"name":"bg","type":"color","defaultValue":""}
     ]},
     {"scope":"inline","name":"Tooltip","attributes":[
       {"name":"recipe","type":"resource-id"}, {"name":"scale","type":"number","defaultValue":"1"},

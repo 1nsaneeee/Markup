@@ -64,7 +64,15 @@ public final class BuiltinComponents {
         registry.registerBlock("Grid", BuiltinComponents::createGrid, attr("cols", "integer", "2"), attr("gap", "integer", "8"));
         registry.registerBlock("StatList", BuiltinComponents::createStatList, stats);
         registry.registerBlock("ItemModifiers", BuiltinComponents::createItemModifiers,
-                oneOf("slot", "mainhand", "any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "body", "armor"));
+                oneOf("slot", "mainhand", "any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "body", "armor"),
+                attr("template", "resource-id", ""));
+        registry.registerBlock("When", BuiltinComponents::createWhen,
+                attr("has", "variable", ""),
+                attr("var", "variable", ""),
+                attr("eq", "string", ""),
+                attr("gt", "number", ""),
+                attr("lt", "number", ""),
+                attr("not", "boolean", "false"));
         registry.registerBlock("Stats", BuiltinComponents::createStatList, stats);
         registry.registerBlock("Image", BuiltinComponents::createBlockImage, attr("src", "texture-id"),
                 attr("width", "integer", "64"), derived("height", "integer", "width"));
@@ -83,7 +91,9 @@ public final class BuiltinComponents {
                 attr("name", "icon-spec"), attr("size", "integer", "9"), attr("color", "color"));
         registry.registerInline("Recipe", BuiltinComponents::createInlineRecipe, attr("id", "resource-id"), attr("scale", "number", "0.75"));
         registry.registerInline("Span", BuiltinComponents::createInlineSpan,
-                derived("underline", "boolean", "true with tooltip or link, otherwise false"));
+                derived("underline", "boolean", "true with tooltip or link, otherwise false"),
+                attr("color", "color", ""),
+                attr("bg", "color", ""));
         registry.registerInline("Tooltip", BuiltinComponents::createInlineTooltip, tooltip);
         registry.registerInline("Token", BuiltinComponents::createInlineToken, attr("id", "token-id", ""));
         registry.registerInline("Stat", BuiltinComponents::createInlineStat, attr("value", "scalar"),
@@ -247,6 +257,7 @@ public final class BuiltinComponents {
             return Optional.empty();
         }
         String slot = resolveStr(el.attr("slot"), "mainhand", el.span(), ctx);
+        String templateRef = resolveStr(el.attr("template"), "", el.span(), ctx).trim();
         List<BlockNode> rows = new ArrayList<>();
         for (var entry : list.entries()) {
             if (!entry.appliesTo(slot)) {
@@ -267,12 +278,107 @@ public final class BuiltinComponents {
                 amount = BigDecimal.ZERO;
             }
             String signed = (amount.signum() > 0 ? "+" : "") + amount.toPlainString();
+            if (!templateRef.isEmpty()) {
+                java.util.Map<String, String> params = new java.util.LinkedHashMap<>();
+                params.put("label", label);
+                params.put("value", signed + suffix);
+                params.put("rawAmount", amount.toPlainString());
+                params.put("operation", entry.operation().name().toLowerCase());
+                params.put("attributeId", entry.attributeId());
+                params.put("slot", entry.slotGroup());
+                params.put("positive", amount.signum() >= 0 ? "true" : "false");
+                rows.addAll(ctx.expandTemplate(templateRef, params, el.span()));
+                continue;
+            }
             String colorRef = amount.signum() < 0 ? "callout.danger.accent" : "callout.info.accent";
             rows.add(BlockNode.Flow.paragraph(List.of(
                     new InlineNode.TextSpan(label + ": " + signed + suffix, TextStyle.PLAIN, colorRef, null, null)
             )));
         }
         return rows.isEmpty() ? Optional.empty() : Optional.of(withBlockProperties(BlockNode.Flex.column(2, rows), el, ctx));
+    }
+
+    /**
+     * <When> conditionally renders its inner blocks based on read-only variable presence or simple comparison.
+     * Non-Turing-complete: supports has, var + (eq | gt | lt), and not="true".
+     */
+    private static Optional<BlockNode> createWhen(TagNode.Element el, CompileContext ctx) {
+        String hasVar = resolveStr(el.attr("has"), "", el.span(), ctx).trim();
+        String targetVar = resolveStr(el.attr("var"), "", el.span(), ctx).trim();
+        String eqVal = el.attr("eq") != null ? resolveStr(el.attr("eq"), "", el.span(), ctx) : null;
+        String gtVal = el.attr("gt") != null ? resolveStr(el.attr("gt"), "", el.span(), ctx).trim() : null;
+        String ltVal = el.attr("lt") != null ? resolveStr(el.attr("lt"), "", el.span(), ctx).trim() : null;
+        boolean negate = "true".equalsIgnoreCase(resolveStr(el.attr("not"), "false", el.span(), ctx).trim());
+
+        boolean matched = false;
+        if (!hasVar.isEmpty()) {
+            matched = isTruthy(ctx.lookupVariable(hasVar).orElse(null));
+        } else if (!targetVar.isEmpty()) {
+            TypedValue tv = ctx.lookupVariable(targetVar).orElse(null);
+            if (tv != null) {
+                if (eqVal != null) {
+                    matched = eqVal.equals(tv.asDisplayString());
+                } else if (gtVal != null || ltVal != null) {
+                    Optional<Float> numOpt = tv.asFloat();
+                    if (numOpt.isPresent()) {
+                        double actual = numOpt.get();
+                        boolean ok = true;
+                        if (gtVal != null && !gtVal.isEmpty()) {
+                            try {
+                                ok = actual > Double.parseDouble(gtVal);
+                            } catch (NumberFormatException ignored) {
+                                ok = false;
+                            }
+                        }
+                        if (ok && ltVal != null && !ltVal.isEmpty()) {
+                            try {
+                                ok = actual < Double.parseDouble(ltVal);
+                            } catch (NumberFormatException ignored) {
+                                ok = false;
+                            }
+                        }
+                        matched = ok;
+                    }
+                } else {
+                    matched = isTruthy(tv);
+                }
+            }
+        }
+
+        if (negate) {
+            matched = !matched;
+        }
+        if (!matched) {
+            return Optional.empty();
+        }
+        List<BlockNode> children = compileContainerBlocks(el, ctx);
+        if (children.isEmpty()) {
+            return Optional.empty();
+        }
+        BlockNode result = children.size() == 1 ? children.getFirst() : BlockNode.Flex.column(2, children);
+        return Optional.of(withBlockProperties(result, el, ctx));
+    }
+
+    private static boolean isTruthy(TypedValue value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof TypedValue.BoolVal b) {
+            return b.value();
+        }
+        if (value instanceof TypedValue.IntVal i) {
+            return i.value() != 0;
+        }
+        if (value instanceof TypedValue.DecimalVal d) {
+            return d.value() != 0.0;
+        }
+        if (value instanceof TypedValue.TextVal t) {
+            return !t.value().isBlank();
+        }
+        if (value instanceof ItemContextData.ModifierList list) {
+            return !list.entries().isEmpty();
+        }
+        return true;
     }
 
     private static Optional<BlockNode> createBlockImage(TagNode.Element el, CompileContext ctx) {
@@ -421,12 +527,43 @@ public final class BuiltinComponents {
         boolean underline = underlineAttr != null
                 ? "true".equalsIgnoreCase(underlineAttr)
                 : (att.hover() != null || att.click() != null);
+        String colorRef = resolveStr(el.attr("color"), "", el.span(), ctx).trim();
+        String bgRef = resolveStr(el.attr("bg"), "", el.span(), ctx).trim();
         TextStyle style = inherited.withUnderline(underline || inherited.underline());
         List<InlineNode> children = ctx.compileTagChildrenAsInlines(stripFallbackChildren(el.children()), style);
         if (children.isEmpty()) {
             return Optional.empty();
         }
+        if (!colorRef.isEmpty() || !bgRef.isEmpty()) {
+            children = applySpanColors(children, colorRef.isEmpty() ? null : colorRef, bgRef.isEmpty() ? null : bgRef);
+        }
         return Optional.of(new InlineNode.Group(children, null, att.hover(), att.click()));
+    }
+
+    private static List<InlineNode> applySpanColors(List<InlineNode> nodes, String colorRef, String bgColorRef) {
+        List<InlineNode> out = new ArrayList<>(nodes.size());
+        for (InlineNode node : nodes) {
+            if (node instanceof InlineNode.TextSpan ts) {
+                out.add(new InlineNode.TextSpan(
+                        ts.text(),
+                        ts.style(),
+                        ts.colorRef() != null ? ts.colorRef() : colorRef,
+                        ts.bgColorRef() != null ? ts.bgColorRef() : bgColorRef,
+                        ts.hover(),
+                        ts.click()
+                ));
+            } else if (node instanceof InlineNode.Group g) {
+                out.add(new InlineNode.Group(
+                        applySpanColors(g.children(), colorRef, bgColorRef),
+                        g.tokenStyleKey(),
+                        g.hover(),
+                        g.click()
+                ));
+            } else {
+                out.add(node);
+            }
+        }
+        return out;
     }
 
     private static Optional<InlineNode> createInlineLink(TagNode.Element el, TextStyle inherited, CompileContext ctx) {

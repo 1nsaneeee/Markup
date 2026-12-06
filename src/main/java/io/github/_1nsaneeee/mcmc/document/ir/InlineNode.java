@@ -20,15 +20,20 @@ public sealed interface InlineNode permits
             String text,
             TextStyle style,
             String colorRef,
+            String bgColorRef,
             HoverAttachment hover,
             ClickAttachment click
     ) implements InlineNode {
         public TextSpan(String text, TextStyle style) {
-            this(text, style, null, null, null);
+            this(text, style, null, null, null, null);
         }
 
         public TextSpan(String text, TextStyle style, HoverAttachment hover, ClickAttachment click) {
-            this(text, style, null, hover, click);
+            this(text, style, null, null, hover, click);
+        }
+
+        public TextSpan(String text, TextStyle style, String colorRef, HoverAttachment hover, ClickAttachment click) {
+            this(text, style, colorRef, null, hover, click);
         }
     }
 

@@ -35,14 +35,15 @@ public record McmcTooltipData(
         if (document.blocks().isEmpty() || maxWidth <= 0 || maxHeight <= 0) {
             return Optional.empty();
         }
-        RenderTree tree = DocumentLayoutEngine.layout(document, maxWidth, backend, theme);
+        DocumentTheme compactTheme = theme.compactForTooltip();
+        RenderTree tree = DocumentLayoutEngine.layout(document, maxWidth, backend, compactTheme);
         // Allow up to 8px tolerance for hanging CJK/closing punctuation at line ends.
-        int contentW = tree.contentWidth(backend, theme);
+        int contentW = tree.contentWidth(backend, compactTheme);
         if (contentW > maxWidth + 8 || tree.totalHeight() + 2 > maxHeight
                 || !tree.hasVisibleContent()) {
             return Optional.empty();
         }
-        return Optional.of(new McmcTooltipData(theme, backend, tree));
+        return Optional.of(new McmcTooltipData(compactTheme, backend, tree));
     }
 
 }
