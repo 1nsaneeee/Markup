@@ -180,21 +180,7 @@ public final class DocumentLayoutEngine {
             return curY;
         }
 
-        // Special case: align first child's baseline with second child's first text run (e.g. list marker)
-        if (flex.alignFirstLineBaseline() && children.size() == 2) {
-            int totalGaps = flex.gap();
-            int leftW = children.get(0).fixedWidth() > 0 ? children.get(0).fixedWidth() : Math.max(12, maxWidth / 4);
-            int rightW = children.get(1).fixedWidth() > 0 ? children.get(1).fixedWidth() : Math.max(24, maxWidth - totalGaps - leftW);
-            int rightX = x + leftW + flex.gap();
-            int rightStartIdx = ops.size();
-            int rightEndY = layoutBlock(children.get(1).node(), rightX, y, rightW, font, theme, ops, hits);
-            int targetBaselineY = findFirstTextBaselineY(ops, rightStartIdx, y);
-            int leftEndY = layoutBlock(children.get(0).node(), x, targetBaselineY, leftW, font, theme, ops, hits);
-            return Math.max(leftEndY, rightEndY);
-        }
-
-        // HORIZONTAL axis: check if children actually fit side-by-side; otherwise auto-stack vertically
-        // so narrow hosts (e.g. Patchouli 116px single page) never overlap or clip recipes/callouts.
+        // HORIZONTAL axis: compute shared widths across both normal rows and baseline-aligned rows
         int totalGaps = flex.gap() * Math.max(0, children.size() - 1);
         int fixedTotal = 0;
         int minIntrinsicTotal = 0;
@@ -210,7 +196,7 @@ public final class DocumentLayoutEngine {
             }
         }
         int flexWidth = flexCount > 0 ? (maxWidth - totalGaps - fixedTotal) / flexCount : 0;
-        boolean shouldStackVertically = children.size() > 1 && (
+        boolean shouldStackVertically = !flex.alignFirstLineBaseline() && children.size() > 1 && (
                 (minIntrinsicTotal + totalGaps > maxWidth)
                         || (flexCount >= 2 && flexWidth < 68)
                         || (fixedTotal + totalGaps > maxWidth)
@@ -232,20 +218,40 @@ public final class DocumentLayoutEngine {
             return curY;
         }
 
-        int clampedFlexWidth = Math.max(24, flexWidth);
+        int[] widths = computeHorizontalWidths(children, flex.gap(), maxWidth, flexWidth);
+        if (flex.alignFirstLineBaseline() && children.size() == 2) {
+            int rightX = x + widths[0] + flex.gap();
+            int rightStartIdx = ops.size();
+            int rightEndY = layoutBlock(children.get(1).node(), rightX, y, widths[1], font, theme, ops, hits);
+            int targetBaselineY = findFirstTextBaselineY(ops, rightStartIdx, y);
+            int leftEndY = layoutBlock(children.get(0).node(), x, targetBaselineY, widths[0], font, theme, ops, hits);
+            return Math.max(leftEndY, rightEndY);
+        }
+
         int curX = x;
         int maxEndY = y;
         for (int i = 0; i < children.size(); i++) {
+            int endY = layoutBlock(children.get(i).node(), curX, y, widths[i], font, theme, ops, hits);
+            maxEndY = Math.max(maxEndY, endY);
+            curX += widths[i] + flex.gap();
+        }
+        return maxEndY;
+    }
+
+    private static int[] computeHorizontalWidths(List<BlockNode.Flex.FlexChild> children, int gap, int maxWidth, int flexWidth) {
+        int[] widths = new int[children.size()];
+        int clampedFlexWidth = Math.max(24, flexWidth);
+        int consumed = 0;
+        for (int i = 0; i < children.size(); i++) {
             BlockNode.Flex.FlexChild child = children.get(i);
-            int remaining = Math.max(24, (x + maxWidth) - curX);
+            int remaining = Math.max(12, maxWidth - consumed);
             int cellW = child.fixedWidth() > 0
                     ? Math.min(child.fixedWidth(), remaining)
                     : (i == children.size() - 1 ? remaining : Math.min(clampedFlexWidth, remaining));
-            int endY = layoutBlock(child.node(), curX, y, cellW, font, theme, ops, hits);
-            maxEndY = Math.max(maxEndY, endY);
-            curX += cellW + flex.gap();
+            widths[i] = cellW;
+            consumed += cellW + gap;
         }
-        return maxEndY;
+        return widths;
     }
 
     private static int estimateMinBlockWidth(BlockNode node) {

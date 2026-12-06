@@ -1,5 +1,6 @@
 package io.github._1nsaneeee.mcmc.render;
 
+import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
@@ -216,10 +217,16 @@ public final class DocumentView {
             this.lastCopiedAtMs = System.currentTimeMillis();
             return true;
         }
-        if (click instanceof ClickAttachment.DocumentLink link && this.onDocumentLinkClick != null) {
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-            this.onDocumentLinkClick.accept(link.target());
-            return true;
+        if (click instanceof ClickAttachment.DocumentLink link) {
+            if (McmcDocumentApi.dispatchCustomLink(link.target())) {
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                return true;
+            }
+            if (this.onDocumentLinkClick != null) {
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                this.onDocumentLinkClick.accept(link.target());
+                return true;
+            }
         }
         return false;
     }

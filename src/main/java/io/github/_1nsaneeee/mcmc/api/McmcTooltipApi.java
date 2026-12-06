@@ -90,12 +90,26 @@ public final class McmcTooltipApi {
 
     // ---- Runtime registration (survives F3+T; call clearRuntimeRegistrations() on script reload) ----
 
+    public static void bindInstanceId(String instanceId, String docId, String mode, int width) {
+        bindInstanceId(instanceId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
+    }
+
     public static void bindInstanceId(String instanceId, TooltipSpec spec) {
         if (instanceId == null || instanceId.isBlank() || spec == null) {
             return;
         }
         String key = normalizeInstanceId(instanceId);
         RUNTIME_BY_INSTANCE.put(key, spec.toBindingEntry("runtime:id:" + key));
+    }
+
+    public static void unbindInstanceId(String instanceId) {
+        if (instanceId != null && !instanceId.isBlank()) {
+            RUNTIME_BY_INSTANCE.remove(normalizeInstanceId(instanceId));
+        }
+    }
+
+    public static void bindItem(String itemId, String docId, String mode, int width) {
+        bindItem(itemId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
     }
 
     public static void bindItem(String itemId, TooltipSpec spec) {
@@ -106,6 +120,16 @@ public final class McmcTooltipApi {
         RUNTIME_BY_ITEM.put(key, spec.toBindingEntry("runtime:item:" + key));
     }
 
+    public static void unbindItem(String itemId) {
+        if (itemId != null && !itemId.isBlank()) {
+            RUNTIME_BY_ITEM.remove(itemId.trim().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    public static void bindTag(String tagId, String docId, String mode, int width) {
+        bindTag(tagId, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
+    }
+
     public static void bindTag(String tagId, TooltipSpec spec) {
         if (tagId == null || tagId.isBlank() || spec == null) {
             return;
@@ -113,6 +137,17 @@ public final class McmcTooltipApi {
         String norm = tagId.trim().toLowerCase(Locale.ROOT);
         String key = norm.startsWith("#") ? norm.substring(1) : norm;
         RUNTIME_BY_TAG.put(key, spec.toBindingEntry("runtime:tag:#" + key));
+    }
+
+    public static void unbindTag(String tagId) {
+        if (tagId != null && !tagId.isBlank()) {
+            String norm = tagId.trim().toLowerCase(Locale.ROOT);
+            RUNTIME_BY_TAG.remove(norm.startsWith("#") ? norm.substring(1) : norm);
+        }
+    }
+
+    public static void bindPredicate(Predicate<ItemStack> matcher, String docId, String mode, int width) {
+        bindPredicate(matcher, new TooltipSpec(docId, mode, width, DEFAULT_THEME, false, null));
     }
 
     public static void bindPredicate(Predicate<ItemStack> matcher, TooltipSpec spec) {
@@ -271,7 +306,7 @@ public final class McmcTooltipApi {
         return out;
     }
 
-    private static TypedValue toTypedValue(Object value) {
+    public static TypedValue toTypedValue(Object value) {
         if (value instanceof TypedValue tv) {
             return tv;
         }

@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.client;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github._1nsaneeee.mcmc.McmcMod;
+import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
@@ -59,6 +60,19 @@ public final class McmcClient {
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
+        McmcDocumentApi.installClientOpener(new McmcDocumentApi.ClientOpener() {
+            @Override
+            public void openDocument(String documentId, String themeId) {
+                openPreview(documentId);
+            }
+
+            @Override
+            public void openMarkdown(String title, String markdown, String themeId) {
+                String id = "kjs:__inline_" + Integer.toHexString(markdown.hashCode());
+                McmcDocumentApi.registerDocument(id, markdown);
+                openPreview(id);
+            }
+        });
         if (IntegrationBootstrap.isPatchouliLoaded()) {
             event.enqueueWork(PatchouliIntegration::registerClient);
         }

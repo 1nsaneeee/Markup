@@ -338,10 +338,12 @@ public final class DocumentParser {
         @Override
         public List<InlineNode> compileTagChildrenAsInlines(List<TagNode> children, TextStyle baseStyle) {
             List<InlineNode> out = new ArrayList<>();
-            for (TagNode child : children) {
+            for (int i = 0; i < children.size(); i++) {
+                TagNode child = children.get(i);
                 if (child instanceof TagNode.Text text) {
                     if (!text.content().isEmpty()) {
-                        out.addAll(parseInlines(text.content(), text.span().startLine(), baseStyle));
+                        boolean followedByNode = i + 1 < children.size();
+                        appendInlineTextFragment(text.content(), text.span().startLine(), out, followedByNode, baseStyle);
                     }
                 } else if (child instanceof TagNode.Element el) {
                     resolveInlineElement(el, baseStyle, out);
@@ -437,23 +439,27 @@ public final class DocumentParser {
         }
 
         private void appendInlineTextFragment(String fragment, int startLine, List<InlineNode> target, boolean followedByInline) {
+            appendInlineTextFragment(fragment, startLine, target, followedByInline, TextStyle.PLAIN);
+        }
+
+        private void appendInlineTextFragment(String fragment, int startLine, List<InlineNode> target, boolean followedByInline, TextStyle baseStyle) {
             if (fragment == null || fragment.isEmpty()) {
                 return;
             }
             if (fragment.isBlank()) {
                 if (followedByInline && !target.isEmpty()) {
-                    target.add(new InlineNode.TextSpan(" ", TextStyle.PLAIN));
+                    target.add(new InlineNode.TextSpan(" ", baseStyle));
                 }
                 return;
             }
             boolean leadingSpace = Character.isWhitespace(fragment.charAt(0));
             boolean trailingSpace = Character.isWhitespace(fragment.charAt(fragment.length() - 1));
             if (leadingSpace && !target.isEmpty()) {
-                target.add(new InlineNode.TextSpan(" ", TextStyle.PLAIN));
+                target.add(new InlineNode.TextSpan(" ", baseStyle));
             }
-            target.addAll(parseInlines(fragment.trim(), startLine, TextStyle.PLAIN));
+            target.addAll(parseInlines(fragment.trim(), startLine, baseStyle));
             if (trailingSpace && followedByInline) {
-                target.add(new InlineNode.TextSpan(" ", TextStyle.PLAIN));
+                target.add(new InlineNode.TextSpan(" ", baseStyle));
             }
         }
 

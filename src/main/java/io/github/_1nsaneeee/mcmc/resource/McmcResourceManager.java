@@ -2,6 +2,7 @@ package io.github._1nsaneeee.mcmc.resource;
 
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
+import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.data.TagPreset;
 import io.github._1nsaneeee.mcmc.data.TagPresetRegistry;
@@ -459,12 +460,15 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
         String lang = currentClientLanguage();
         String id = ns + ":" + path;
-        String raw = findRawDocument(current.documents(), ns, path, lang);
+        String raw = McmcDocumentApi.findRuntimeDocument(id).orElse(null);
+        if (raw == null) {
+            raw = findRawDocument(current.documents(), ns, path, lang);
+        }
         if (raw == null) {
             return Optional.empty();
         }
 
-        CompilationKey key = new CompilationKey(lang, id, McmcTagPresetApi.revision(), Map.copyOf(variables));
+        CompilationKey key = new CompilationKey(lang, id, McmcTagPresetApi.revision(), McmcDocumentApi.revision(), Map.copyOf(variables));
         Map<CompilationKey, Document> cache = current.compiled();
         synchronized (cache) {
             Document compiled = cache.get(key);
@@ -490,20 +494,26 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     private Document compileSource(Snapshot current, String markdown, String namespace, String language,
                                    Map<String, TypedValue> variables) {
+        Map<String, TypedValue> mergedVars = variables;
+        Map<String, TypedValue> runtimeGlobals = McmcDocumentApi.runtimeGlobalsFor(namespace);
+        if (!runtimeGlobals.isEmpty()) {
+            mergedVars = new LinkedHashMap<>(runtimeGlobals);
+            mergedVars.putAll(variables);
+        }
         DocumentParser parser = new DocumentParser(
                 this.componentRegistry,
                 RecipeRenderer::isRegisteredItem,
                 current.variables(),
                 current.tagPresets().withOverrides(McmcTagPresetApi.snapshot()),
-                id -> {
+                id -> McmcDocumentApi.findRuntimeTemplate(id).or(() -> {
                     int separator = id.indexOf(':');
                     return Optional.ofNullable(findRawDocument(current.templates(), id.substring(0, separator),
                             id.substring(separator + 1), language));
-                },
+                }),
                 Locale.forLanguageTag(language.replace('_', '-')),
                 key -> I18n.exists(key) ? I18n.get(key) : key
         );
-        return parser.parse(markdown, namespace, variables);
+        return parser.parse(markdown, namespace, mergedVars);
     }
 
     private static String findRawDocument(Map<String, String> documents, String ns, String path, String lang) {
@@ -518,7 +528,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         return documents.get(ns + ":" + path);
     }
 
-    private record CompilationKey(String language, String documentId, int presetRevision, Map<String, TypedValue> variables) {
+    private record CompilationKey(String language, String documentId, int presetRevision, int documentRevision, Map<String, TypedValue> variables) {
     }
 
     private record Snapshot(

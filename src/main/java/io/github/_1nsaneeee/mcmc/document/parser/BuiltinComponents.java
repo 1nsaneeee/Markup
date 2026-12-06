@@ -237,8 +237,10 @@ public final class BuiltinComponents {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            List<BlockNode> parsed = ctx.parseBlocks(trimmed, el.bodyStartLine() + i);
-            items.addAll(parsed);
+            List<InlineNode> inlines = ctx.parseInlines(trimmed, el.bodyStartLine() + i, TextStyle.PLAIN);
+            if (!inlines.isEmpty()) {
+                items.add(BlockNode.Flow.paragraph(inlines));
+            }
         }
         if (items.isEmpty()) {
             return Optional.empty();

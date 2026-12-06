@@ -51,6 +51,21 @@ repositories {
             includeGroup 'dev.emi'
         }
     }
+    maven {
+        name = 'Latvian Maven (KubeJS & Rhino)'
+        url = 'https://maven.latvian.dev/releases'
+        content {
+            includeGroup 'dev.latvian.mods'
+            includeGroup 'dev.latvian.apps'
+        }
+    }
+    maven {
+        name = 'JitPack (KubeJS transitive)'
+        url = 'https://jitpack.io'
+        content {
+            includeGroup 'com.github.rtyley'
+        }
+    }
 }
 
 base {
@@ -151,6 +166,7 @@ def withJei = resolveFlag('withJei', withAll)
 def withEmi = resolveFlag('withEmi', withAll)
 def withPatchouli = resolveFlag('withPatchouli', withAll)
 def withGuideMe = resolveFlag('withGuideMe', withAll)
+def withKubejs = resolveFlag('withKubejs', withAll)
 
 dependencies {
     // Core Markdown parser (bundled via Jar-in-Jar so Core works standalone)
@@ -202,6 +218,12 @@ dependencies {
     compileOnly "org.appliedenergistics:guideme:${guideme_version}"
     if (withGuideMe) {
         localRuntime "org.appliedenergistics:guideme:${guideme_version}"
+    }
+
+    // Optional KubeJS integration (compileOnly by default; enable runtime via -PwithKubejs=true)
+    compileOnly "dev.latvian.mods:kubejs-neoforge:${kubejs_version}"
+    if (withKubejs) {
+        localRuntime "dev.latvian.mods:kubejs-neoforge:${kubejs_version}"
     }
 
     // Unit testing

@@ -2,6 +2,7 @@ package io.github._1nsaneeee.mcmc.render.tooltip;
 
 import com.mojang.datafixers.util.Either;
 import io.github._1nsaneeee.mcmc.McmcMod;
+import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.data.ItemContextData;
@@ -139,7 +140,8 @@ public final class ItemTooltipTakeoverHandler {
     static Optional<McmcTooltipData> prepareCard(McmcResourceManager.BoundItemTooltip resolved,
                                                  TextRenderBackend backend, int width, int height) {
         DocumentTheme theme = resolved.theme();
-        CardKey key = new CardKey(resolved.generation(), ExternalContent.revision(), McmcTagPresetApi.revision(),
+        CardKey key = new CardKey(resolved.generation(), ExternalContent.revision(),
+                McmcTagPresetApi.revision(), McmcDocumentApi.revision(),
                 resolved.document().sourceHash(), theme.id(), backend, width, height);
         Optional<McmcTooltipData> card = CARDS.computeIfAbsent(key, ignored -> {
             try {
@@ -197,7 +199,8 @@ public final class ItemTooltipTakeoverHandler {
         }
     }
 
-    private record CardKey(int generation, int externalRevision, int presetRevision, String sourceHash, String themeId,
+    private record CardKey(int generation, int externalRevision, int presetRevision, int documentRevision,
+                           String sourceHash, String themeId,
                            TextRenderBackend backend, int width, int height) {
     }
 }
