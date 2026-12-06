@@ -390,19 +390,29 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
      * resolving current language -> en_us -> language-agnostic fallback.
      */
     public Optional<Document> loadDocument(String documentId) {
+        return loadDocument(documentId, McmcMod.MOD_ID);
+    }
+
+    public Optional<Document> loadDocument(String documentId, String defaultNamespace) {
         if (documentId == null || documentId.isBlank()) {
             return Optional.empty();
         }
         String normalized = documentId.trim();
-        String ns = "mcmc";
+        String ns = defaultNamespace == null || defaultNamespace.isBlank() ? McmcMod.MOD_ID : defaultNamespace.trim();
         String path = normalized;
         int colon = normalized.indexOf(':');
+        if (colon == 0) {
+            return Optional.empty();
+        }
         if (colon > 0) {
             ns = normalized.substring(0, colon);
             path = normalized.substring(colon + 1);
         }
         if (path.endsWith(".md")) {
             path = path.substring(0, path.length() - 3);
+        }
+        if (path.isEmpty()) {
+            return Optional.empty();
         }
 
         String lang = currentClientLanguage();
@@ -420,6 +430,15 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Document compiled = compileSource(raw, ns);
         compiledCache.put(cacheKey, compiled);
         return Optional.of(compiled);
+    }
+
+    public Optional<BoundItemTooltip> loadItemTooltip(String itemId) {
+        return itemTooltipBindings().resolve(itemId).flatMap(binding ->
+                loadDocument(binding.resourceId(), binding.namespace()).map(document ->
+                        new BoundItemTooltip(binding, document, getTheme(binding.themeId()), reloadGeneration())));
+    }
+
+    public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {
     }
 
     public Document compileSource(String markdown, String namespace) {
