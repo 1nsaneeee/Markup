@@ -607,23 +607,44 @@ public final class DocumentView {
             } else if (op instanceof RenderTree.DrawOp.ExternalDraw external) {
                 external.content().drawer().draw(graphics, font, theme, originX + external.x(), originY + external.y(), outSlotHits);
             } else if (op instanceof RenderTree.DrawOp.ImageDraw imageDraw) {
-                ResourceLocation tex = ResourceLocation.tryParse(imageDraw.textureId());
-                if (tex != null) {
-                    graphics.blit(
-                            tex,
-                            originX + imageDraw.x(),
-                            originY + imageDraw.y(),
-                            0,
-                            0,
-                            imageDraw.width(),
-                            imageDraw.height(),
-                            imageDraw.width(),
-                            imageDraw.height()
-                    );
-                }
+                drawImage(graphics, font, theme, imageDraw, originX, originY);
             } else if (op instanceof RenderTree.DrawOp.IconDraw iconDraw) {
                 drawSemanticIcon(graphics, iconDraw, originX, originY);
             }
+        }
+    }
+
+    private static void drawImage(
+            GuiGraphics graphics,
+            Font font,
+            DocumentTheme theme,
+            RenderTree.DrawOp.ImageDraw imageDraw,
+            int originX,
+            int originY
+    ) {
+        int dx = originX + imageDraw.x();
+        int dy = originY + imageDraw.y();
+        int w = imageDraw.width();
+        int h = imageDraw.height();
+        String spec = imageDraw.textureId();
+        if (McmcImageManager.isManagedSpec(spec)) {
+            McmcImageManager.ResolvedTexture resolved = McmcImageManager.resolveForRender(spec);
+            if (resolved.state() == McmcImageManager.State.READY && resolved.textureId() != null) {
+                graphics.blit(resolved.textureId(), dx, dy, 0, 0, w, h, w, h);
+                return;
+            }
+            // Subtle placeholder box while async image downloads or if unavailable
+            graphics.fill(dx, dy, dx + w, dy + h, theme.codeBg());
+            graphics.renderOutline(dx, dy, w, h, theme.tableBorderColor());
+            String marker = resolved.state() == McmcImageManager.State.LOADING ? "..." : "!";
+            int tw = font.width(marker);
+            graphics.drawString(font, marker, dx + (w - tw) / 2, dy + Math.max(0, (h - font.lineHeight) / 2),
+                    theme.mutedTextColor(), theme.textDropShadow());
+            return;
+        }
+        ResourceLocation tex = ResourceLocation.tryParse(spec);
+        if (tex != null) {
+            graphics.blit(tex, dx, dy, 0, 0, w, h, w, h);
         }
     }
 

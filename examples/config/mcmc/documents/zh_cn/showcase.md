@@ -1,5 +1,7 @@
 # MCMC 精品装备与模板图鉴（S1 – S3 全景验收）
 
+<Image src="local:mcmc_banner.png" width="220" />
+
 本页全部通过外部目录 `config/mcmc/` 挂载，按 `F3+T` 即可热重载。前往 <Link to="local:demo">基础功能总览</Link> 或 <Link to="local:furnace_guide">熔炉专题页</Link>。
 
 ## 1. `<Include>` 跨场景模板复用（攻略卡 = 物品 Tooltip 同一份源模板）

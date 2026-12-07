@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.document.parser;
 import io.github._1nsaneeee.mcmc.api.CompileContext;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry.Attribute;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.data.ItemContextData;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.data.VariableResolver;
@@ -15,6 +16,7 @@ import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.NodeAttachments;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
+import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -388,12 +390,13 @@ public final class BuiltinComponents {
     }
 
     private static Optional<BlockNode> createBlockImage(TagNode.Element el, CompileContext ctx) {
-        String src = resolveLocalTextureId(el.attr("src"), el.span(), ctx);
+        String src = resolveImageSrc(el.attr("src"), el.span(), ctx);
         if (src == null) {
             return Optional.empty();
         }
         int width = clampInt(parsePositiveIntStrict(el.attr("width"), 64, el.span(), ctx), 8, 512);
-        int height = clampInt(parsePositiveIntStrict(el.attr("height"), width, el.span(), ctx), 8, 512);
+        String rawH = el.attr("height");
+        int height = (rawH == null || rawH.isBlank()) ? 0 : clampInt(parsePositiveIntStrict(rawH, width, el.span(), ctx), 8, 512);
         NodeAttachments att = ctx.resolveProperties(el);
         return Optional.of(BlockNode.Flow.paragraph(List.of(
                 new InlineNode.Graphic(src, width, height, null, att.hover(), att.click())
@@ -683,12 +686,13 @@ public final class BuiltinComponents {
     }
 
     private static Optional<InlineNode> createInlineImage(TagNode.Element el, TextStyle inherited, CompileContext ctx) {
-        String src = resolveLocalTextureId(el.attr("src"), el.span(), ctx);
+        String src = resolveImageSrc(el.attr("src"), el.span(), ctx);
         if (src == null) {
             return Optional.empty();
         }
         int width = clampInt(parsePositiveIntStrict(el.attr("width"), 16, el.span(), ctx), 8, 128);
-        int height = clampInt(parsePositiveIntStrict(el.attr("height"), width, el.span(), ctx), 8, 128);
+        String rawH = el.attr("height");
+        int height = (rawH == null || rawH.isBlank()) ? 0 : clampInt(parsePositiveIntStrict(rawH, width, el.span(), ctx), 8, 128);
         NodeAttachments att = ctx.resolveProperties(el);
         return Optional.of(new InlineNode.Graphic(src, width, height, null, att.hover(), att.click()));
     }
@@ -819,18 +823,29 @@ public final class BuiltinComponents {
         return new HoverAttachment.TextTooltip(trimmed);
     }
 
-    private static String resolveLocalTextureId(String raw, SourceSpan span, CompileContext ctx) {
+    public static String resolveImageSrc(String raw, SourceSpan span, CompileContext ctx) {
         if (raw == null || raw.isBlank()) {
-            ctx.report(Diagnostic.warn("INVALID_IMAGE_SRC", "<Image> requires a local resource pack texture id.", span));
+            ctx.report(Diagnostic.warn("INVALID_IMAGE_SRC", "<Image> requires a texture id, local:<path>, or allowed https:// URL.", span));
             return null;
         }
         String resolved = resolveStr(raw, "", span, ctx).trim();
-        if (resolved.startsWith("http://") || resolved.startsWith("https://") || resolved.startsWith("file://") || resolved.contains("..")) {
+        if (resolved.contains("..") || resolved.startsWith("file://") || resolved.startsWith("http://")) {
             ctx.report(Diagnostic.warn("SECURITY_DISALLOWED_IMAGE_SRC", "Disallowed external/traversal image src: " + resolved, span));
             return null;
         }
+        if (McmcImageManager.isLocalImageSpec(resolved)) {
+            return resolved;
+        }
+        if (McmcImageManager.isRemoteImageSpec(resolved)) {
+            if (McmcClientConfig.active().isRemoteImageUrlAllowed(resolved)) {
+                return resolved;
+            }
+            ctx.report(Diagnostic.warn("SECURITY_DISALLOWED_IMAGE_SRC",
+                    "Remote image blocked by client.json policy (enable allowRemoteImages + allowedImageHosts): " + resolved, span));
+            return null;
+        }
         if (!ctx.isValidResourceId(resolved)) {
-            ctx.report(Diagnostic.warn("INVALID_IMAGE_SRC", "Invalid texture resource id: " + resolved, span));
+            ctx.report(Diagnostic.warn("INVALID_IMAGE_SRC", "Invalid image src: " + resolved, span));
             return null;
         }
         return resolved;

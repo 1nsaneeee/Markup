@@ -671,6 +671,14 @@ public final class DocumentParser {
                     out.add(InlineNode.SoftBreak.INSTANCE);
                 } else if (child instanceof HardLineBreak) {
                     out.add(InlineNode.HardBreak.INSTANCE);
+                } else if (child instanceof org.commonmark.node.Image mdImage) {
+                    SourceSpan span = markdownSpan(mdImage, baseLine);
+                    String src = BuiltinComponents.resolveImageSrc(mdImage.getDestination(), span, this);
+                    if (src != null) {
+                        String alt = mdImage.getFirstChild() instanceof Text altText ? altText.getLiteral() : mdImage.getTitle();
+                        HoverAttachment hover = (alt != null && !alt.isBlank()) ? new HoverAttachment.TextTooltip(alt) : null;
+                        out.add(new InlineNode.Graphic(src, 180, 0, null, hover, click));
+                    }
                 } else if (child instanceof Link link) {
                     String dest = link.getDestination();
                     ClickAttachment linkClick = (dest != null && !dest.isBlank() && !dest.startsWith("http://") && !dest.startsWith("https://"))

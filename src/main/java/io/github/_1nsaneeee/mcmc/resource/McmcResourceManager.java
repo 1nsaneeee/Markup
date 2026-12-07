@@ -4,6 +4,7 @@ import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.data.TagPreset;
 import io.github._1nsaneeee.mcmc.data.TagPresetRegistry;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
@@ -12,6 +13,7 @@ import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
+import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
@@ -185,6 +187,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 new LinkedHashMap<>(16, 0.75f, true)
         );
         this.snapshot = next;
+        McmcImageManager.clearCache();
         ExternalContent.invalidate();
 
         McmcMod.LOGGER.info(
@@ -315,6 +318,14 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         }
         if (!Files.isDirectory(root)) {
             return;
+        }
+
+        // config/mcmc/client.json (client-side image & security settings)
+        Path clientConfigFile = root.resolve("client.json");
+        if (Files.isRegularFile(clientConfigFile)) {
+            readFileUtf8(clientConfigFile).ifPresent(json -> McmcClientConfig.setActive(McmcClientConfig.parseJson(json)));
+        } else {
+            McmcClientConfig.setActive(McmcClientConfig.DEFAULT);
         }
 
         // config/mcmc/data/globals.json -> namespace "local"

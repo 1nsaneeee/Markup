@@ -8,6 +8,7 @@ import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
+import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 
@@ -549,9 +550,14 @@ public final class DocumentLayoutEngine {
                 if (spec != null && !spec.isBlank()) {
                     Integer tint = theme.resolveColorRef(graphic.tintColorRef());
                     int w = Math.min(maxWidth, graphic.width());
-                    int h = graphic.width() > maxWidth
-                            ? Math.max(1, Math.round((float) graphic.height() * w / graphic.width()))
-                            : graphic.height();
+                    int h;
+                    if (graphic.height() <= 0) {
+                        h = McmcImageManager.resolveAspectHeight(spec, w);
+                    } else {
+                        h = graphic.width() > maxWidth
+                                ? Math.max(1, Math.round((float) graphic.height() * w / graphic.width()))
+                                : graphic.height();
+                    }
                     out.add(new FlowPiece.GraphicPiece(spec, w, h, tint != null ? tint : defaultColor, effHover, effClick));
                 }
             } else if (node instanceof InlineNode.External ext) {
