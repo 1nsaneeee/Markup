@@ -71,7 +71,7 @@ public record DocumentTheme(
      * Classic Minecraft vanilla GUI light-stone panel theme.
      */
     public static final DocumentTheme VANILLA = new DocumentTheme(
-            "mcmc:vanilla",
+            "markup:vanilla",
             null,
             0xFFC6C6C6,
             0xFFFFFFFF,
@@ -101,8 +101,8 @@ public record DocumentTheme(
      * Dark-host theme suitable for dark quest/book panels (e.g. FTB Quests dark skin).
      */
     public static final DocumentTheme DARK_HOST = new DocumentTheme(
-            "mcmc:dark_host",
-            ResourceLocation.fromNamespaceAndPath("mcmc", "editor"),
+            "markup:dark_host",
+            ResourceLocation.fromNamespaceAndPath("markup", "editor"),
             0xE622242A,
             0xFF3D424D,
             0xFF111216,

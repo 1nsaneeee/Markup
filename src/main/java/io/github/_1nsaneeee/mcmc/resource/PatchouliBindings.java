@@ -13,7 +13,7 @@ import java.util.Optional;
 
 /**
  * Declarative zero-intrusion Patchouli entry/page-to-document bindings loaded from
- * assets/<ns>/mcmc/bindings/patchouli.json and config/mcmc/bindings/patchouli.json.
+ * assets/<ns>/markup/bindings/patchouli.json and config/markup/bindings/patchouli.json.
  *
  * Key formats supported under "pages":
  *   - "modid:entry_id#0"  -> targets specific 0-based page index in that entry
@@ -78,7 +78,7 @@ public final class PatchouliBindings {
             JsonObject obj = root.getAsJsonObject();
 
             String defTheme = null;
-            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "mcmc" : defaultNamespace;
+            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "markup" : defaultNamespace;
             boolean defSpanBoth = false;
             if (obj.has("defaults") && obj.get("defaults").isJsonObject()) {
                 JsonObject defaults = obj.getAsJsonObject("defaults");

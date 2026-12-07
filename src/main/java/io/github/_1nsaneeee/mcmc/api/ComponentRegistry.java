@@ -90,7 +90,7 @@ public final class ComponentRegistry {
         Objects.requireNonNull(handler, "handler");
         var spec = new ComponentSpec(scope, name, bodyKind, List.of(attributes));
         if (entries.putIfAbsent(name, handler) != null) {
-            throw new IllegalArgumentException("MCMC handler already registered: " + name);
+            throw new IllegalArgumentException("Markup handler already registered: " + name);
         }
         specs.add(spec);
     }

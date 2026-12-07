@@ -13,7 +13,7 @@ import java.util.Optional;
 
 /**
  * Declarative zero-intrusion quest-ID-to-document bindings loaded from
- * assets/<ns>/mcmc/bindings/ftbquests.json and config/mcmc/bindings/ftbquests.json.
+ * assets/<ns>/markup/bindings/ftbquests.json and config/markup/bindings/ftbquests.json.
  */
 public final class FtbQuestsBindings {
     public static final FtbQuestsBindings EMPTY = new FtbQuestsBindings(Map.of());
@@ -67,7 +67,7 @@ public final class FtbQuestsBindings {
 
             String defTheme = null;
             int defWidth = 0;
-            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "mcmc" : defaultNamespace;
+            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "markup" : defaultNamespace;
             if (obj.has("defaults") && obj.get("defaults").isJsonObject()) {
                 JsonObject defaults = obj.getAsJsonObject("defaults");
                 defTheme = optString(defaults, "theme", null);

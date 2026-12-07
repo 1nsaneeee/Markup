@@ -122,6 +122,6 @@ class ItemTooltipTakeoverHandlerTest {
     }
 
     private static ItemTooltipBindings.BindingEntry binding(ItemTooltipBindings.Mode mode, boolean shift) {
-        return new ItemTooltipBindings.BindingEntry("local:card", "mcmc:vanilla", "local", mode, 175, shift, "Expand");
+        return new ItemTooltipBindings.BindingEntry("local:card", "markup:vanilla", "local", mode, 175, shift, "Expand");
     }
 }

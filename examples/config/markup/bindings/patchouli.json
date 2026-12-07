@@ -1,0 +1,14 @@
+﻿{
+  "defaults": {
+    "theme": "markup:vanilla",
+    "namespace": "local",
+    "span": "single"
+  },
+  "pages": {
+    "markup:binding_takeover#0": {
+      "resource": "local:furnace_guide",
+      "theme": "markup:vanilla",
+      "span": "single"
+    }
+  }
+}

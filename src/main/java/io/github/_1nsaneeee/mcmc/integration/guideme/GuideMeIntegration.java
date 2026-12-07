@@ -9,7 +9,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * Registers client-side event hooks and the built-in demo GuideME book ("mcmc:demo_guide").
+ * Registers client-side event hooks and the built-in demo GuideME book ("markup:demo_guide").
  * Only loaded when GuideME is present.
  */
 public final class GuideMeIntegration {
@@ -21,9 +21,9 @@ public final class GuideMeIntegration {
     }
 
     public static void registerClient() {
-        if (Boolean.getBoolean("mcmc.devDemo") && demoGuide == null) {
+        if (Boolean.getBoolean("markup.devDemo") && demoGuide == null) {
             demoGuide = Guide.builder(DEMO_GUIDE_ID)
-                    .folder("mcmc_guideme_demo")
+                    .folder("markup_guideme_demo")
                     .defaultNamespace(McmcMod.MOD_ID)
                     .build();
         }

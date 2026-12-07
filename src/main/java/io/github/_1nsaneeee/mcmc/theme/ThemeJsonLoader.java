@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Loads whitelisted JSON themes from assets/<ns>/mcmc/themes/<name>.json with inheritance cycle detection.
+ * Loads whitelisted JSON themes from assets/<ns>/markup/themes/<name>.json with inheritance cycle detection.
  */
 public final class ThemeJsonLoader {
     private ThemeJsonLoader() {

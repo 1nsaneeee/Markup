@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Client-side configuration loaded from {@code config/mcmc/client.json}.
- * Defaults to secure offline-only operation: local images under {@code config/mcmc/images/}
+ * Client-side configuration loaded from {@code config/markup/client.json}.
+ * Defaults to secure offline-only operation: local images under {@code config/markup/images/}
  * are always enabled, while remote {@code https://} images are opt-in with host allowlisting
  * and anti-SSRF private/loopback IP blocking.
  */

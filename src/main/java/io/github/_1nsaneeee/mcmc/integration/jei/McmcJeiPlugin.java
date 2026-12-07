@@ -50,7 +50,7 @@ public final class McmcJeiPlugin implements IModPlugin {
             ItemInteractionHandler.register(this.itemHandler);
             this.registered = true;
         }
-        McmcMod.LOGGER.info("MCMC JEI integration active (R/U/Bookmark + JEI recipe renderer enabled).");
+        McmcMod.LOGGER.info("Markup JEI integration active (R/U/Bookmark + JEI recipe renderer enabled).");
     }
 
     @Override

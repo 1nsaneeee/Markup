@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import vazkii.patchouli.client.book.ClientBookRegistry;
 
 /**
- * Registers MCMC's custom Patchouli BookPage type ("mcmc:document").
+ * Registers Markup's custom Patchouli BookPage type ("markup:document").
  * Only ever loaded when Patchouli is present.
  */
 public final class PatchouliIntegration {

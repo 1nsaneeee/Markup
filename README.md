@@ -1,4 +1,4 @@
-# MinecraftMarkupCapability (`mcmc`)
+# Markup (`markup`)
 
 Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
@@ -7,14 +7,16 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 ## 整合包作者文档
 
-- **第一次写文档**：游戏内运行 `/mcmc quickstart`，跟着做一份攻略和一张物品提示卡。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/quickstart.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/quickstart.md)
-- **试用组件**：运行 `/mcmc open mcmc:components`，体验可点击、可悬停或随主题变化的示例，并复制源码。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/components.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/components.md) · [完整标签与属性清单](examples/schema/components.json)
-- **绑定任务书与手册**：运行 `/mcmc open mcmc:hosts`，查看 FTB Quests、Patchouli 和 GuideME 的配置示例。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/hosts.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/hosts.md)
-- **接入 KubeJS**：运行 `/mcmc kubejs`，从第一段客户端脚本开始。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/kubejs.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/kubejs.md) · [完整示例脚本](examples/kubejs/client_scripts/mcmc_demo.js)
+- **第一次写文档**：游戏内运行 `/markup quickstart`，跟着做一份攻略和一张物品提示卡。[简体中文](src/main/resources/assets/markup/markup/documents/zh_cn/quickstart.md) · [English](src/main/resources/assets/markup/markup/documents/en_us/quickstart.md)
+- **试用组件**：运行 `/markup open markup:components`，体验可点击、可悬停或随主题变化的示例，并复制源码。[简体中文](src/main/resources/assets/markup/markup/documents/zh_cn/components.md) · [English](src/main/resources/assets/markup/markup/documents/en_us/components.md) · [完整标签与属性清单](examples/schema/components.json)
+- **绑定任务书与手册**：运行 `/markup open markup:hosts`，查看 FTB Quests、Patchouli 和 GuideME 的配置示例。[简体中文](src/main/resources/assets/markup/markup/documents/zh_cn/hosts.md) · [English](src/main/resources/assets/markup/markup/documents/en_us/hosts.md)
+- **接入 KubeJS**：运行 `/markup kubejs`，从第一段客户端脚本开始。[简体中文](src/main/resources/assets/markup/markup/documents/zh_cn/kubejs.md) · [English](src/main/resources/assets/markup/markup/documents/en_us/kubejs.md) · [完整示例脚本](examples/kubejs/client_scripts/markup_demo.js)
 
-更多可复制的示例：[本地配置](examples/config/mcmc) · [资源包](examples/resourcepack)。立项与旧稿见 [`_ar/`](_ar/)。
+更多可复制的示例：[本地配置](examples/config/markup) · [资源包](examples/resourcepack)。立项与旧稿见 [`_ar/`](_ar/)。
 
-切换到 `mcmc:dark_host` 可以在阅读器里使用内置字体。若要隐藏进世界时的文档提示，将 `config/mcmc/client.json` 的 `showQuickstartHint` 设为 `false` 后按 `F3+T`。
+切换到 `markup:dark_host` 可以在阅读器里使用内置字体。若要隐藏进世界时的文档提示，将 `config/markup/client.json` 的 `showQuickstartHint` 设为 `false` 后按 `F3+T`。
+
+从旧测试构建迁移时，移除旧 JAR，把 `config/mcmc/` 移到 `config/markup/`，并将资源包目录 `assets/<namespace>/mcmc/` 改为 `assets/<namespace>/markup/`。旧的内置文档、主题和贴图 ID 要从 `mcmc:` 改为 `markup:`，脚本或任务里的 `/mcmc` 改为 `/markup`。本地文档的 `local:` 前缀、KubeJS 的 `Mcmc` 对象和已有物品标记继续使用。
 
 ## 开发命令
 
@@ -30,7 +32,7 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 .\gradlew.bat runClient --no-daemon
 ```
 
-进入世界后执行 `/mcmc probe` 打开独立探针，或用 `/mcmc open <文档ID>` 阅读已加载的文档。若要预览内置示例源码，把 [示例目录](examples/config/mcmc) 放到客户端 `config/mcmc/`，按 `F3+T` 后使用 `/mcmc preview`。示例绑定只在安装示例配置后生效。
+进入世界后执行 `/markup probe` 打开独立探针，或用 `/markup open <文档ID>` 阅读已加载的文档。若要预览内置示例源码，把 [示例目录](examples/config/markup) 放到客户端 `config/markup/`，按 `F3+T` 后使用 `/markup preview`。示例绑定只在安装示例配置后生效。
 
 探针可验证：
 - 中英文混排与自动换行
@@ -46,20 +48,20 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 ```
 
 - **JEI 可选联动**：安装 JEI 后，`<Recipe>` 自动切换为 JEI 原生渲染（支持所有 Mod 自定义机器配方），悬停文档内任意 `<Item>` 或配方槽位支持按 **`R`（配方）/ `U`（用途）/ `A` 或 `Shift+左键`（快捷书签）**（尊重 JEI 改键）。
-- **FTB Quests 可选宿主**（均支持 `config/mcmc/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
+- **FTB Quests 可选宿主**（均支持 `config/markup/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
   - **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、一键复制 Quest ID 或解绑）。
-  - **零侵入映射表**：在 `config/mcmc/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
-  - **手写头部**：任务描述首行写 `#!mcmc`（内联）或 `#!mcmc resource=local:guide theme=mcmc:industrial width=380`。
+  - **零侵入映射表**：在 `config/markup/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
+  - **手写头部**：任务描述首行写 `#!markup`（内联）或 `#!markup resource=local:guide theme=markup:industrial width=380`。
 
 > 本地代理配置：编辑项目根目录的 `local.properties`（已加入 `.gitignore`，模板见 `local.properties.example`），开启 `proxy.enabled=true` 并填写 `proxy.host` / `proxy.port` 后，直接运行 `.\gradlew.bat runClient` 等命令即自动生效。
 
 ## 编写文档和物品提示框
 
-- `/mcmc check local:guide`：列出文档的诊断、行列与错误代码。
-- `/mcmc tooltip draft sword`：手持物品时创建 `config/mcmc/documents/sword.md`，并在聊天栏给出绑定条目。草稿不会覆盖已有文件或自动启用绑定。
-- `/mcmc tooltip`：手持已绑定物品时查看生效规则的来源，输出诊断，并以当前物品的数据和绑定主题打开文档预览。
+- `/markup check local:guide`：列出文档的诊断、行列与错误代码。
+- `/markup tooltip draft sword`：手持物品时创建 `config/markup/documents/sword.md`，并在聊天栏给出绑定条目。草稿不会覆盖已有文件或自动启用绑定。
+- `/markup tooltip`：手持已绑定物品时查看生效规则的来源，输出诊断，并以当前物品的数据和绑定主题打开文档预览。
 
-在 `config/mcmc/bindings/tooltips.json` 中写入例如：
+在 `config/markup/bindings/tooltips.json` 中写入例如：
 
 ```json
 {
@@ -70,11 +72,11 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 }
 ```
 
-`append` 是默认模式。`replace` 会在有效卡片准备好后替换已收集的原条目；找不到文档、卡片无可见内容或尺寸过大时保留原版。裸文档 ID 使用绑定的命名空间（本地配置默认 `local`）。资源包绑定使用 `assets/<namespace>/mcmc/bindings/tooltips.json`；本地配置优先，可以通过 `enabled: false` 禁用单个绑定。不同资源 ID 的包内绑定若匹配同一物品，按资源 ID 排序后取最后一个。
+`append` 是默认模式。`replace` 会在有效卡片准备好后替换已收集的原条目；找不到文档、卡片无可见内容或尺寸过大时保留原版。裸文档 ID 使用绑定的命名空间（本地配置默认 `local`）。资源包绑定使用 `assets/<namespace>/markup/bindings/tooltips.json`；本地配置优先，可以通过 `enabled: false` 禁用单个绑定。不同资源 ID 的包内绑定若匹配同一物品，按资源 ID 排序后取最后一个。
 
 物品提示框可引用 `item.id`、`item.count`，有耐久的物品还支持 `item.damage`、`item.maxDamage`、`item.durability`（剩余耐久）。普通攻略不默认绑定一个物品。`<Stat>` 支持 `label` 字面标签、`labelKey` 翻译键，以及 `format="number"`、`integer`、`percent`；未指定格式时沿用原样显示。
 
-可复用片段放到 `config/mcmc/templates/` 或 `assets/<namespace>/mcmc/templates/`。例如 `config/mcmc/templates/charge.md`：
+可复用片段放到 `config/markup/templates/` 或 `assets/<namespace>/markup/templates/`。例如 `config/markup/templates/charge.md`：
 
 ```xml
 <Template params="name:text, charge:number" default-charge="0">

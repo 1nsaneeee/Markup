@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Loads and caches local ({@code config/mcmc/images/...}) and opt-in remote ({@code https://...})
+ * Loads and caches local ({@code config/markup/images/...}) and opt-in remote ({@code https://...})
  * images as Minecraft {@link DynamicTexture}s with automatic aspect-ratio measurement,
  * anti-SSRF validation, disk caching, and VRAM cleanup on {@code F3+T}.
  */
@@ -56,7 +56,7 @@ public final class McmcImageManager {
     private static final AtomicInteger TEXTURE_SEQ = new AtomicInteger(1);
     private static final AtomicInteger EPOCH = new AtomicInteger(0);
     private static final ExecutorService DOWNLOADER = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "mcmc-image-loader");
+        Thread t = new Thread(r, "markup-image-loader");
         t.setDaemon(true);
         return t;
     });
@@ -158,7 +158,7 @@ public final class McmcImageManager {
         try {
             long size = Files.size(file);
             if (size <= 0 || size > McmcClientConfig.active().maxImageBytes()) {
-                McmcMod.LOGGER.warn("MCMC local image exceeds size limit ({} bytes): {}", size, file);
+                McmcMod.LOGGER.warn("Markup local image exceeds size limit ({} bytes): {}", size, file);
                 CACHE.put(spec, ResolvedTexture.FAILED);
                 return ResolvedTexture.FAILED;
             }
@@ -170,7 +170,7 @@ public final class McmcImageManager {
             }
             return registerTextureNow(spec, nativeImage);
         } catch (IOException ex) {
-            McmcMod.LOGGER.warn("Failed to load MCMC local image {}: {}", file, ex.getMessage());
+            McmcMod.LOGGER.warn("Failed to load Markup local image {}: {}", file, ex.getMessage());
             CACHE.put(spec, ResolvedTexture.FAILED);
             return ResolvedTexture.FAILED;
         }
@@ -210,7 +210,7 @@ public final class McmcImageManager {
                 }
                 HttpRequest req = HttpRequest.newBuilder(uri)
                         .timeout(Duration.ofSeconds(10))
-                        .header("User-Agent", "MCMC-Minecraft/0.1")
+                        .header("User-Agent", "Markup-Minecraft/0.1")
                         .GET()
                         .build();
                 HttpResponse<InputStream> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
@@ -249,7 +249,7 @@ public final class McmcImageManager {
                 ExternalContent.invalidate();
             });
         } catch (Exception ex) {
-            McmcMod.LOGGER.warn("Failed to download MCMC remote image {}: {}", url, ex.getMessage());
+            McmcMod.LOGGER.warn("Failed to download Markup remote image {}: {}", url, ex.getMessage());
             markFailed(url, startEpoch);
         }
     }
@@ -290,7 +290,7 @@ public final class McmcImageManager {
             NativeImage img = NativeImage.read(new ByteArrayInputStream(bytes));
             if (img.getWidth() > MAX_DIMENSION || img.getHeight() > MAX_DIMENSION) {
                 img.close();
-                McmcMod.LOGGER.warn("MCMC image exceeds {}x{} limit: {}", MAX_DIMENSION, MAX_DIMENSION, hint);
+                McmcMod.LOGGER.warn("Markup image exceeds {}x{} limit: {}", MAX_DIMENSION, MAX_DIMENSION, hint);
                 return null;
             }
             return img;
@@ -337,7 +337,7 @@ public final class McmcImageManager {
 
     private static Path resolveImagesDir() {
         try {
-            return FMLPaths.CONFIGDIR.get().resolve("mcmc").resolve("images").normalize();
+            return FMLPaths.CONFIGDIR.get().resolve(McmcMod.MOD_ID).resolve("images").normalize();
         } catch (Throwable ignored) {
             return null;
         }
@@ -347,7 +347,7 @@ public final class McmcImageManager {
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             String hex = HexFormat.of().formatHex(sha.digest(url.getBytes(StandardCharsets.UTF_8)));
-            return FMLPaths.CONFIGDIR.get().resolve("mcmc").resolve(".image_cache").resolve(hex + ".img").normalize();
+            return FMLPaths.CONFIGDIR.get().resolve(McmcMod.MOD_ID).resolve(".image_cache").resolve(hex + ".img").normalize();
         } catch (Throwable ignored) {
             return null;
         }

@@ -31,8 +31,8 @@ import java.util.Optional;
 
 /**
  * Optional FTB Quests host adapter mixin (only applied when ftbquests is loaded via McmcMixinPlugin).
- * - Resolves MCMC documents from explicit "#!mcmc" headers OR zero-intrusion bindings/ftbquests.json.
- * - Adapts quest panel width automatically for MCMC quests.
+ * - Resolves Markup documents from explicit "#!markup" headers OR zero-intrusion bindings/ftbquests.json.
+ * - Adapts quest panel width automatically for Markup quests.
  * - Adds a visual document picker button in edit mode (invisible to normal players).
  * - Renders hover tooltips & recipe bubbles outside FTB Quests' scissor clip.
  */
@@ -65,7 +65,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         if (targetQuest == null) {
             return Optional.empty();
         }
-        // Priority 1: explicit #!mcmc header in quest description (handwritten or bound via picker)
+        // Priority 1: explicit #!markup header in quest description (handwritten or bound via picker)
         Optional<FtbQuestsHeaderParser.ParsedHeader> explicit = FtbQuestsHeaderParser.parse(targetQuest.getRawDescription());
         if (explicit.isPresent()) {
             return explicit;
@@ -108,7 +108,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         }
         SimpleButton pickerBtn = new SimpleButton(
                 this,
-                Component.literal("绑定 MCMC 外部文档"),
+                Component.literal("绑定 Markup 外部文档"),
                 Icons.BOOK,
                 (btn, mouseButton) -> {
                     Minecraft mc = Minecraft.getInstance();
@@ -157,7 +157,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         } catch (Throwable t) {
             this.mcmc$activeWidget = null;
             McmcMod.LOGGER.error(
-                    "Failed to build MCMC FTB Quests widget for quest {}; falling back to native description.",
+                    "Failed to build Markup FTB Quests widget for quest {}; falling back to native description.",
                     this.quest.getCodeString(),
                     t
             );

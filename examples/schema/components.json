@@ -1,5 +1,5 @@
 {
-  "description": "MCMC Core authoring catalog. Attribute names are case-sensitive. defaultValue is an XML spelling; defaultFrom describes a contextual default. Property handlers are shared by components.",
+  "description": "Markup Core authoring catalog. Attribute names are case-sensitive. defaultValue is an XML spelling; defaultFrom describes a contextual default. Property handlers are shared by components.",
   "syntax": {
     "Include": {
       "scope": "block",

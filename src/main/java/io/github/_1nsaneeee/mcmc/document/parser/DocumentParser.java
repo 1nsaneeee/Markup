@@ -144,7 +144,7 @@ public final class DocumentParser {
     }
 
     public Document parse(String source) {
-        return parse(source, "mcmc");
+        return parse(source, "markup");
     }
 
     public Document parse(String source, String documentNamespace) {
@@ -164,7 +164,7 @@ public final class DocumentParser {
             normalized = normalized.substring(0, MAX_INPUT_CHARS);
         }
 
-        String ns = (documentNamespace == null || documentNamespace.isBlank()) ? "mcmc" : documentNamespace.trim();
+        String ns = (documentNamespace == null || documentNamespace.isBlank()) ? "markup" : documentNamespace.trim();
         CompileSession session = new CompileSession(ns, diagnostics, Map.copyOf(itemVariables));
         List<BlockNode> blocks = session.parseBlocks(normalized, 1);
         return new Document(sha256(ns + "\0" + locale.toLanguageTag() + "\0" + new TreeMap<>(itemVariables)

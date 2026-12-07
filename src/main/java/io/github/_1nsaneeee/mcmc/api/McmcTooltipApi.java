@@ -35,7 +35,7 @@ public final class McmcTooltipApi {
     public static final String KEY_SHIFT = "mcmc_shift";
     public static final String KEY_SHIFT_HINT = "mcmc_shift_hint";
 
-    private static final String DEFAULT_THEME = "mcmc:dark_host";
+    private static final String DEFAULT_THEME = "markup:dark_host";
     private static final String DEFAULT_NAMESPACE = "local";
 
     private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
@@ -224,7 +224,7 @@ public final class McmcTooltipApi {
 
     private static boolean canRegister(BindingEntry binding) {
         if (!binding.enabled()) {
-            McmcMod.LOGGER.warn("Ignoring MCMC tooltip binding without a document ({})", binding.source());
+            McmcMod.LOGGER.warn("Ignoring Markup tooltip binding without a document ({})", binding.source());
         }
         return binding.enabled();
     }
@@ -333,7 +333,7 @@ public final class McmcTooltipApi {
                         return Optional.of(rule.entry()).filter(BindingEntry::enabled);
                     }
                 } catch (RuntimeException ex) {
-                    McmcMod.LOGGER.warn("MCMC tooltip predicate failed for {}: {}", itemId, ex.getMessage());
+                    McmcMod.LOGGER.warn("Markup tooltip predicate failed for {}: {}", itemId, ex.getMessage());
                 }
             }
         }
@@ -417,7 +417,7 @@ public final class McmcTooltipApi {
                     }
                 });
             } catch (RuntimeException ex) {
-                McmcMod.LOGGER.warn("MCMC item variable provider failed: {}", ex.getMessage());
+                McmcMod.LOGGER.warn("Markup item variable provider failed: {}", ex.getMessage());
             }
         }
         return out;

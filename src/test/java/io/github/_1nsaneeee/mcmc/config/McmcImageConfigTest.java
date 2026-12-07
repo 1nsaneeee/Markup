@@ -1,5 +1,6 @@
 package io.github._1nsaneeee.mcmc.config;
 
+import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.data.TagPreset;
 import io.github._1nsaneeee.mcmc.data.TagPresetRegistry;
 import io.github._1nsaneeee.mcmc.data.VariableStore;
@@ -33,10 +34,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class McmcImageConfigTest {
     @Test
+    void shipsMarkupIdentityAndResources() throws IOException {
+        assertEquals("markup", McmcMod.MOD_ID);
+        assertTrue(readClasspath("/META-INF/neoforge.mods.toml").contains("modId=\"markup\""));
+        assertFalse(readClasspath("/markup.mixins.json").isBlank());
+        assertFalse(readClasspath("/assets/markup/markup/documents/en_us/quickstart.md").isBlank());
+        assertFalse(readClasspath("/assets/markup/font/editor.json").isBlank());
+    }
+
+    @Test
     void defaultConfigBlocksRemoteUrlsAndAllowsLocalImages() {
         McmcClientConfig.setActive(McmcClientConfig.DEFAULT);
         assertFalse(McmcClientConfig.active().isRemoteImageUrlAllowed("https://raw.githubusercontent.com/a/b.png"));
-        assertTrue(McmcImageManager.isLocalImageSpec("local:mcmc_banner.png"));
+        assertTrue(McmcImageManager.isLocalImageSpec("local:markup_banner.png"));
         assertTrue(McmcImageManager.isLocalImageSpec("local:boss/phase1.jpg"));
         assertFalse(McmcImageManager.isLocalImageSpec("local:../secret.png"));
         assertFalse(McmcImageManager.isLocalImageSpec("local:/abs/path.png"));
@@ -77,7 +87,7 @@ class McmcImageConfigTest {
                     { "allowRemoteImages": true, "allowedImageHosts": ["cdn.example.org"] }
                     """));
             var doc = parser.parse("""
-                    <Image src="local:mcmc_banner.png" width="200" />
+                    <Image src="local:markup_banner.png" width="200" />
 
                     ![Remote Banner](https://cdn.example.org/banner.png)
 
@@ -86,7 +96,7 @@ class McmcImageConfigTest {
             assertEquals(2, doc.blocks().size(), "Allowed local + Markdown remote image should compile; blocked URL should be dropped");
             var localGraphic = assertInstanceOf(InlineNode.Graphic.class,
                     assertInstanceOf(BlockNode.Flow.class, doc.blocks().get(0)).children().getFirst());
-            assertEquals("local:mcmc_banner.png", localGraphic.sourceSpec());
+            assertEquals("local:markup_banner.png", localGraphic.sourceSpec());
             assertEquals(200, localGraphic.width());
             assertEquals(0, localGraphic.height(), "Omitted height should remain 0 for automatic aspect ratio");
 
@@ -111,16 +121,16 @@ class McmcImageConfigTest {
 
     @Test
     void bundledAuthorDocsParseWithoutErrorsOrWarnings() throws IOException {
-        String iconJson = readClasspath("/assets/mcmc/mcmc/icons/example_mana.json");
+        String iconJson = readClasspath("/assets/markup/markup/icons/example_mana.json");
         var iconEntry = BuiltinPixelIcons.parseIconJson("example_mana", iconJson).orElseThrow();
-        String presetJson = readClasspath("/assets/mcmc/mcmc/tokens/example_mana.json");
+        String presetJson = readClasspath("/assets/markup/markup/tokens/example_mana.json");
         TagPreset preset = TagPreset.parseJson("example_mana", presetJson);
-        String themeJson = readClasspath("/assets/mcmc/mcmc/themes/example_amber.json");
-        var themes = ThemeJsonLoader.loadAll(Map.of("mcmc:example_amber", themeJson));
-        assertTrue(themes.containsKey("mcmc:example_amber"));
-        String globalsJson = readClasspath("/assets/mcmc/mcmc/data/globals.json");
-        VariableStore vars = new VariableStore(Map.of("mcmc", VariableStore.parseGlobalsJson(globalsJson)));
-        String tplMd = readClasspath("/assets/mcmc/mcmc/templates/example_card.md");
+        String themeJson = readClasspath("/assets/markup/markup/themes/example_amber.json");
+        var themes = ThemeJsonLoader.loadAll(Map.of("markup:example_amber", themeJson));
+        assertTrue(themes.containsKey("markup:example_amber"));
+        String globalsJson = readClasspath("/assets/markup/markup/data/globals.json");
+        VariableStore vars = new VariableStore(Map.of("markup", VariableStore.parseGlobalsJson(globalsJson)));
+        String tplMd = readClasspath("/assets/markup/markup/templates/example_card.md");
 
         try {
             BuiltinPixelIcons.setResourceIcons(Map.of(iconEntry.getKey(), iconEntry.getValue()));
@@ -128,8 +138,8 @@ class McmcImageConfigTest {
                     BuiltinComponents.createDefaultRegistry(),
                     id -> true,
                     vars,
-                    new TagPresetRegistry(Map.of("mcmc:" + preset.tag(), preset)),
-                    id -> "mcmc:example_card".equals(id) ? Optional.of(tplMd) : Optional.empty(),
+                    new TagPresetRegistry(Map.of("markup:" + preset.tag(), preset)),
+                    id -> "markup:example_card".equals(id) ? Optional.of(tplMd) : Optional.empty(),
                     Locale.ROOT,
                     UnaryOperator.identity()
             );
@@ -138,13 +148,13 @@ class McmcImageConfigTest {
                     "components", "components/inline", "components/layout", "components/reuse",
                     "kubejs", "kubejs/tooltips", "kubejs/resources", "kubejs/interaction"
             );
-            Pattern documentLink = Pattern.compile("\\]\\(mcmc:([a-z0-9_/-]+)\\)|(?:to|link)=\"mcmc:([a-z0-9_/-]+)\"");
+            Pattern documentLink = Pattern.compile("\\]\\(markup:([a-z0-9_/-]+)\\)|(?:to|link)=\"markup:([a-z0-9_/-]+)\"");
             for (String locale : List.of("zh_cn", "en_us")) {
-                String folder = "/assets/mcmc/mcmc/documents/" + locale + "/";
+                String folder = "/assets/markup/markup/documents/" + locale + "/";
                 for (String page : pages) {
                     String path = folder + page + ".md";
                     String md = readClasspath(path);
-                    var doc = parser.parse(md, "mcmc");
+                    var doc = parser.parse(md, "markup");
                     assertFalse(doc.blocks().isEmpty(), "Bundled document produced no blocks: " + path);
                     assertTrue(doc.diagnostics().isEmpty(),
                             "Bundled document had unexpected diagnostics in " + path + ": " + doc.diagnostics());

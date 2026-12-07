@@ -9,12 +9,12 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import org.slf4j.Logger;
 
 /**
- * MinecraftMarkupCapability main mod entry point.
+ * Markup main mod entry point.
  * Must remain dedicated-server safe and free of direct optional-mod class references.
  */
 @Mod(McmcMod.MOD_ID)
 public final class McmcMod {
-    public static final String MOD_ID = "mcmc";
+    public static final String MOD_ID = "markup";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public McmcMod(IEventBus modEventBus, ModContainer modContainer) {
@@ -23,6 +23,6 @@ public final class McmcMod {
 
     private void onCommonSetup(FMLCommonSetupEvent event) {
         IntegrationBootstrap.logDetectedIntegrations();
-        LOGGER.info("MinecraftMarkupCapability (mcmc) initialized.");
+        LOGGER.info("Markup (markup) initialized.");
     }
 }

@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Lightweight debug/author preview shell for MinecraftMarkupCapability.
+ * Lightweight debug/author preview shell for Markup.
  * Loads documents directly from McmcResourceManager (F3+T hot-reloadable), supports internal <Link> navigation,
  * and cycles through all loaded themes (vanilla, dark_host, and pack JSON themes).
  */
@@ -39,11 +39,11 @@ public final class PreviewDocumentScreen extends Screen {
     }
 
     public PreviewDocumentScreen(String docId, Map<String, TypedValue> itemVariables, String themeId) {
-        this(Component.translatable("screen.mcmc.probe.title"), docId, itemVariables, themeId);
+        this(Component.translatable("screen.markup.probe.title"), docId, itemVariables, themeId);
     }
 
     public PreviewDocumentScreen(Component title, String docId, Map<String, TypedValue> itemVariables, String themeId) {
-        super(title == null ? Component.translatable("screen.mcmc.probe.title") : title);
+        super(title == null ? Component.translatable("screen.markup.probe.title") : title);
         this.currentDocId = (docId == null || docId.isBlank()) ? "local:demo" : docId.trim();
         this.itemVariables = Map.copyOf(itemVariables);
         this.themeId = themeId;
@@ -69,9 +69,9 @@ public final class PreviewDocumentScreen extends Screen {
             this.documentView.setDocument(docOpt.get());
         } else {
             String missingMd = "# 文档未找到\n\n未能从资源包加载 `" + this.currentDocId + "`。\n\n"
-                    + "请检查 `assets/<namespace>/mcmc/documents/<lang>/<path>.md` 是否存在，然后按 `F3+T` 重载。\n\n"
+                    + "请检查 `assets/<namespace>/markup/documents/<lang>/<path>.md` 是否存在，然后按 `F3+T` 重载。\n\n"
                      + "<Link to=\"local:demo\">← 返回默认示例页</Link>";
-            this.documentView.setDocument(rm.compileSource(missingMd, "mcmc"));
+            this.documentView.setDocument(rm.compileSource(missingMd, "markup"));
         }
     }
 
@@ -85,7 +85,7 @@ public final class PreviewDocumentScreen extends Screen {
         this.documentView.setTheme(currentTheme());
         int btnY = this.height - 28;
         this.addRenderableWidget(
-                Button.builder(Component.translatable("mcmc.preview.theme", currentTheme().id()), btn -> {
+                Button.builder(Component.translatable("markup.preview.theme", currentTheme().id()), btn -> {
                             List<DocumentTheme> themes = McmcResourceManager.INSTANCE.availableThemes();
                             if (!themes.isEmpty()) {
                                 int nextIndex = (themes.indexOf(currentTheme()) + 1) % themes.size();
@@ -93,7 +93,7 @@ public final class PreviewDocumentScreen extends Screen {
                             }
                             DocumentTheme next = currentTheme();
                             this.documentView.setTheme(next);
-                            btn.setMessage(Component.translatable("mcmc.preview.theme", next.id()));
+                            btn.setMessage(Component.translatable("markup.preview.theme", next.id()));
                         })
                         .bounds(this.width / 2 - 134, btnY, 150, 20)
                         .build()

@@ -275,8 +275,8 @@ public final class BuiltinComponents {
             BigDecimal amount = BigDecimal.valueOf(entry.amount());
             String suffix = switch (entry.operation()) {
                 case ADD_VALUE -> "";
-                case ADD_MULTIPLIED_BASE -> "% " + ctx.translate("mcmc.modifier.of_base");
-                case ADD_MULTIPLIED_TOTAL -> "% " + ctx.translate("mcmc.modifier.of_total");
+                case ADD_MULTIPLIED_BASE -> "% " + ctx.translate("markup.modifier.of_base");
+                case ADD_MULTIPLIED_TOTAL -> "% " + ctx.translate("markup.modifier.of_total");
             };
             if (entry.operation() != ItemContextData.Operation.ADD_VALUE) {
                 amount = amount.movePointRight(2);

@@ -16,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class VanillaTextRenderBackend implements TextRenderBackend {
     public static final VanillaTextRenderBackend INSTANCE = new VanillaTextRenderBackend();
-    private static final ResourceLocation EDITOR_BOLD_FONT = ResourceLocation.fromNamespaceAndPath("mcmc", "editor_bold");
+    private static final ResourceLocation EDITOR_BOLD_FONT = ResourceLocation.fromNamespaceAndPath("markup", "editor_bold");
     private static volatile TextRenderBackend defaultBackend = INSTANCE;
 
     private VanillaTextRenderBackend() {
@@ -32,7 +32,7 @@ public final class VanillaTextRenderBackend implements TextRenderBackend {
 
     @Override
     public String id() {
-        return "mcmc:vanilla_font";
+        return "markup:vanilla_font";
     }
 
     @Override

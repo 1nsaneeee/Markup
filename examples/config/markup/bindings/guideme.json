@@ -1,0 +1,12 @@
+﻿{
+  "defaults": {
+    "theme": "markup:dark_host",
+    "namespace": "local"
+  },
+  "pages": {
+    "markup:takeover.md": {
+      "resource": "local:furnace_guide",
+      "theme": "markup:dark_host"
+    }
+  }
+}

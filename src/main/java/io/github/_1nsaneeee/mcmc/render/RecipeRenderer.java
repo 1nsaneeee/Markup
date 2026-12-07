@@ -128,7 +128,7 @@ public final class RecipeRenderer {
             ItemParser.ItemResult result = parser.parse(new StringReader(itemId + bracketedComponents));
             return Optional.of(new ItemStack(result.item(), count, result.components()));
         } catch (Exception ex) {
-            McmcMod.LOGGER.warn("Invalid MCMC <Item> components '{}' for {}: {}", bracketedComponents, itemId, ex.getMessage());
+            McmcMod.LOGGER.warn("Invalid Markup <Item> components '{}' for {}: {}", bracketedComponents, itemId, ex.getMessage());
             return Optional.empty();
         }
     }

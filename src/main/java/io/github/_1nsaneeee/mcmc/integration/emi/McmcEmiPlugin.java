@@ -21,7 +21,7 @@ public final class McmcEmiPlugin implements EmiPlugin {
                 RecipeRenderer.registerProvider(new EmiRecipeRenderProvider());
                 ItemInteractionHandler.register(new EmiItemInteractionHandler());
                 registered = true;
-                McmcMod.LOGGER.info("MCMC EMI integration active (R/U/Favorite + EMI recipe renderer enabled).");
+                McmcMod.LOGGER.info("Markup EMI integration active (R/U/Favorite + EMI recipe renderer enabled).");
             }
             ExternalContent.invalidate();
         });

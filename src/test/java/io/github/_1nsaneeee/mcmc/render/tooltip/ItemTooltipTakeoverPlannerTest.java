@@ -44,7 +44,7 @@ class ItemTooltipTakeoverPlannerTest {
     private static final RenderTree VISIBLE_TREE = new RenderTree(100, 8, VISIBLE_OPS, List.of());
 
     private static BindingEntry binding(Mode mode, boolean requireShift) {
-        return new BindingEntry("tooltip_sword", "mcmc:vanilla", "local", mode, 180, requireShift, "Expand");
+        return new BindingEntry("tooltip_sword", "markup:vanilla", "local", mode, 180, requireShift, "Expand");
     }
 
     @Test
@@ -119,16 +119,16 @@ class ItemTooltipTakeoverPlannerTest {
 
     @Test
     void tooltipLoaderResolvesTheBindingNamespaceBeforeLookingUpTheDocument(@TempDir Path root) throws IOException {
-        for (String namespace : List.of("local", "custom", "mcmc")) {
-            Path docs = Files.createDirectories(root.resolve("assets/" + namespace + "/mcmc/documents"));
+        for (String namespace : List.of("local", "custom", "markup")) {
+            Path docs = Files.createDirectories(root.resolve("assets/" + namespace + "/markup/documents"));
             Files.writeString(docs.resolve("tooltip_sword.md"), namespace);
         }
-        Path bindings = Files.createDirectories(root.resolve("assets/local/mcmc/bindings"));
+        Path bindings = Files.createDirectories(root.resolve("assets/local/markup/bindings"));
         Files.writeString(bindings.resolve("tooltips.json"), """
                 {"items":{
                   "test:local":"tooltip_sword",
                   "test:custom":{"resource":"tooltip_sword","namespace":"custom"},
-                  "test:explicit":{"resource":"mcmc:tooltip_sword","namespace":"custom"},
+                  "test:explicit":{"resource":"markup:tooltip_sword","namespace":"custom"},
                   "test:default":{"resource":"tooltip_sword","namespace":" "},
                   "test:missing":{"resource":"missing","mode":"replace","requireShift":true}
                 }}
@@ -137,13 +137,13 @@ class ItemTooltipTakeoverPlannerTest {
         var manager = McmcResourceManager.INSTANCE;
         try (var packs = new MultiPackResourceManager(PackType.CLIENT_RESOURCES, List.of(new PathPackResources(info, root)))) {
             manager.onResourceManagerReload(packs);
-            var expected = Map.of("local", "local", "custom", "custom", "explicit", "mcmc", "default", "mcmc");
+            var expected = Map.of("local", "local", "custom", "custom", "explicit", "markup", "default", "markup");
             expected.forEach((item, ns) -> assertEquals(manager.loadDocument(ns + ":tooltip_sword").orElseThrow(),
                     manager.loadItemTooltip("test:" + item).orElseThrow().document(), item));
-            assertEquals(manager.loadDocument("mcmc:tooltip_sword"), manager.loadDocument("tooltip_sword"));
+            assertEquals(manager.loadDocument("markup:tooltip_sword"), manager.loadDocument("tooltip_sword"));
             assertEquals(manager.loadDocument("local:tooltip_sword"), manager.loadDocument("tooltip_sword.md", "local"));
             assertEquals(manager.loadDocument("custom:tooltip_sword"), manager.loadDocument("custom:tooltip_sword", "local"));
-            assertEquals(manager.loadDocument("mcmc:tooltip_sword"), manager.loadDocument("tooltip_sword", (String) null));
+            assertEquals(manager.loadDocument("markup:tooltip_sword"), manager.loadDocument("tooltip_sword", (String) null));
             assertTrue(manager.loadItemTooltip("test:missing").isEmpty());
         } finally {
             manager.onResourceManagerReload(ResourceManager.Empty.INSTANCE);

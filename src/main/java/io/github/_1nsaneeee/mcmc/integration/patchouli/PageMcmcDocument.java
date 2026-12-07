@@ -5,19 +5,19 @@ import net.minecraft.client.gui.GuiGraphics;
 import vazkii.patchouli.client.book.BookPage;
 
 /**
- * Custom Patchouli BookPage type registered as "mcmc:document".
+ * Custom Patchouli BookPage type registered as "markup:document".
  *
  * Example Patchouli entry page JSON:
  * {
- *   "type": "mcmc:document",
- *   "document": "mcmc:demo",
- *   "theme": "mcmc:vanilla",
+ *   "type": "markup:document",
+ *   "document": "markup:demo",
+ *   "theme": "markup:vanilla",
  *   "span": "both"
  * }
  *
  * Or inline markdown:
  * {
- *   "type": "mcmc:document",
+ *   "type": "markup:document",
  *   "markdown": "# Title\n\nContent with <Item id=\"minecraft:furnace\" tooltip=\"item\" />"
  * }
  */
@@ -48,7 +48,7 @@ public final class PageMcmcDocument extends BookPage {
     }
 
     public String resolvedNamespace() {
-        return (this.namespace != null && !this.namespace.isBlank()) ? this.namespace.trim() : "mcmc";
+        return (this.namespace != null && !this.namespace.isBlank()) ? this.namespace.trim() : "markup";
     }
 
     public boolean isSpanBoth() {

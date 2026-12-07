@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * Registers <McmcDoc> / <McmcDocument> tag compiler globally into every GuideME PageCompiler
- * so any GuideME book can embed MCMC documents without per-guide boilerplate.
+ * so any GuideME book can embed Markup documents without per-guide boilerplate.
  */
 @Mixin(value = PageCompiler.class, remap = false)
 public abstract class PageCompilerMixin {

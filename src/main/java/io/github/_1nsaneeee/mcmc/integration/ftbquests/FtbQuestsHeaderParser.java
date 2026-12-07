@@ -1,17 +1,22 @@
 package io.github._1nsaneeee.mcmc.integration.ftbquests;
 
+import io.github._1nsaneeee.mcmc.McmcMod;
+
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Pure-Java parser for FTB Quests opt-in "#!mcmc" description headers.
+ * Pure-Java parser for FTB Quests opt-in "#!markup" description headers.
  * Examples:
- *   #!mcmc
- *   #!mcmc resource=mcmc:demo
- *   #!mcmc resource=mcmc:demo theme=mcmc:industrial
- *   #!mcmc theme=mcmc:dark_host namespace=examplepack
+ *   #!markup
+ *   #!markup resource=markup:demo
+ *   #!markup resource=markup:demo theme=markup:industrial
+ *   #!markup theme=markup:dark_host namespace=examplepack
  */
 public final class FtbQuestsHeaderParser {
+    public static final String MARKER = "#!" + McmcMod.MOD_ID;
+    private static final String LEGACY_MARKER = "#!mcmc";
+
     private FtbQuestsHeaderParser() {
     }
 
@@ -36,16 +41,17 @@ public final class FtbQuestsHeaderParser {
             return Optional.empty();
         }
         String trimmed = firstLine.trim();
-        if (!trimmed.equals("#!mcmc") && !trimmed.startsWith("#!mcmc ")) {
+        String marker = matchesMarker(trimmed, MARKER) ? MARKER : LEGACY_MARKER;
+        if (!matchesMarker(trimmed, marker)) {
             return Optional.empty();
         }
 
         String resourceId = null;
         String themeId = null;
-        String namespace = "mcmc";
+        String namespace = McmcMod.MOD_ID;
         int preferredWidth = 0;
 
-        String rest = trimmed.length() > "#!mcmc".length() ? trimmed.substring("#!mcmc".length()).trim() : "";
+        String rest = trimmed.substring(marker.length()).trim();
         if (!rest.isEmpty()) {
             for (String token : rest.split("\\s+")) {
                 int eq = token.indexOf('=');
@@ -80,6 +86,10 @@ public final class FtbQuestsHeaderParser {
                 ? ""
                 : String.join("\n", rawDescription.subList(1, rawDescription.size()));
         return Optional.of(new ParsedHeader(resourceId, themeId, namespace, preferredWidth, body));
+    }
+
+    private static boolean matchesMarker(String line, String marker) {
+        return line.equals(marker) || line.startsWith(marker + " ");
     }
 
     private static String stripQuotes(String s) {

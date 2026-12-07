@@ -1,0 +1,21 @@
+{
+  "extends": "markup:dark_host",
+  "colors": {
+    "heading": "#F3C669",
+    "energy": "#F5B841",
+    "heat": "#F06449",
+    "danger": "#FF595E",
+    "material": "#64B5F6",
+    "link": "#80D8FF"
+  },
+  "styles": {
+    "energy": { "color": "energy", "icon": "icon:energy", "bold": true },
+    "heat": { "color": "heat", "icon": "icon:heat", "bold": true },
+    "danger": { "color": "danger", "icon": "icon:danger", "bold": true },
+    "material": { "color": "material", "icon": "icon:material", "bold": true }
+  },
+  "spacing": {
+    "paragraph": 6,
+    "section": 11
+  }
+}

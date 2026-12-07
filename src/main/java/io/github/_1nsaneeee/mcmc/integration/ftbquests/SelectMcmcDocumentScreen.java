@@ -25,8 +25,8 @@ import java.util.function.Consumer;
 
 /**
  * Visual external-document picker opened from FTB Quests edit mode.
- * Lists all documents from config/mcmc/documents/ and resource packs, supports search, theme & width selection,
- * one-click Quest ID copy, and writes a clean "#!mcmc resource=..." header back via FTB Quests' native sync.
+ * Lists all documents from config/markup/documents/ and resource packs, supports search, theme & width selection,
+ * one-click Quest ID copy, and writes a clean "#!markup resource=..." header back via FTB Quests' native sync.
  */
 public final class SelectMcmcDocumentScreen extends Screen {
     private static final int ITEM_HEIGHT = 18;
@@ -65,7 +65,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
             FtbQuestsHeaderParser.ParsedHeader existing,
             Consumer<List<String>> onApplyDescription
     ) {
-        super(Component.literal("选择 MCMC 外部文档"));
+        super(Component.literal("选择 Markup 外部文档"));
         this.returnScreen = returnScreen;
         this.questId = questId == null ? "" : questId;
         this.questTitle = questTitle == null ? "" : questTitle;
@@ -102,7 +102,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // Create local template button (writes config/mcmc/documents/quest_<id>.md without leaving game)
+        // Create local template button (writes config/markup/documents/quest_<id>.md without leaving game)
         this.addRenderableWidget(
                 Button.builder(Component.literal("新建模板"), btn -> createLocalQuestTemplate())
                         .bounds(left + panelW - 126, top + 8, 58, 16)
@@ -122,7 +122,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
         // Search input
         String prevQuery = this.searchBox != null ? this.searchBox.getValue() : "";
         this.searchBox = new EditBox(this.font, left + 10, top + 30, panelW - 20, 18, Component.literal("搜索文档"));
-        this.searchBox.setHint(Component.literal("输入关键词过滤 (如 local: / mcmc:demo)"));
+        this.searchBox.setHint(Component.literal("输入关键词过滤 (如 local: / markup:demo)"));
         this.searchBox.setValue(prevQuery);
         this.searchBox.setResponder(this::rebuildFilter);
         this.addRenderableWidget(this.searchBox);
@@ -183,7 +183,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
         }
         String fileName = "quest_" + safeId;
         String docId = McmcResourceManager.LOCAL_NAMESPACE + ":" + fileName;
-        Path docsDir = FMLPaths.CONFIGDIR.get().resolve("mcmc").resolve("documents");
+        Path docsDir = FMLPaths.CONFIGDIR.get().resolve(McmcMod.MOD_ID).resolve("documents");
         Path targetFile = docsDir.resolve(fileName + ".md");
         try {
             Files.createDirectories(docsDir);
@@ -211,7 +211,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
             }
             Minecraft.getInstance().reloadResourcePacks();
         } catch (IOException ex) {
-            McmcMod.LOGGER.warn("Failed to create local MCMC quest template {}: {}", targetFile, ex.getMessage());
+            McmcMod.LOGGER.warn("Failed to create local Markup quest template {}: {}", targetFile, ex.getMessage());
         }
     }
 
@@ -238,7 +238,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
         if (this.selectedDocId == null || this.selectedDocId.isBlank()) {
             return;
         }
-        StringBuilder header = new StringBuilder("#!mcmc resource=").append(this.selectedDocId);
+        StringBuilder header = new StringBuilder(FtbQuestsHeaderParser.MARKER).append(" resource=").append(this.selectedDocId);
         String themeId = this.themeOptions.get(this.selectedThemeIndex);
         if (!themeId.isEmpty()) {
             header.append(" theme=").append(themeId);
@@ -315,10 +315,10 @@ public final class SelectMcmcDocumentScreen extends Screen {
         graphics.renderOutline(left, top, panelW, panelH, 0xFF4B5263);
 
         // Header title & Quest ID
-        String title = "绑定 MCMC 文档" + (this.questTitle.isEmpty() ? "" : " - " + this.questTitle);
+        String title = "绑定 Markup 文档" + (this.questTitle.isEmpty() ? "" : " - " + this.questTitle);
         graphics.drawString(this.font, title, left + 10, top + 8, 0xFFF2C97D, true);
         boolean justCopied = (System.currentTimeMillis() - this.copiedIdAtMs) < 1500L;
-        String idLine = justCopied ? "已复制 Quest ID: " + this.questId : "ID: " + this.questId + " (目录: config/mcmc/documents/)";
+        String idLine = justCopied ? "已复制 Quest ID: " + this.questId : "ID: " + this.questId + " (目录: config/markup/documents/)";
         graphics.drawString(this.font, idLine, left + 10, top + 19, justCopied ? 0xFF8BE28B : 0xFF9AA5B8, false);
 
         // Width label
@@ -334,7 +334,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
 
         graphics.enableScissor(this.listLeft + 1, this.listTop + 1, this.listLeft + this.listWidth - 1, this.listTop + this.listHeight - 1);
         if (this.filteredDocuments.isEmpty()) {
-            graphics.drawString(this.font, "未找到匹配文档（将 .md 放入 config/mcmc/documents/ 后按 F3+T）", this.listLeft + 6, this.listTop + 8, 0xFF8A94A6, false);
+            graphics.drawString(this.font, "未找到匹配文档（将 .md 放入 config/markup/documents/ 后按 F3+T）", this.listLeft + 6, this.listTop + 8, 0xFF8A94A6, false);
         } else {
             for (int i = 0; i < this.filteredDocuments.size(); i++) {
                 String docId = this.filteredDocuments.get(i);

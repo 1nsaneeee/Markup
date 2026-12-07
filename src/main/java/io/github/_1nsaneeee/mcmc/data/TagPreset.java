@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Generic data-driven tag preset loaded from {@code mcmc/tokens/*.json} or registered at runtime.
+ * Generic data-driven tag preset loaded from {@code markup/tokens/*.json} or registered at runtime.
  *
  * <p>Java hardcodes zero component-specific fields here: a preset only declares its custom
  * {@code tag} name, the {@code base} component it delegates to (any inline or block component such

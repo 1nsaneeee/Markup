@@ -469,7 +469,7 @@ public final class DocumentView {
                     renderTreeStatic(graphics, font, this.textBackend, this.theme, tree,
                             pos.x() + TOOLTIP_PADDING, pos.y() + TOOLTIP_PADDING);
                 } else {
-                    graphics.renderTooltip(font, Component.translatable("mcmc.tooltip.too_large"), mouseX, mouseY);
+                    graphics.renderTooltip(font, Component.translatable("markup.tooltip.too_large"), mouseX, mouseY);
                 }
             }
         } finally {

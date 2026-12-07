@@ -1,0 +1,13 @@
+{
+  "extends": "markup:dark_host",
+  "colors": {
+    "heading": "#FFB84D",
+    "link": "#FFD166",
+    "callout.info.accent": "#FFB84D",
+    "callout.tip.accent": "#6BC5FF"
+  },
+  "spacing": {
+    "paragraph": 4,
+    "section": 8
+  }
+}

@@ -6,7 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 
 /**
- * Native Minecraft ClientTooltipComponent backed by MCMC's cached RenderTree.
+ * Native Minecraft ClientTooltipComponent backed by Markup's cached RenderTree.
  * Renders Stat lists, semantic tokens, Callouts, Boxes, and inline items/recipes
  * directly inside vanilla, JEI, EMI, FTB Quests, and inventory item tooltips.
  */

@@ -217,7 +217,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindFtbQuest(String questId, String docId) {
-        return bindFtbQuest(questId, docId, "mcmc:dark_host", 280);
+        return bindFtbQuest(questId, docId, "markup:dark_host", 280);
     }
 
     public Runnable bindFtbQuest(String questId, String docId, String themeId, int width) {
@@ -229,7 +229,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindPatchouli(String pageKey, String docId) {
-        return bindPatchouli(pageKey, docId, "mcmc:vanilla", false);
+        return bindPatchouli(pageKey, docId, "markup:vanilla", false);
     }
 
     public Runnable bindPatchouli(String pageKey, String docId, String themeId, boolean spanBoth) {
@@ -242,7 +242,7 @@ public final class McmcKubeJSBindings {
     }
 
     public Runnable bindGuideMe(String pageId, String docId) {
-        return bindGuideMe(pageId, docId, "mcmc:dark_host");
+        return bindGuideMe(pageId, docId, "markup:dark_host");
     }
 
     public Runnable bindGuideMe(String pageId, String docId, String themeId) {
@@ -313,7 +313,7 @@ public final class McmcKubeJSBindings {
 
     public void open(String docId, Map<String, Object> options) {
         String theme = options != null && options.get("theme") != null
-                ? String.valueOf(options.get("theme")) : "mcmc:dark_host";
+                ? String.valueOf(options.get("theme")) : "markup:dark_host";
         @SuppressWarnings("unchecked")
         Map<String, Object> vars = options != null && options.get("variables") instanceof Map<?, ?> m
                 ? (Map<String, Object>) m : Map.of();

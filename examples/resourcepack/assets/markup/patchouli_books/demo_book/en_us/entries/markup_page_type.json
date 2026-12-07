@@ -1,0 +1,14 @@
+﻿{
+  "name": "1. markup:document 跨双页",
+  "icon": "minecraft:furnace",
+  "category": "local:demo",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "markup:document",
+      "document": "local:demo",
+      "theme": "markup:vanilla",
+      "span": "both"
+    }
+  ]
+}

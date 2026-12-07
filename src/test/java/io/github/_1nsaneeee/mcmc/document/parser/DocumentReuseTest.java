@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DocumentReuseTest {
     @Test
     void guideAndBoundItemTooltipLoadTheSameParameterizedFragment(@TempDir Path root) throws IOException {
-        Path pack = root.resolve("assets/local/mcmc");
+        Path pack = root.resolve("assets/local/markup");
         Path partials = Files.createDirectories(pack.resolve("templates/partials"));
         Files.writeString(partials.resolve("stat_row.md"), """
                 <Template params="label:text, value:int">

@@ -1,0 +1,31 @@
+﻿{
+  "defaults": {
+    "theme": "markup:dark_host",
+    "mode": "append",
+    "width": 224,
+    "namespace": "local",
+    "requireShift": false
+  },
+  "items": {
+    "minecraft:blast_furnace": {
+      "resource": "local:tooltip_blast_furnace",
+      "theme": "markup:dark_host",
+      "mode": "replace",
+      "width": 228
+    },
+    "id:solaris_riftblade": {
+      "resource": "local:tooltip_diamond_sword",
+      "theme": "markup:dark_host",
+      "mode": "replace",
+      "width": 244,
+      "requireShift": false
+    },
+    "#minecraft:swords": {
+      "resource": "tooltip_sword",
+      "theme": "markup:dark_host",
+      "mode": "replace_attributes",
+      "width": 224,
+      "requireShift": false
+    }
+  }
+}

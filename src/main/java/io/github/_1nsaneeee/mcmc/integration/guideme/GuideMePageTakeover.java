@@ -28,7 +28,7 @@ import java.util.WeakHashMap;
  * Host controller for GuideME intrusive page takeover and embedded <McmcDoc> overlay/key dispatch.
  *
  * Supports two opt-in modes:
- *   1. Whole-page takeover via config/mcmc/bindings/guideme.json (or resource pack bindings)
+ *   1. Whole-page takeover via config/markup/bindings/guideme.json (or resource pack bindings)
  *   2. Component-level embedding via <McmcDoc src="..." /> (LytMcmcDocument) inside any GuideME page
  */
 public final class GuideMePageTakeover {
@@ -59,7 +59,7 @@ public final class GuideMePageTakeover {
 
     /**
      * Intercepts DocumentScreen.renderDocument(RenderContext).
-     * Returns true if MCMC took over the entire page viewport and native GuideME rendering should be cancelled.
+     * Returns true if Markup took over the entire page viewport and native GuideME rendering should be cancelled.
      */
     public static boolean onRenderDocument(DocumentScreen screen, RenderContext context) {
         if (!(screen instanceof GuideScreen guideScreen)) {
@@ -101,7 +101,7 @@ public final class GuideMePageTakeover {
                     false
             );
         } catch (Throwable ex) {
-            McmcMod.LOGGER.error("MCMC failed to render GuideME page {}: {}", pageId, ex.getMessage(), ex);
+            McmcMod.LOGGER.error("Markup failed to render GuideME page {}: {}", pageId, ex.getMessage(), ex);
             state.takeoverActiveThisFrame = false;
             return false;
         } finally {

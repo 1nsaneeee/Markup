@@ -27,9 +27,9 @@ import java.util.WeakHashMap;
 /**
  * Host controller for intrusive Patchouli page takeover.
  * Supports three opt-in takeover sources (in priority order):
- *   1. Custom page type "mcmc:document" (PageMcmcDocument)
- *   2. Declarative bindings in assets/<ns>/mcmc/bindings/patchouli.json or config/mcmc/bindings/patchouli.json
- *   3. Opt-in "#!mcmc" header inside any Patchouli page's "text" field
+ *   1. Custom page type "markup:document" (PageMcmcDocument)
+ *   2. Declarative bindings in assets/<ns>/markup/bindings/patchouli.json or config/markup/bindings/patchouli.json
+ *   3. Opt-in "#!markup" header inside any Patchouli page's "text" field
  *
  * Non-opted-in Patchouli pages remain 100% untouched.
  */
@@ -86,7 +86,7 @@ public final class PatchouliPageTakeover {
 
     /**
      * Intercepts GuiBookEntry.drawPage(...).
-     * Returns true if MCMC handled (or suppressed) this page and vanilla rendering should be cancelled.
+     * Returns true if Markup handled (or suppressed) this page and vanilla rendering should be cancelled.
      */
     public static boolean onDrawPage(
             GuiBookEntry gui,
@@ -159,7 +159,7 @@ public final class PatchouliPageTakeover {
             }
             slot.view.render(graphics, drawX, drawY, drawW, drawH, mouseX, mouseY);
         } catch (Throwable ex) {
-            McmcMod.LOGGER.error("MCMC failed to render Patchouli page {}#{}: {}",
+            McmcMod.LOGGER.error("Markup failed to render Patchouli page {}#{}: {}",
                     gui.getEntry() != null ? gui.getEntry().getId() : "unknown", pageIndex, ex.getMessage(), ex);
             slot.renderedThisFrame = false;
             return false;
@@ -170,7 +170,7 @@ public final class PatchouliPageTakeover {
     }
 
     /**
-     * Suppresses Patchouli's right-page filler graphic when the left page is an MCMC span="both" document.
+     * Suppresses Patchouli's right-page filler graphic when the left page is an Markup span="both" document.
      */
     public static boolean isLeftSpanningBoth(GuiBookEntry gui, BookPage leftPage) {
         if (gui == null || leftPage == null) {
@@ -241,7 +241,7 @@ public final class PatchouliPageTakeover {
             return Optional.empty();
         }
 
-        // 1. Explicit custom page type "mcmc:document"
+        // 1. Explicit custom page type "markup:document"
         if (page instanceof PageMcmcDocument mcmcPage) {
             return Optional.of(new TakeoverSpec(
                     mcmcPage.resolvedResourceId(),
@@ -252,7 +252,7 @@ public final class PatchouliPageTakeover {
             ));
         }
 
-        // 2. Zero-intrusion declarative bindings (config/mcmc/bindings/patchouli.json or resource packs)
+        // 2. Zero-intrusion declarative bindings (config/markup/bindings/patchouli.json or resource packs)
         if (entry != null && entry.getId() != null) {
             Optional<PatchouliBindings.BindingEntry> bound = McmcResourceManager.INSTANCE
                     .patchouliBindings()
@@ -263,9 +263,9 @@ public final class PatchouliPageTakeover {
             }
         }
 
-        // 3. Opt-in "#!mcmc" header in page JSON "text" field
+        // 3. Opt-in "#!markup" header in page JSON "text" field
         String rawText = extractSourceText(page.sourceObject);
-        if (rawText != null && rawText.trim().startsWith("#!mcmc")) {
+        if (rawText != null && rawText.stripLeading().startsWith("#!")) {
             List<String> lines = Arrays.asList(rawText.replace("\r\n", "\n").split("\n", -1));
             Optional<FtbQuestsHeaderParser.ParsedHeader> parsedOpt = FtbQuestsHeaderParser.parse(lines);
             if (parsedOpt.isPresent()) {
@@ -351,7 +351,7 @@ public final class PatchouliPageTakeover {
             return;
         }
 
-        // Navigate in-place to another MCMC document inside this Patchouli page
+        // Navigate in-place to another Markup document inside this Patchouli page
         if (slot.spec != null) {
             Document targetDoc = resolveDocument(slot.spec, trimmed);
             if (targetDoc != null && !targetDoc.blocks().isEmpty()) {

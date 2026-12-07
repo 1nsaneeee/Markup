@@ -15,20 +15,20 @@ class GuideMeBindingsTest {
         String json = """
                 {
                   "defaults": {
-                    "theme": "mcmc:dark_host",
+                    "theme": "markup:dark_host",
                     "namespace": "local"
                   },
                   "pages": {
                     "ae2:index.md": "local:custom_home",
                     "ae2:items-blocks-machines/charger": {
-                      "resource": "mcmc:demo",
-                      "theme": "mcmc:industrial"
+                      "resource": "markup:demo",
+                      "theme": "markup:industrial"
                     }
                   }
                 }
                 """;
 
-        Map<String, GuideMeBindings.BindingEntry> map = GuideMeBindings.parseJson("mcmc", json);
+        Map<String, GuideMeBindings.BindingEntry> map = GuideMeBindings.parseJson("markup", json);
         GuideMeBindings bindings = new GuideMeBindings(map);
 
         assertEquals(2, bindings.size());
@@ -36,12 +36,12 @@ class GuideMeBindingsTest {
         Optional<GuideMeBindings.BindingEntry> home = bindings.resolve("ae2:index");
         assertTrue(home.isPresent());
         assertEquals("local:custom_home", home.get().resourceId());
-        assertEquals("mcmc:dark_host", home.get().themeId());
+        assertEquals("markup:dark_host", home.get().themeId());
 
         Optional<GuideMeBindings.BindingEntry> charger = bindings.resolve("AE2:items-blocks-machines/charger.md");
         assertTrue(charger.isPresent());
-        assertEquals("mcmc:demo", charger.get().resourceId());
-        assertEquals("mcmc:industrial", charger.get().themeId());
+        assertEquals("markup:demo", charger.get().resourceId());
+        assertEquals("markup:industrial", charger.get().themeId());
 
         assertTrue(bindings.resolve("ae2:unmapped.md").isEmpty());
     }

@@ -48,8 +48,8 @@ import java.util.stream.Stream;
 /**
  * Client-side resource manager loading external pack documents, globals.json, semantic tokens,
  * JSON themes, and FTB Quests bindings from BOTH:
- *   1. Resource packs: assets/<ns>/mcmc/...
- *   2. Local config directory (higher priority, no pack.mcmeta required): config/mcmc/... (namespace "local")
+ *   1. Resource packs: assets/<ns>/markup/...
+ *   2. Local config directory (higher priority, no pack.mcmeta required): config/markup/... (namespace "local")
  * Fully supports F3+T hot-reload cache invalidation.
  */
 public final class McmcResourceManager implements ResourceManagerReloadListener {
@@ -135,7 +135,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     /**
-     * Lists all deduplicated, language-stripped document IDs (e.g. "local:guide", "mcmc:demo") sorted alphabetically.
+     * Lists all deduplicated, language-stripped document IDs (e.g. "local:guide", "markup:demo") sorted alphabetically.
      */
     public List<String> listAvailableDocumentIds() {
         Set<String> ids = new TreeSet<>(McmcDocumentApi.runtimeDocumentIds());
@@ -169,15 +169,15 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings = new LinkedHashMap<>();
         Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings = new LinkedHashMap<>();
 
-        // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
+        // --- Phase 1: Resource packs (assets/<ns>/markup/...) ---
         loadFromResourcePacks(resourceManager, globalsByNs, loadedPresets, loadedIcons, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
-        for (var entry : resourceManager.listResources("mcmc/templates", rl -> rl.getPath().endsWith(".md")).entrySet()) {
+        for (var entry : resourceManager.listResources("markup/templates", rl -> rl.getPath().endsWith(".md")).entrySet()) {
             var resourceId = entry.getKey();
-            String path = stripPrefixAndSuffix(resourceId.getPath(), "mcmc/templates/", ".md");
+            String path = stripPrefixAndSuffix(resourceId.getPath(), "markup/templates/", ".md");
             readUtf8(entry.getValue()).ifPresent(md -> loadedTemplates.put(resourceId.getNamespace() + ":" + path, md));
         }
 
-        // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
+        // --- Phase 2: Local config/markup/ directory (overrides resource packs; no pack.mcmeta needed) ---
         loadFromConfigDirectory(globalsByNs, loadedPresets, loadedIcons, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
                 loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
         BuiltinPixelIcons.setResourceIcons(loadedIcons);
@@ -194,7 +194,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         ExternalContent.invalidate();
 
         McmcMod.LOGGER.info(
-                "MCMC resources reloaded (gen={}): docs={}, globalsNs={}, tagPresets={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}, itemTooltips={}",
+                "Markup resources reloaded (gen={}): docs={}, globalsNs={}, tagPresets={}, themes={}, ftbBindings={}, patchouliBindings={}, guideMeBindings={}, itemTooltips={}",
                 next.generation(),
                 loadedDocs.size(),
                 globalsByNs.size(),
@@ -219,92 +219,92 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings,
             Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings
     ) {
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     globalsByNs.put(rl.getNamespace(), VariableStore.parseGlobalsJson(json));
                 } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC globals.json at {}: {}", rl, ex.getMessage());
+                    McmcMod.LOGGER.warn("Failed to parse Markup globals.json at {}: {}", rl, ex.getMessage());
                 }
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/tokens", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/tokens", rl -> rl.getPath().endsWith(".json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
-            String presetName = stripPrefixAndSuffix(rl.getPath(), "mcmc/tokens/", ".json");
+            String presetName = stripPrefixAndSuffix(rl.getPath(), "markup/tokens/", ".json");
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     TagPreset preset = TagPreset.parseJson(presetName, json);
                     loadedPresets.put(rl.getNamespace() + ":" + preset.tag(), preset);
                 } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC tag preset {}: {}", rl, ex.getMessage());
+                    McmcMod.LOGGER.warn("Failed to parse Markup tag preset {}: {}", rl, ex.getMessage());
                 }
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/icons", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/icons", rl -> rl.getPath().endsWith(".json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
-            String iconName = stripPrefixAndSuffix(rl.getPath(), "mcmc/icons/", ".json");
+            String iconName = stripPrefixAndSuffix(rl.getPath(), "markup/icons/", ".json");
             readUtf8(entry.getValue()).ifPresent(json ->
                     BuiltinPixelIcons.parseIconJson(iconName, json)
                             .ifPresent(parsed -> loadedIcons.put(parsed.getKey(), parsed.getValue())));
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/themes", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/themes", rl -> rl.getPath().endsWith(".json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
-            String themeName = stripPrefixAndSuffix(rl.getPath(), "mcmc/themes/", ".json");
+            String themeName = stripPrefixAndSuffix(rl.getPath(), "markup/themes/", ".json");
             String themeId = rl.getNamespace() + ":" + themeName;
             readUtf8(entry.getValue()).ifPresent(json -> rawThemeJsons.put(themeId, json));
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/documents", rl -> rl.getPath().endsWith(".md")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/documents", rl -> rl.getPath().endsWith(".md")).entrySet()) {
             ResourceLocation rl = entry.getKey();
-            String relPath = stripPrefixAndSuffix(rl.getPath(), "mcmc/documents/", ".md");
+            String relPath = stripPrefixAndSuffix(rl.getPath(), "markup/documents/", ".md");
             readUtf8(entry.getValue()).ifPresent(md -> loadedDocs.put(rl.getNamespace() + ":" + relPath, md));
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/ftbquests.json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/ftbquests.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedBindings.putAll(FtbQuestsBindings.parseJson(rl.getNamespace(), json));
                 } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC bindings at {}: {}", rl, ex.getMessage());
+                    McmcMod.LOGGER.warn("Failed to parse Markup bindings at {}: {}", rl, ex.getMessage());
                 }
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/patchouli.json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/patchouli.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedPatchouliBindings.putAll(PatchouliBindings.parseJson(rl.getNamespace(), json));
                 } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC Patchouli bindings at {}: {}", rl, ex.getMessage());
+                    McmcMod.LOGGER.warn("Failed to parse Markup Patchouli bindings at {}: {}", rl, ex.getMessage());
                 }
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/guideme.json")).entrySet()) {
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/guideme.json")).entrySet()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedGuideMeBindings.putAll(GuideMeBindings.parseJson(rl.getNamespace(), json));
                 } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC GuideME bindings at {}: {}", rl, ex.getMessage());
+                    McmcMod.LOGGER.warn("Failed to parse Markup GuideME bindings at {}: {}", rl, ex.getMessage());
                 }
             });
         }
 
-        var tooltipResources = resourceManager.listResources("mcmc/bindings", rl -> rl.getPath().endsWith("/tooltips.json"));
+        var tooltipResources = resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/tooltips.json"));
         for (var entry : tooltipResources.entrySet().stream().sorted(Comparator.comparing(e -> e.getKey().toString())).toList()) {
             ResourceLocation rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(rl.getNamespace(), rl.toString(), json));
                 } catch (Exception ex) {
-                    McmcMod.LOGGER.warn("Failed to parse MCMC tooltip bindings at {}: {}", rl, ex.getMessage());
+                    McmcMod.LOGGER.warn("Failed to parse Markup tooltip bindings at {}: {}", rl, ex.getMessage());
                 }
             });
         }
@@ -324,7 +324,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     ) {
         Path root;
         try {
-            root = FMLPaths.CONFIGDIR.get().resolve("mcmc");
+            root = FMLPaths.CONFIGDIR.get().resolve(McmcMod.MOD_ID);
             Files.createDirectories(root.resolve("documents"));
         } catch (Throwable ex) {
             return;
@@ -333,7 +333,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             return;
         }
 
-        // config/mcmc/client.json (client-side image & security settings)
+        // config/markup/client.json (client-side image & security settings)
         Path clientConfigFile = root.resolve("client.json");
         if (Files.isRegularFile(clientConfigFile)) {
             readFileUtf8(clientConfigFile).ifPresent(json -> McmcClientConfig.setActive(McmcClientConfig.parseJson(json)));
@@ -341,7 +341,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             McmcClientConfig.setActive(McmcClientConfig.DEFAULT);
         }
 
-        // config/mcmc/data/globals.json -> namespace "local"
+        // config/markup/data/globals.json -> namespace "local"
         Path globalsFile = root.resolve("data").resolve("globals.json");
         if (Files.isRegularFile(globalsFile)) {
             readFileUtf8(globalsFile).ifPresent(json -> {
@@ -353,7 +353,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/tokens/*.json (author-defined tag presets)
+        // config/markup/tokens/*.json (author-defined tag presets)
         Path tokensDir = root.resolve("tokens");
         if (Files.isDirectory(tokensDir)) {
             walkFiles(tokensDir, ".json").forEach(file -> {
@@ -369,7 +369,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/icons/*.json (author-defined 9x9 tintable pixel icons)
+        // config/markup/icons/*.json (author-defined 9x9 tintable pixel icons)
         Path iconsDir = root.resolve("icons");
         if (Files.isDirectory(iconsDir)) {
             walkFiles(iconsDir, ".json").forEach(file -> {
@@ -380,7 +380,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/themes/*.json
+        // config/markup/themes/*.json
         Path themesDir = root.resolve("themes");
         if (Files.isDirectory(themesDir)) {
             walkFiles(themesDir, ".json").forEach(file -> {
@@ -389,7 +389,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/documents/**/*.md
+        // config/markup/documents/**/*.md
         Path docsDir = root.resolve("documents");
         if (Files.isDirectory(docsDir)) {
             walkFiles(docsDir, ".md").forEach(file -> {
@@ -406,7 +406,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/bindings/ftbquests.json
+        // config/markup/bindings/ftbquests.json
         Path bindingsFile = root.resolve("bindings").resolve("ftbquests.json");
         if (Files.isRegularFile(bindingsFile)) {
             readFileUtf8(bindingsFile).ifPresent(json -> {
@@ -418,7 +418,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/bindings/patchouli.json
+        // config/markup/bindings/patchouli.json
         Path patchouliBindingsFile = root.resolve("bindings").resolve("patchouli.json");
         if (Files.isRegularFile(patchouliBindingsFile)) {
             readFileUtf8(patchouliBindingsFile).ifPresent(json -> {
@@ -430,7 +430,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/bindings/guideme.json
+        // config/markup/bindings/guideme.json
         Path guideMeBindingsFile = root.resolve("bindings").resolve("guideme.json");
         if (Files.isRegularFile(guideMeBindingsFile)) {
             readFileUtf8(guideMeBindingsFile).ifPresent(json -> {
@@ -442,7 +442,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        // config/mcmc/bindings/tooltips.json
+        // config/markup/bindings/tooltips.json
         Path tooltipsBindingsFile = root.resolve("bindings").resolve("tooltips.json");
         if (Files.isRegularFile(tooltipsBindingsFile)) {
             readFileUtf8(tooltipsBindingsFile).ifPresent(json -> {
@@ -456,7 +456,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     /**
-     * Loads and compiles a document by id (e.g. "mcmc:demo" or "local:my_guide"),
+     * Loads and compiles a document by id (e.g. "markup:demo" or "local:my_guide"),
      * resolving current language -> en_us -> language-agnostic fallback.
      */
     public Optional<Document> loadDocument(String documentId) {
@@ -612,7 +612,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                     .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(suffix))
                     .forEach(result::add);
         } catch (IOException ex) {
-            McmcMod.LOGGER.warn("Failed to scan local MCMC directory {}: {}", dir, ex.getMessage());
+            McmcMod.LOGGER.warn("Failed to scan local Markup directory {}: {}", dir, ex.getMessage());
         }
         return result;
     }
@@ -629,7 +629,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         try (InputStream in = Files.newInputStream(path)) {
             return Optional.of(readBoundedUtf8(in));
         } catch (IOException ex) {
-            McmcMod.LOGGER.warn("Failed to read local MCMC file {}: {}", path, ex.getMessage());
+            McmcMod.LOGGER.warn("Failed to read local Markup file {}: {}", path, ex.getMessage());
             return Optional.empty();
         }
     }
@@ -649,7 +649,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         try (InputStream in = resource.open()) {
             return Optional.of(readBoundedUtf8(in));
         } catch (IOException ex) {
-            McmcMod.LOGGER.warn("Failed to read MCMC resource: {}", ex.getMessage());
+            McmcMod.LOGGER.warn("Failed to read Markup resource: {}", ex.getMessage());
             return Optional.empty();
         }
     }
@@ -657,7 +657,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private static String readBoundedUtf8(InputStream in) throws IOException {
         byte[] bytes = in.readNBytes(MAX_RESOURCE_BYTES + 1);
         if (bytes.length > MAX_RESOURCE_BYTES) {
-            throw new IOException("MCMC resource exceeds " + MAX_RESOURCE_BYTES + " bytes");
+            throw new IOException("Markup resource exceeds " + MAX_RESOURCE_BYTES + " bytes");
         }
         String text = new String(bytes, StandardCharsets.UTF_8);
         return !text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;

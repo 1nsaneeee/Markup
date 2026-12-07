@@ -41,8 +41,8 @@ import java.util.function.Predicate;
 
 /**
  * Hooks NeoForge's native RenderTooltipEvent.GatherComponents so any ItemStack bound in
- * assets/<ns>/mcmc/bindings/tooltips.json or config/mcmc/bindings/tooltips.json
- * renders a rich MCMC declarative card (append or replace mode, with optional Shift expand).
+ * assets/<ns>/markup/bindings/tooltips.json or config/markup/bindings/tooltips.json
+ * renders a rich Markup declarative card (append or replace mode, with optional Shift expand).
  */
 public final class ItemTooltipTakeoverHandler {
     private static final int MAX_CACHED_CARDS = 128;
@@ -116,7 +116,7 @@ public final class ItemTooltipTakeoverHandler {
                     McmcTooltipApi.resolveBinding(stack, itemId, tag -> hasTag(stack, tag), bindings).filter(needed),
                     () -> itemVariables(itemId, stack));
         } catch (RuntimeException ex) {
-            McmcMod.LOGGER.warn("Cannot compile MCMC tooltip for {}", itemId, ex);
+            McmcMod.LOGGER.warn("Cannot compile Markup tooltip for {}", itemId, ex);
             return Optional.empty();
         }
     }
@@ -147,7 +147,7 @@ public final class ItemTooltipTakeoverHandler {
             try {
                 return McmcTooltipData.prepare(resolved.document(), theme, backend, width, height);
             } catch (RuntimeException ex) {
-                McmcMod.LOGGER.warn("Cannot prepare MCMC tooltip {}", resolved.binding().documentId(), ex);
+                McmcMod.LOGGER.warn("Cannot prepare Markup tooltip {}", resolved.binding().documentId(), ex);
                 return Optional.empty();
             }
         });
@@ -187,7 +187,7 @@ public final class ItemTooltipTakeoverHandler {
             case PASS_THROUGH -> { }
             case APPEND_SHIFT_HINT -> {
                 Component hint = binding.shiftHint() == null || binding.shiftHint().isBlank()
-                        ? Component.translatable("mcmc.tooltip.shift_hint")
+                        ? Component.translatable("markup.tooltip.shift_hint")
                         : Component.literal(binding.shiftHint());
                 entries.add(Either.left(hint.copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)));
             }

@@ -14,8 +14,8 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
- * Declarative item-ID-to-MCMC-document bindings for native Minecraft item tooltips.
- * Loaded from assets/<ns>/mcmc/bindings/tooltips.json and config/mcmc/bindings/tooltips.json.
+ * Declarative item-ID-to-Markup-document bindings for native Minecraft item tooltips.
+ * Loaded from assets/<ns>/markup/bindings/tooltips.json and config/markup/bindings/tooltips.json.
  */
 public final class ItemTooltipBindings {
     public static final ItemTooltipBindings EMPTY = new ItemTooltipBindings(Map.of());
@@ -140,8 +140,8 @@ public final class ItemTooltipBindings {
             }
             JsonObject obj = root.getAsJsonObject();
 
-            String defTheme = "mcmc:dark_host";
-            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "mcmc" : defaultNamespace;
+            String defTheme = "markup:dark_host";
+            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "markup" : defaultNamespace;
             Mode defMode = Mode.APPEND;
             int defWidth = DEFAULT_WIDTH;
             boolean defRequireShift = false;

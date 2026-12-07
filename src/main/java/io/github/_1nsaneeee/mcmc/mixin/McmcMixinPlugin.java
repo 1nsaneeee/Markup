@@ -16,7 +16,7 @@ import java.util.Set;
  * Logs detected host versions at startup for clear diagnostics if a host mod changes internal signatures.
  */
 public final class McmcMixinPlugin implements IMixinConfigPlugin {
-    private static final Logger LOGGER = LoggerFactory.getLogger("mcmc/mixins");
+    private static final Logger LOGGER = LoggerFactory.getLogger("markup/mixins");
     private static final String FTB_QUESTS_MOD_ID = "ftbquests";
     private static final String PATCHOULI_MOD_ID = "patchouli";
     private static final String GUIDEME_MOD_ID = "guideme";

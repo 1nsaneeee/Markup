@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /**
  * Data payload inserted into NeoForge's RenderTooltipEvent.GatherComponents
- * to render an MCMC declarative document inside any native Minecraft item tooltip.
+ * to render an Markup declarative document inside any native Minecraft item tooltip.
  */
 public record McmcTooltipData(
         DocumentTheme theme,

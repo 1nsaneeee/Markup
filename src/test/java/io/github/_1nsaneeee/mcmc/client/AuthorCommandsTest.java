@@ -22,17 +22,17 @@ class AuthorCommandsTest {
     @Test
     void documentSuggestionsUseTheCurrentRegistryAndReturnFullIds() {
         var dispatcher = new CommandDispatcher<CommandSourceStack>();
-        dispatcher.register(Commands.literal("mcmc")
+        dispatcher.register(Commands.literal("markup")
                 .then(AuthorCommands.open(id -> { }))
                 .then(AuthorCommands.check()));
         var guide = McmcDocumentApi.registerDocument("testdocs:welcome_guide", "# Welcome");
         var unrelated = McmcDocumentApi.registerDocument("testdocs:other", "# Other");
         try {
-            assertEquals(List.of("testdocs:welcome_guide"), suggestions(dispatcher, "mcmc check testdocs:wel"));
-            assertEquals(List.of("testdocs:welcome_guide"), suggestions(dispatcher, "mcmc open welcome"));
-            assertEquals(List.of("testdocs:other", "testdocs:welcome_guide"), suggestions(dispatcher, "mcmc open testdocs:"));
+            assertEquals(List.of("testdocs:welcome_guide"), suggestions(dispatcher, "markup check testdocs:wel"));
+            assertEquals(List.of("testdocs:welcome_guide"), suggestions(dispatcher, "markup open welcome"));
+            assertEquals(List.of("testdocs:other", "testdocs:welcome_guide"), suggestions(dispatcher, "markup open testdocs:"));
             guide.run();
-            assertEquals(List.of(), suggestions(dispatcher, "mcmc open testdocs:wel"));
+            assertEquals(List.of(), suggestions(dispatcher, "markup open testdocs:wel"));
         } finally {
             guide.run();
             unrelated.run();
@@ -43,7 +43,7 @@ class AuthorCommandsTest {
     void listsMatchingDocumentsAndOpensTheSelectedId() throws CommandSyntaxException {
         var dispatcher = new CommandDispatcher<CommandSourceStack>();
         var opened = new ArrayList<String>();
-        dispatcher.register(Commands.literal("mcmc")
+        dispatcher.register(Commands.literal("markup")
                 .then(AuthorCommands.open(opened::add))
                 .then(AuthorCommands.list()));
         var source = new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null,
@@ -51,11 +51,11 @@ class AuthorCommandsTest {
         var guide = McmcDocumentApi.registerDocument("testdocs:welcome_guide", "# Welcome");
         var unrelated = McmcDocumentApi.registerDocument("testdocs:other", "# Other");
         try {
-            assertTrue(dispatcher.execute("mcmc list", source) >= 2);
-            assertEquals(2, dispatcher.execute("mcmc list testdocs:", source));
-            assertEquals(1, dispatcher.execute("mcmc list welcome", source));
-            assertEquals(0, dispatcher.execute("mcmc list testdocs:missing", source));
-            dispatcher.execute("mcmc open testdocs:welcome_guide", source);
+            assertTrue(dispatcher.execute("markup list", source) >= 2);
+            assertEquals(2, dispatcher.execute("markup list testdocs:", source));
+            assertEquals(1, dispatcher.execute("markup list welcome", source));
+            assertEquals(0, dispatcher.execute("markup list testdocs:missing", source));
+            dispatcher.execute("markup open testdocs:welcome_guide", source);
             assertEquals(List.of("testdocs:welcome_guide"), opened);
         } finally {
             guide.run();

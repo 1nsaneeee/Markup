@@ -164,7 +164,7 @@ class TagPresetTest {
         var themes = io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader.loadAll(Map.of(
                 "pack:custom", """
                         {
-                          "extends": "mcmc:dark_host",
+                          "extends": "markup:dark_host",
                           "colors": { "callout.warning.bg": "#112233" }
                         }
                         """

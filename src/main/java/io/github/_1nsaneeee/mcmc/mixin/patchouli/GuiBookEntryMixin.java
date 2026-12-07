@@ -17,7 +17,7 @@ import vazkii.patchouli.common.book.Book;
 /**
  * Conditional Mixin into Patchouli's GuiBookEntry.
  * Only loaded when "patchouli" is installed (enforced by McmcMixinPlugin).
- * Takes over rendering, clicks, keys, and foreground hover overlays for opt-in MCMC pages only.
+ * Takes over rendering, clicks, keys, and foreground hover overlays for opt-in Markup pages only.
  */
 @Mixin(value = GuiBookEntry.class, remap = false)
 public abstract class GuiBookEntryMixin {

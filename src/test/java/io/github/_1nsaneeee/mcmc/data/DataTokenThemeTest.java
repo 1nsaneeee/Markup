@@ -131,7 +131,7 @@ class DataTokenThemeTest {
         Map<String, DocumentTheme> themes = ThemeJsonLoader.loadAll(Map.of(
                 "pack:industrial", """
                         {
-                          "extends": "mcmc:dark_host",
+                          "extends": "markup:dark_host",
                           "colors": { "energy": "#123456" },
                           "styles": { "energy": { "color": "energy", "bold": true } },
                           "spacing": { "paragraph": 9 }

@@ -126,7 +126,7 @@ class ItemInstanceTooltipTest {
 
     @Test
     void onlyVisibleAndExpandedAttributeCardsCanSkipVanillaAttributes() {
-        var binding = new ItemTooltipBindings.BindingEntry("sword", "mcmc:vanilla", "local",
+        var binding = new ItemTooltipBindings.BindingEntry("sword", "markup:vanilla", "local",
                 ItemTooltipBindings.Mode.parse("replace_attributes", null), 180, true, "Expand");
         var tree = new RenderTree(100, 8, List.of(new RenderTree.DrawOp.Rect(0, 0, 8, 8, -1)), List.of());
         assertFalse(ItemTooltipTakeoverPlanner.shouldSkipVanillaAttributes(binding, null, true));

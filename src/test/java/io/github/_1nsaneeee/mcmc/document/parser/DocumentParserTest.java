@@ -105,8 +105,8 @@ class DocumentParserTest {
                 """;
         var parser = createParser();
         var literal = new TypedValue.TextVal("<Item id=\"minecraft:furnace\" />");
-        var full = parser.parse(source, "mcmc", Map.of("item.durability", new TypedValue.IntVal(100), "item.name", literal));
-        var used = parser.parse(source, "mcmc", Map.of("item.durability", new TypedValue.IntVal(7), "item.name", literal));
+        var full = parser.parse(source, "markup", Map.of("item.durability", new TypedValue.IntVal(100), "item.name", literal));
+        var used = parser.parse(source, "markup", Map.of("item.durability", new TypedValue.IntVal(7), "item.name", literal));
         assertTrue(full.diagnostics().isEmpty());
         assertTrue(used.diagnostics().isEmpty());
         assertTrue(assertInstanceOf(InlineNode.TextSpan.class,
@@ -151,12 +151,12 @@ class DocumentParserTest {
 
     @Test
     void keepsEmphasisAndLinkAcrossAnInlineComponent() {
-        var source = "[**Before <Item id=\"minecraft:furnace\" /> after**](mcmc:demo)";
+        var source = "[**Before <Item id=\"minecraft:furnace\" /> after**](markup:demo)";
         var flow = assertInstanceOf(BlockNode.Flow.class, createParser().parse(source).blocks().getFirst());
         assertEquals("Before ", assertInstanceOf(InlineNode.TextSpan.class, flow.children().get(0)).text());
         var group = assertInstanceOf(InlineNode.Group.class, flow.children().get(1));
         assertInstanceOf(InlineNode.Item.class, group.children().getFirst());
-        assertEquals(new ClickAttachment.DocumentLink("mcmc:demo"), group.click());
+        assertEquals(new ClickAttachment.DocumentLink("markup:demo"), group.click());
         var text = assertInstanceOf(InlineNode.TextSpan.class, flow.children().get(2));
         assertEquals(" after", text.text());
         assertTrue(text.style().bold());

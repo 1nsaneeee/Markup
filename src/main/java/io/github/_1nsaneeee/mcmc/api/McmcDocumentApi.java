@@ -180,7 +180,7 @@ public final class McmcDocumentApi {
             return () -> { };
         }
         String key = questId.trim().toUpperCase(Locale.ROOT);
-        String theme = (themeId == null || themeId.isBlank()) ? "mcmc:dark_host" : themeId.trim();
+        String theme = (themeId == null || themeId.isBlank()) ? "markup:dark_host" : themeId.trim();
         int width = preferredWidth > 0 ? Math.max(120, Math.min(640, preferredWidth)) : 280;
         Stamped<FtbQuestsBindings.BindingEntry> entry = stamp(new FtbQuestsBindings.BindingEntry(normDoc, theme, width, "local"));
         RUNTIME_FTB_QUESTS.put(key, entry);
@@ -198,7 +198,7 @@ public final class McmcDocumentApi {
             return () -> { };
         }
         String key = pageKey.trim().toLowerCase(Locale.ROOT);
-        String theme = (themeId == null || themeId.isBlank()) ? "mcmc:vanilla" : themeId.trim();
+        String theme = (themeId == null || themeId.isBlank()) ? "markup:vanilla" : themeId.trim();
         Stamped<PatchouliBindings.BindingEntry> entry = stamp(new PatchouliBindings.BindingEntry(normDoc, theme, "local", spanBoth));
         RUNTIME_PATCHOULI.put(key, entry);
         REVISION.incrementAndGet();
@@ -215,7 +215,7 @@ public final class McmcDocumentApi {
             return () -> { };
         }
         String key = pageId.trim().toLowerCase(Locale.ROOT);
-        String theme = (themeId == null || themeId.isBlank()) ? "mcmc:dark_host" : themeId.trim();
+        String theme = (themeId == null || themeId.isBlank()) ? "markup:dark_host" : themeId.trim();
         Stamped<GuideMeBindings.BindingEntry> entry = stamp(new GuideMeBindings.BindingEntry(normDoc, theme, "local"));
         RUNTIME_GUIDEME.put(key, entry);
         REVISION.incrementAndGet();
@@ -386,7 +386,7 @@ public final class McmcDocumentApi {
         try {
             rule.handler().accept(arg);
         } catch (RuntimeException ex) {
-            McmcMod.LOGGER.warn("Custom MCMC link handler failed (doc={}, pattern={}): {}",
+            McmcMod.LOGGER.warn("Custom Markup link handler failed (doc={}, pattern={}): {}",
                     rule.documentId(), rule.pattern(), ex.getMessage(), ex);
         }
         return true;
@@ -395,7 +395,7 @@ public final class McmcDocumentApi {
     // ---- Opening documents on the client ----
 
     public static void openDocument(String documentId) {
-        openDocument(documentId, "mcmc:dark_host", Map.of());
+        openDocument(documentId, "markup:dark_host", Map.of());
     }
 
     public static void openDocument(String documentId, String themeId) {
@@ -419,13 +419,13 @@ public final class McmcDocumentApi {
     }
 
     public static void openMarkdown(String title, String markdown) {
-        openMarkdown(title, markdown, "mcmc:dark_host");
+        openMarkdown(title, markdown, "markup:dark_host");
     }
 
     public static void openMarkdown(String title, String markdown, String themeId) {
         ClientOpener opener = clientOpener;
         if (opener != null && markdown != null) {
-            opener.openMarkdown(title == null ? "MCMC" : title, markdown, themeId);
+            opener.openMarkdown(title == null ? "Markup" : title, markdown, themeId);
         }
     }
 

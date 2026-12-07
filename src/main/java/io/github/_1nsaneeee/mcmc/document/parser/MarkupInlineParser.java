@@ -10,7 +10,7 @@ import org.commonmark.parser.beta.Scanner;
 import java.util.ArrayDeque;
 import java.util.Set;
 
-/** Lets Markdown see a complete MCMC inline element as a single node. */
+/** Lets Markdown see a complete Markup inline element as a single node. */
 final class MarkupInlineParser implements InlineContentParserFactory {
     @Override
     public Set<Character> getTriggerCharacters() {

@@ -89,7 +89,7 @@ if (hasLocalProxy) {
     System.setProperty('http.proxyPort', localProxyPort)
     System.setProperty('https.proxyHost', localProxyHost)
     System.setProperty('https.proxyPort', localProxyPort)
-    logger.lifecycle("[mcmc] Local proxy enabled from local.properties -> {}:{}", localProxyHost, localProxyPort)
+    logger.lifecycle("[markup] Local proxy enabled from local.properties -> {}:{}", localProxyHost, localProxyPort)
 }
 
 neoForge {

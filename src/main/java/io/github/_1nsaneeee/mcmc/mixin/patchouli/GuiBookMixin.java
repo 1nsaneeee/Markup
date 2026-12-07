@@ -10,7 +10,7 @@ import vazkii.patchouli.client.book.gui.GuiBook;
 import vazkii.patchouli.client.book.gui.GuiBookEntry;
 
 /**
- * Conditional Mixin into Patchouli's GuiBook to allow in-page scrolling on MCMC takeover pages
+ * Conditional Mixin into Patchouli's GuiBook to allow in-page scrolling on Markup takeover pages
  * before falling back to Patchouli's native wheel-to-turn-page behavior.
  */
 @Mixin(value = GuiBook.class, remap = false)

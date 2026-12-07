@@ -17,13 +17,13 @@ class ItemTooltipBindingsTest {
                 {"items":{
                   "minecraft:stone":"stone",
                   "minecraft:diamond_sword":{"resource":"sword","namespace":"pack"},
-                  "minecraft:furnace":{"resource":"mcmc:furnace","namespace":"pack"}
+                  "minecraft:furnace":{"resource":"markup:furnace","namespace":"pack"}
                 }}
                 """));
 
         assertEquals("local:stone", bindings.resolve("minecraft:stone").orElseThrow().documentId());
         assertEquals("pack:sword", bindings.resolve("minecraft:diamond_sword").orElseThrow().documentId());
-        assertEquals("mcmc:furnace", bindings.resolve("minecraft:furnace").orElseThrow().documentId());
+        assertEquals("markup:furnace", bindings.resolve("minecraft:furnace").orElseThrow().documentId());
     }
 
     @Test
@@ -46,19 +46,19 @@ class ItemTooltipBindingsTest {
         String json = """
                 {
                   "defaults": {
-                    "theme": "mcmc:dark_host",
+                    "theme": "markup:dark_host",
                     "mode": "append",
                     "width": 220,
                     "requireShift": false
                   },
                   "items": {
                     "minecraft:diamond_sword": {
-                      "resource": "mcmc:tooltip_diamond_sword",
+                      "resource": "markup:tooltip_diamond_sword",
                       "mode": "replace",
                       "width": 240
                     },
                     "minecraft:blast_furnace": {
-                      "resource": "mcmc:tooltip_blast_furnace",
+                      "resource": "markup:tooltip_blast_furnace",
                       "requireShift": true,
                       "shiftHint": "按住 [Shift] 展开技能与属性"
                     },
@@ -67,7 +67,7 @@ class ItemTooltipBindingsTest {
                 }
                 """;
 
-        Map<String, ItemTooltipBindings.BindingEntry> map = ItemTooltipBindings.parseJson("mcmc", json);
+        Map<String, ItemTooltipBindings.BindingEntry> map = ItemTooltipBindings.parseJson("markup", json);
         ItemTooltipBindings bindings = new ItemTooltipBindings(map);
 
         assertEquals(3, bindings.size());

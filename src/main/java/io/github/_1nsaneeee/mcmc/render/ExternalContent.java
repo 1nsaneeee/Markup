@@ -42,7 +42,7 @@ public record ExternalContent(int width, int height, Drawer drawer) {
             return provider.prepare(target, scale, maxWidth)
                     .filter(content -> content.width() > 0 && content.width() <= maxWidth && content.height() > 0);
         } catch (RuntimeException ex) {
-            McmcMod.LOGGER.warn("Cannot prepare external MCMC content {} ({})", target, id, ex);
+            McmcMod.LOGGER.warn("Cannot prepare external Markup content {} ({})", target, id, ex);
             return Optional.empty();
         }
     }

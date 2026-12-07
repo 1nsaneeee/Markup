@@ -33,7 +33,7 @@ import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * Client-only entrypoint.
- * Registers McmcResourceManager for F3+T reload and /mcmc preview/open commands.
+ * Registers McmcResourceManager for F3+T reload and /markup preview/open commands.
  */
 @Mod(value = McmcMod.MOD_ID, dist = Dist.CLIENT)
 public final class McmcClient {
@@ -64,18 +64,18 @@ public final class McmcClient {
         if (player == null) {
             return;
         }
-        MutableComponent quickstartBtn = Component.literal("[/mcmc quickstart]")
+        MutableComponent quickstartBtn = Component.literal("[/markup quickstart]")
                 .withStyle(style -> style
                         .withColor(ChatFormatting.GOLD)
                         .withBold(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/mcmc quickstart"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("mcmc.welcome.quickstart_hover"))));
-        MutableComponent kubejsBtn = Component.literal("[/mcmc kubejs]")
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/markup quickstart"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("markup.welcome.quickstart_hover"))));
+        MutableComponent kubejsBtn = Component.literal("[/markup kubejs]")
                 .withStyle(style -> style
                         .withColor(ChatFormatting.AQUA)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/mcmc kubejs"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("mcmc.welcome.kubejs_hover"))));
-        MutableComponent msg = Component.translatable("mcmc.welcome.hint", quickstartBtn, kubejsBtn);
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/markup kubejs"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("markup.welcome.kubejs_hover"))));
+        MutableComponent msg = Component.translatable("markup.welcome.hint", quickstartBtn, kubejsBtn);
         Minecraft.getInstance().execute(() -> {
             if (Minecraft.getInstance().player != null) {
                 Minecraft.getInstance().player.displayClientMessage(msg, false);
@@ -118,16 +118,16 @@ public final class McmcClient {
 
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(
-                Commands.literal("mcmc")
+                Commands.literal(McmcMod.MOD_ID)
                         .then(AuthorCommands.check())
                         .then(AuthorCommands.list())
                         .then(AuthorCommands.tooltip())
                         .then(Commands.literal("quickstart").executes(ctx -> {
-                            openPreview("mcmc:quickstart");
+                            openPreview("markup:quickstart");
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(Commands.literal("kubejs").executes(ctx -> {
-                            openPreview("mcmc:kubejs");
+                            openPreview("markup:kubejs");
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(Commands.literal("preview").executes(ctx -> {
@@ -159,7 +159,7 @@ public final class McmcClient {
                         .executes(ctx -> {
                             String fallback = McmcResourceManager.INSTANCE.loadDocument("local:demo").isPresent()
                                     ? "local:demo"
-                                    : "mcmc:quickstart";
+                                    : "markup:quickstart";
                             openPreview(fallback);
                             return Command.SINGLE_SUCCESS;
                         })

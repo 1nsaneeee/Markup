@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Stores static pack.* variables per namespace loaded from assets/<ns>/mcmc/data/globals.json.
+ * Stores static pack.* variables per namespace loaded from assets/<ns>/markup/data/globals.json.
  * No implicit cross-namespace fallback: each document resolves pack.* strictly within its own namespace.
  */
 public final class VariableStore {

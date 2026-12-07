@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * Lightweight linear-time syntax highlighter for Minecraft & modpack code blocks:
- * json, snbt/nbt, sfm (Super Factory Manager), js/kubejs, java, mcfunction, xml/mcmc.
+ * json, snbt/nbt, sfm (Super Factory Manager), js/kubejs, java, mcfunction, xml/markup.
  * Zero external dependencies; guarantees lossless tokenization (concatenation == original line).
  */
 public final class CodeSyntaxHighlighter {
@@ -70,7 +70,7 @@ public final class CodeSyntaxHighlighter {
             case "javascript", "kubejs", "ts", "typescript" -> "js";
             case "nbt" -> "snbt";
             case "mcf", "mcfunc" -> "mcfunction";
-            case "mcmc", "html" -> "xml";
+            case "markup", "html" -> "xml";
             default -> first;
         };
     }

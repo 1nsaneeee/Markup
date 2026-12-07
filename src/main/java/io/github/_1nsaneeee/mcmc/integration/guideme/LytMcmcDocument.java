@@ -18,8 +18,8 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Locale;
 
 /**
- * Native GuideME LytBlock embedding an MCMC DocumentView inside any GuideME LytDocument.
- * Allows MCMC documents to live side-by-side with GuideME's native blocks (such as <GameScene>).
+ * Native GuideME LytBlock embedding an Markup DocumentView inside any GuideME LytDocument.
+ * Allows Markup documents to live side-by-side with GuideME's native blocks (such as <GameScene>).
  */
 public final class LytMcmcDocument extends LytBlock implements InteractiveElement {
     private final String resourceId;
@@ -38,7 +38,7 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
         this.resourceId = resourceId;
         this.inlineMarkdown = inlineMarkdown != null ? inlineMarkdown : "";
         this.themeId = themeId;
-        this.namespace = (namespace != null && !namespace.isBlank()) ? namespace : "mcmc";
+        this.namespace = (namespace != null && !namespace.isBlank()) ? namespace : "markup";
     }
 
     private void ensureSynced(GuideUiHost uiHost) {
@@ -67,7 +67,7 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
         if (targetRes != null && !targetRes.isBlank()) {
             return McmcResourceManager.INSTANCE.loadDocument(targetRes)
                     .orElseGet(() -> McmcResourceManager.INSTANCE.compileSource(
-                            "## Missing MCMC Document\n\nResource `" + targetRes + "` was not found.",
+                            "## Missing Markup Document\n\nResource `" + targetRes + "` was not found.",
                             this.namespace
                     ));
         }

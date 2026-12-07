@@ -33,7 +33,7 @@ public final class McmcDocTagCompiler implements TagCompiler {
             src = el.getAttributeString("document", "");
         }
         String theme = el.getAttributeString("theme", "");
-        String namespace = el.getAttributeString("namespace", "mcmc");
+        String namespace = el.getAttributeString("namespace", "markup");
         String markdown = el.getAttributeString("markdown", "");
 
         if (src.isBlank() && markdown.isBlank()) {

@@ -52,7 +52,7 @@ class CodeSyntaxHighlighterTest {
         assertEquals(javaLine, concat(CodeSyntaxHighlighter.tokenizeLine("java", javaLine)));
 
         String xmlLine = "<Item id=\"minecraft:furnace\" count=\"8\" />";
-        assertEquals(xmlLine, concat(CodeSyntaxHighlighter.tokenizeLine("mcmc", xmlLine)));
+        assertEquals(xmlLine, concat(CodeSyntaxHighlighter.tokenizeLine("markup", xmlLine)));
     }
 
     private static String concat(List<CodeSyntaxHighlighter.Token> tokens) {

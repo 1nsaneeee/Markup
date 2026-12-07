@@ -1,0 +1,5 @@
+{
+  "name": "Markup 侵入接管演示",
+  "description": "包含自定义页型、#!markup 标头与零侵入绑定三种演示条目。",
+  "icon": "minecraft:writable_book"
+}

@@ -13,11 +13,11 @@ import java.util.Optional;
 
 /**
  * Declarative zero-intrusion GuideME page-ID-to-document bindings loaded from
- * assets/<ns>/mcmc/bindings/guideme.json and config/mcmc/bindings/guideme.json.
+ * assets/<ns>/markup/bindings/guideme.json and config/markup/bindings/guideme.json.
  *
  * Keys are GuideME page ResourceLocations (with or without trailing ".md"), e.g.:
  *   "ae2:index.md" -> "local:ae2_welcome"
- *   "ae2:items-blocks-machines/charger" -> { "resource": "mcmc:demo", "theme": "mcmc:dark_host" }
+ *   "ae2:items-blocks-machines/charger" -> { "resource": "markup:demo", "theme": "markup:dark_host" }
  */
 public final class GuideMeBindings {
     public static final GuideMeBindings EMPTY = new GuideMeBindings(Map.of());
@@ -70,7 +70,7 @@ public final class GuideMeBindings {
             JsonObject obj = root.getAsJsonObject();
 
             String defTheme = null;
-            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "mcmc" : defaultNamespace;
+            String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "markup" : defaultNamespace;
             if (obj.has("defaults") && obj.get("defaults").isJsonObject()) {
                 JsonObject defaults = obj.getAsJsonObject("defaults");
                 defTheme = optString(defaults, "theme", null);

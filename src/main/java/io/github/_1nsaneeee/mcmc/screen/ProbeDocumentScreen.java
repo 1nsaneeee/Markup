@@ -44,7 +44,7 @@ public final class ProbeDocumentScreen extends Screen {
     private int maxScroll = 0;
 
     public ProbeDocumentScreen() {
-        super(Component.translatable("screen.mcmc.probe.title"));
+        super(Component.translatable("screen.markup.probe.title"));
         this.markdownSummary = CommonMarkProbe.parse(SAMPLE_MARKDOWN);
     }
 
@@ -96,7 +96,7 @@ public final class ProbeDocumentScreen extends Screen {
         graphics.enableScissor(panelLeft + 1, panelTop + 1, panelLeft + panelWidth - 1, panelBottom - 1);
 
         // Title
-        String heading = markdownSummary.headings().isEmpty() ? "MinecraftMarkupCapability" : markdownSummary.headings().getFirst();
+        String heading = markdownSummary.headings().isEmpty() ? "Markup" : markdownSummary.headings().getFirst();
         y = drawWrapped(graphics, Component.literal(heading), x, y, contentWidth, 0xFFE9B65C, true, 12);
         y += 4;
 

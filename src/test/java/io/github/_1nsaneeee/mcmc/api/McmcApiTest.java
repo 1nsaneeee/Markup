@@ -38,11 +38,11 @@ class McmcApiTest {
             McmcKubeJSBindings.INSTANCE.registerDocument("kjs:hello", "# Hello");
             McmcKubeJSBindings.INSTANCE.registerTemplate("kjs:tpl", "<Template>Body</Template>");
             McmcKubeJSBindings.INSTANCE.registerTheme("kjs:cyber", Map.of(
-                    "extends", "mcmc:dark_host",
+                    "extends", "markup:dark_host",
                     "colors", Map.of("heading", "#12ABCD")
             ));
             McmcKubeJSBindings.INSTANCE.bindFtbQuest("1A2B3C4D5E6F0099", "kjs:hello", "kjs:cyber", 300);
-            McmcKubeJSBindings.INSTANCE.bindPatchouli("pack:entry#0", "kjs:hello", "mcmc:vanilla", true);
+            McmcKubeJSBindings.INSTANCE.bindPatchouli("pack:entry#0", "kjs:hello", "markup:vanilla", true);
             McmcKubeJSBindings.INSTANCE.bindGuideMe("ae2:index.md", "kjs:hello", "kjs:cyber");
             McmcKubeJSBindings.INSTANCE.bindItem("minecraft:stick", Map.of(
                     "resource", "kjs:hello",
@@ -165,7 +165,7 @@ class McmcApiTest {
 
             // 5. Runtime updates bump reloadGeneration() so Patchouli/GuideME/FTBQ caches refresh
             int genBefore = io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE.reloadGeneration();
-            McmcKubeJSBindings.INSTANCE.registerTheme("kjs:neon", Map.of("extends", "mcmc:dark_host"));
+            McmcKubeJSBindings.INSTANCE.registerTheme("kjs:neon", Map.of("extends", "markup:dark_host"));
             assertNotEquals(genBefore, io.github._1nsaneeee.mcmc.resource.McmcResourceManager.INSTANCE.reloadGeneration());
             assertTrue(McmcKubeJSBindings.INSTANCE.listThemes().contains("kjs:neon"));
         } finally {

@@ -23,10 +23,10 @@ class McmcEditorFontTest {
         var body = VanillaTextRenderBackend.buildMcStyle(TextStyle.PLAIN, DocumentTheme.DARK_HOST);
         var vanillaHeading = VanillaTextRenderBackend.buildMcStyle(bold, DocumentTheme.VANILLA);
 
-        assertEquals("mcmc:editor_bold", heading.getFont().toString());
+        assertEquals("markup:editor_bold", heading.getFont().toString());
         assertFalse(heading.isBold());
         assertTrue(heading.isUnderlined());
-        assertEquals("mcmc:editor", body.getFont().toString());
+        assertEquals("markup:editor", body.getFont().toString());
         assertTrue(vanillaHeading.isBold());
     }
 }
