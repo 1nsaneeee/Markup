@@ -26,6 +26,9 @@
   "mcmc.token.heat.tooltip": "机器运行时的核心温度上限。",
   "mcmc.token.danger": "危险",
   "mcmc.token.danger.tooltip": "涉及过载或爆炸的高危操作提示。",
+  "mcmc.welcome.hint": "[MCMC] 输入或点击 %s 查看入门文档，或 %s 查看 KubeJS 接口。",
+  "mcmc.welcome.quickstart_hover": "点击打开快速上手，编写第一份文档与提示卡",
+  "mcmc.welcome.kubejs_hover": "点击打开内置 KubeJS 2101 接口文档",
   "mcmc.token.material": "材料",
   "mcmc.token.material.tooltip": "整合包 globals.json 中配置的静态材料数值。"
 }

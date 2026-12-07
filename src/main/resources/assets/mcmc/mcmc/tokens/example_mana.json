@@ -1,0 +1,10 @@
+{
+  "tag": "ExampleMana",
+  "base": "Stat",
+  "defaults": {
+    "icon": "example_mana",
+    "color": "#6BC5FF",
+    "bold": "true",
+    "unit": "MP"
+  }
+}

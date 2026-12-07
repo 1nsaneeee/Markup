@@ -2,7 +2,7 @@
 
 MCMC（`MinecraftMarkCapability`，MC 1.21.1 / NeoForge）让整合包与 Mod 作者直接用 Markdown 和类 XML 标签编写游戏内界面与物品提示框。
 
-> 建议把标题与图标配图（例如 `Minecraft<Markup/>**Capability**` 风格 Mod 图标）放进 `config/mcmc/images/mcmc_icon.png`，下文图片示例即可直接生效。
+> 本手册与 [KubeJS 接口文档](KUBEJS.md) 均已随 Mod 内置打包：进入游戏后可直接运行 `/mcmc quickstart` 或 `/mcmc kubejs` 打开交互式预览。
 
 ---
 

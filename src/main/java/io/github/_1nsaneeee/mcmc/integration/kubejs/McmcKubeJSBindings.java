@@ -4,6 +4,7 @@ import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
 import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
+import io.github._1nsaneeee.mcmc.render.BuiltinPixelIcons;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
@@ -269,6 +270,25 @@ public final class McmcKubeJSBindings {
 
     public void unregisterTemplate(String templateId) {
         removeOwned("template", McmcDocumentApi.normalizeId(templateId));
+    }
+
+    public Runnable registerIcon(String name, List<String> rows) {
+        String key = BuiltinPixelIcons.normalizeName(name);
+        if (key == null) {
+            return () -> {};
+        }
+        return track("icon", key, BuiltinPixelIcons.registerRuntimeIcon(key, rows));
+    }
+
+    public void unregisterIcon(String name) {
+        String key = BuiltinPixelIcons.normalizeName(name);
+        if (key != null) {
+            removeOwned("icon", key);
+        }
+    }
+
+    public List<String> listIcons() {
+        return BuiltinPixelIcons.listIconNames();
     }
 
     public Runnable setGlobal(String namespace, String key, Object value) {

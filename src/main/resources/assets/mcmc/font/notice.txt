@@ -1,0 +1,16 @@
+MCMC editor theme fonts
+
+The font files are distributed under the SIL Open Font License 1.1.
+See license_jetbrains_mono.txt and license_noto_sans_sc.txt.
+
+editor_mono.ttf and editor_mono_semibold.ttf: unmodified JetBrains Mono NL
+Regular (400) and SemiBold (600), version 2.304.
+https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304
+
+editor_sc.ttf and editor_sc_semibold.ttf: MCMC Editor SC, static Regular
+(400) and SemiBold (600) subsets of Noto Sans SC with common Simplified
+Chinese and Chinese punctuation. Missing glyphs fall back to the active
+Minecraft default font.
+
+Noto Sans SC source revision: Google Fonts 4662aa00aa3cbe69de11428b65ead922c2ab9683
+https://github.com/google/fonts/tree/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl/notosanssc

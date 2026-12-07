@@ -12,6 +12,7 @@ import io.github._1nsaneeee.mcmc.data.VariableStore;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
+import io.github._1nsaneeee.mcmc.render.BuiltinPixelIcons;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
@@ -159,6 +160,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     public void onResourceManagerReload(ResourceManager resourceManager) {
         Map<String, Map<String, TypedValue>> globalsByNs = new LinkedHashMap<>();
         Map<String, TagPreset> loadedPresets = new LinkedHashMap<>();
+        Map<String, String[]> loadedIcons = new LinkedHashMap<>();
         Map<String, String> rawThemeJsons = new LinkedHashMap<>();
         Map<String, String> loadedDocs = new LinkedHashMap<>();
         Map<String, String> loadedTemplates = new LinkedHashMap<>();
@@ -168,7 +170,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings = new LinkedHashMap<>();
 
         // --- Phase 1: Resource packs (assets/<ns>/mcmc/...) ---
-        loadFromResourcePacks(resourceManager, globalsByNs, loadedPresets, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
+        loadFromResourcePacks(resourceManager, globalsByNs, loadedPresets, loadedIcons, rawThemeJsons, loadedDocs, loadedBindings, loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
         for (var entry : resourceManager.listResources("mcmc/templates", rl -> rl.getPath().endsWith(".md")).entrySet()) {
             var resourceId = entry.getKey();
             String path = stripPrefixAndSuffix(resourceId.getPath(), "mcmc/templates/", ".md");
@@ -176,8 +178,9 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         }
 
         // --- Phase 2: Local config/mcmc/ directory (overrides resource packs; no pack.mcmeta needed) ---
-        loadFromConfigDirectory(globalsByNs, loadedPresets, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
+        loadFromConfigDirectory(globalsByNs, loadedPresets, loadedIcons, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
                 loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
+        BuiltinPixelIcons.setResourceIcons(loadedIcons);
 
         Snapshot next = new Snapshot(
                 this.snapshot.generation() + 1, new VariableStore(globalsByNs), new TagPresetRegistry(loadedPresets),
@@ -208,6 +211,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             ResourceManager resourceManager,
             Map<String, Map<String, TypedValue>> globalsByNs,
             Map<String, TagPreset> loadedPresets,
+            Map<String, String[]> loadedIcons,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
             Map<String, FtbQuestsBindings.BindingEntry> loadedBindings,
@@ -237,6 +241,14 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                     McmcMod.LOGGER.warn("Failed to parse MCMC tag preset {}: {}", rl, ex.getMessage());
                 }
             });
+        }
+
+        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/icons", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+            ResourceLocation rl = entry.getKey();
+            String iconName = stripPrefixAndSuffix(rl.getPath(), "mcmc/icons/", ".json");
+            readUtf8(entry.getValue()).ifPresent(json ->
+                    BuiltinPixelIcons.parseIconJson(iconName, json)
+                            .ifPresent(parsed -> loadedIcons.put(parsed.getKey(), parsed.getValue())));
         }
 
         for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("mcmc/themes", rl -> rl.getPath().endsWith(".json")).entrySet()) {
@@ -301,6 +313,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     private void loadFromConfigDirectory(
             Map<String, Map<String, TypedValue>> globalsByNs,
             Map<String, TagPreset> loadedPresets,
+            Map<String, String[]> loadedIcons,
             Map<String, String> rawThemeJsons,
             Map<String, String> loadedDocs,
             Map<String, String> loadedTemplates,
@@ -353,6 +366,17 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                         McmcMod.LOGGER.warn("Failed to parse local tag preset {}: {}", file, ex.getMessage());
                     }
                 });
+            });
+        }
+
+        // config/mcmc/icons/*.json (author-defined 9x9 tintable pixel icons)
+        Path iconsDir = root.resolve("icons");
+        if (Files.isDirectory(iconsDir)) {
+            walkFiles(iconsDir, ".json").forEach(file -> {
+                String rel = normalizeRel(iconsDir, file, ".json");
+                readFileUtf8(file).ifPresent(json ->
+                        BuiltinPixelIcons.parseIconJson(rel, json)
+                                .ifPresent(parsed -> loadedIcons.put(parsed.getKey(), parsed.getValue())));
             });
         }
 

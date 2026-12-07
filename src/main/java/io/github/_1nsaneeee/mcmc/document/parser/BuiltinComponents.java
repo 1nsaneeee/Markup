@@ -439,7 +439,7 @@ public final class BuiltinComponents {
                 6,
                 List.of(
                         new BlockNode.Flex.FlexChild(paddedLine, 0),
-                        new BlockNode.Flex.FlexChild(labelBlock, 0),
+                        new BlockNode.Flex.FlexChild(labelBlock, BlockNode.Flex.FlexChild.FIT_CONTENT),
                         new BlockNode.Flex.FlexChild(paddedLine, 0)
                 ),
                 false
@@ -733,9 +733,46 @@ public final class BuiltinComponents {
     private static List<BlockNode> compileContainerBlocks(TagNode.Element el, CompileContext ctx) {
         String body = el.bodyWithoutFallback();
         if (body != null) {
-            return ctx.parseBlocks(body, el.bodyStartLine());
+            return ctx.parseBlocks(dedentContainerBody(body), el.bodyStartLine());
         }
         return ctx.compileTagChildrenAsBlocks(stripFallbackChildren(el.children()));
+    }
+
+    /**
+     * Strips common leading whitespace across non-blank lines inside XML container bodies
+     * so nested indentation (4+ spaces) is not misinterpreted as a CommonMark indented code block.
+     */
+    private static String dedentContainerBody(String body) {
+        String[] lines = body.split("\n", -1);
+        int minIndent = Integer.MAX_VALUE;
+        for (String line : lines) {
+            int i = 0;
+            while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+                i++;
+            }
+            if (i < line.length()) {
+                minIndent = Math.min(minIndent, i);
+                if (minIndent == 0) {
+                    return body;
+                }
+            }
+        }
+        if (minIndent == Integer.MAX_VALUE || minIndent == 0) {
+            return body;
+        }
+        StringBuilder sb = new StringBuilder(body.length());
+        for (int idx = 0; idx < lines.length; idx++) {
+            if (idx > 0) {
+                sb.append('\n');
+            }
+            String line = lines[idx];
+            if (line.length() >= minIndent && line.substring(0, minIndent).isBlank()) {
+                sb.append(line.substring(minIndent));
+            } else {
+                sb.append(line.stripLeading());
+            }
+        }
+        return sb.toString();
     }
 
     private static HoverAttachment parseTooltipShorthandAttrs(TagNode.Element el, CompileContext ctx) {

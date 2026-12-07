@@ -183,12 +183,22 @@ public final class DocumentLayoutEngine {
 
         // HORIZONTAL axis: compute shared widths across both normal rows and baseline-aligned rows
         int totalGaps = flex.gap() * Math.max(0, children.size() - 1);
+        int[] resolvedFixed = new int[children.size()];
+        boolean hasFitContent = false;
         int fixedTotal = 0;
         int minIntrinsicTotal = 0;
         int flexCount = 0;
-        for (BlockNode.Flex.FlexChild child : children) {
+        for (int i = 0; i < children.size(); i++) {
+            BlockNode.Flex.FlexChild child = children.get(i);
             int minW = estimateMinBlockWidth(child.node());
-            if (child.fixedWidth() > 0) {
+            if (child.fixedWidth() == BlockNode.Flex.FlexChild.FIT_CONTENT) {
+                hasFitContent = true;
+                int fitW = Math.min(measureFitContentWidth(child.node(), font, theme), Math.max(12, maxWidth - totalGaps - 16));
+                resolvedFixed[i] = Math.max(1, fitW);
+                fixedTotal += resolvedFixed[i];
+                minIntrinsicTotal += Math.max(resolvedFixed[i], minW);
+            } else if (child.fixedWidth() > 0) {
+                resolvedFixed[i] = child.fixedWidth();
                 fixedTotal += child.fixedWidth();
                 minIntrinsicTotal += Math.max(child.fixedWidth(), minW);
             } else {
@@ -197,9 +207,10 @@ public final class DocumentLayoutEngine {
             }
         }
         int flexWidth = flexCount > 0 ? (maxWidth - totalGaps - fixedTotal) / flexCount : 0;
+        int minFlexThreshold = hasFitContent ? 12 : 68;
         boolean shouldStackVertically = !flex.alignFirstLineBaseline() && children.size() > 1 && (
                 (minIntrinsicTotal + totalGaps > maxWidth)
-                        || (flexCount >= 2 && flexWidth < 68)
+                        || (flexCount >= 2 && flexWidth < minFlexThreshold)
                         || (fixedTotal + totalGaps > maxWidth)
         );
         if (shouldStackVertically) {
@@ -219,7 +230,7 @@ public final class DocumentLayoutEngine {
             return curY;
         }
 
-        int[] widths = computeHorizontalWidths(children, flex.gap(), maxWidth, flexWidth);
+        int[] widths = computeHorizontalWidths(resolvedFixed, flex.gap(), maxWidth, flexWidth, hasFitContent ? 8 : 24);
         if (flex.alignFirstLineBaseline() && children.size() == 2) {
             int rightX = x + widths[0] + flex.gap();
             int rightStartIdx = ops.size();
@@ -239,20 +250,43 @@ public final class DocumentLayoutEngine {
         return maxEndY;
     }
 
-    private static int[] computeHorizontalWidths(List<BlockNode.Flex.FlexChild> children, int gap, int maxWidth, int flexWidth) {
-        int[] widths = new int[children.size()];
-        int clampedFlexWidth = Math.max(24, flexWidth);
+    private static int[] computeHorizontalWidths(int[] resolvedFixed, int gap, int maxWidth, int flexWidth, int minFlexCell) {
+        int[] widths = new int[resolvedFixed.length];
+        int clampedFlexWidth = Math.max(minFlexCell, flexWidth);
         int consumed = 0;
-        for (int i = 0; i < children.size(); i++) {
-            BlockNode.Flex.FlexChild child = children.get(i);
-            int remaining = Math.max(12, maxWidth - consumed);
-            int cellW = child.fixedWidth() > 0
-                    ? Math.min(child.fixedWidth(), remaining)
-                    : (i == children.size() - 1 ? remaining : Math.min(clampedFlexWidth, remaining));
+        for (int i = 0; i < resolvedFixed.length; i++) {
+            int remaining = Math.max(minFlexCell, maxWidth - consumed);
+            int cellW = resolvedFixed[i] > 0
+                    ? Math.min(resolvedFixed[i], remaining)
+                    : (i == resolvedFixed.length - 1 ? remaining : Math.min(clampedFlexWidth, remaining));
             widths[i] = cellW;
             consumed += cellW + gap;
         }
         return widths;
+    }
+
+    private static int measureFitContentWidth(BlockNode node, TextRenderBackend font, DocumentTheme theme) {
+        if (node instanceof BlockNode.Flow flow) {
+            return Math.max(1, measureInlineListWidth(flow.children(), font, theme, flow.scale()));
+        }
+        return Math.max(1, estimateMinBlockWidth(node));
+    }
+
+    private static int measureInlineListWidth(List<InlineNode> inlines, TextRenderBackend font, DocumentTheme theme, float scale) {
+        int sum = 0;
+        for (InlineNode n : inlines) {
+            if (n instanceof InlineNode.TextSpan span) {
+                sum += font.measureWidth(span.text(), span.style(), theme, scale);
+            } else if (n instanceof InlineNode.Group group) {
+                sum += measureInlineListWidth(group.children(), font, theme, scale);
+            } else if (n instanceof InlineNode.Graphic graphic) {
+                sum += graphic.width();
+            } else if (n instanceof InlineNode.Item item) {
+                int base = item.slotFrame() ? 18 : 16;
+                sum += Math.max(1, Math.round(base * item.scale()));
+            }
+        }
+        return sum;
     }
 
     private static int estimateMinBlockWidth(BlockNode node) {

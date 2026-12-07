@@ -22,13 +22,18 @@ import java.util.Locale;
 public record McmcClientConfig(
         boolean allowRemoteImages,
         List<String> allowedImageHosts,
-        int maxImageBytes
+        int maxImageBytes,
+        boolean showQuickstartHint
 ) {
     public static final int DEFAULT_MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MiB
     public static final int MAX_ALLOWED_IMAGE_BYTES = 16 * 1024 * 1024; // 16 MiB hard cap
-    public static final McmcClientConfig DEFAULT = new McmcClientConfig(false, List.of(), DEFAULT_MAX_IMAGE_BYTES);
+    public static final McmcClientConfig DEFAULT = new McmcClientConfig(false, List.of(), DEFAULT_MAX_IMAGE_BYTES, true);
 
     private static volatile McmcClientConfig active = DEFAULT;
+
+    public McmcClientConfig(boolean allowRemoteImages, List<String> allowedImageHosts, int maxImageBytes) {
+        this(allowRemoteImages, allowedImageHosts, maxImageBytes, true);
+    }
 
     public McmcClientConfig {
         allowedImageHosts = allowedImageHosts == null ? List.of() : List.copyOf(allowedImageHosts);
@@ -55,6 +60,7 @@ public record McmcClientConfig(
             JsonObject obj = root.getAsJsonObject();
             boolean allowRemote = optBoolean(obj, "allowRemoteImages", false);
             int maxBytes = optInt(obj, "maxImageBytes", DEFAULT_MAX_IMAGE_BYTES);
+            boolean showQuickstart = optBoolean(obj, "showQuickstartHint", true);
             List<String> hosts = new ArrayList<>();
             if (obj.has("allowedImageHosts") && obj.get("allowedImageHosts").isJsonArray()) {
                 JsonArray arr = obj.getAsJsonArray("allowedImageHosts");
@@ -67,7 +73,7 @@ public record McmcClientConfig(
                     }
                 }
             }
-            return new McmcClientConfig(allowRemote, hosts, maxBytes);
+            return new McmcClientConfig(allowRemote, hosts, maxBytes, showQuickstart);
         } catch (JsonSyntaxException ex) {
             return DEFAULT;
         }

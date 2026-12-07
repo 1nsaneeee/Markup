@@ -50,6 +50,8 @@ public sealed interface BlockNode permits
         }
 
         public record FlexChild(BlockNode node, int fixedWidth) {
+            public static final int FIT_CONTENT = -1;
+
             public FlexChild(BlockNode node) {
                 this(node, 0);
             }

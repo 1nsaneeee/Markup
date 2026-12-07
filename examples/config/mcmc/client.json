@@ -1,4 +1,5 @@
 {
+  "showQuickstartHint": true,
   "allowRemoteImages": false,
   "allowedImageHosts": [],
   "maxImageBytes": 4194304

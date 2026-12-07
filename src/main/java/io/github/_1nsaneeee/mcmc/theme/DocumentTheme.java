@@ -102,7 +102,7 @@ public record DocumentTheme(
      */
     public static final DocumentTheme DARK_HOST = new DocumentTheme(
             "mcmc:dark_host",
-            null,
+            ResourceLocation.fromNamespaceAndPath("mcmc", "editor"),
             0xE622242A,
             0xFF3D424D,
             0xFF111216,

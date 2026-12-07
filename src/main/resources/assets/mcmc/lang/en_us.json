@@ -26,6 +26,9 @@
   "mcmc.token.heat.tooltip": "Operating temperature threshold of the machine.",
   "mcmc.token.danger": "Danger",
   "mcmc.token.danger.tooltip": "Critical safety hazard requiring player attention.",
+  "mcmc.welcome.hint": "[MCMC] Run or click %s for the QuickStart guide, or %s for the KubeJS API reference.",
+  "mcmc.welcome.quickstart_hover": "Open QuickStart to write your first document and tooltip card",
+  "mcmc.welcome.kubejs_hover": "Click to open the built-in KubeJS 2101 API reference",
   "mcmc.token.material": "Material",
   "mcmc.token.material.tooltip": "Static pack-configured material count."
 }

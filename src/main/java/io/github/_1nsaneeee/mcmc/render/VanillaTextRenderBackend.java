@@ -9,12 +9,14 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Default TextRenderBackend backed by Minecraft's native Font (respecting player resource packs and theme.fontId).
  */
 public final class VanillaTextRenderBackend implements TextRenderBackend {
     public static final VanillaTextRenderBackend INSTANCE = new VanillaTextRenderBackend();
+    private static final ResourceLocation EDITOR_BOLD_FONT = ResourceLocation.fromNamespaceAndPath("mcmc", "editor_bold");
     private static volatile TextRenderBackend defaultBackend = INSTANCE;
 
     private VanillaTextRenderBackend() {
@@ -66,30 +68,35 @@ public final class VanillaTextRenderBackend implements TextRenderBackend {
         if (style.code() && !style.bold() && !style.italic()) {
             comp = comp.withStyle(ChatFormatting.RESET).withStyle(mcStyle);
         }
+        boolean drawShadow = shouldDrawShadow(theme, dropShadow);
 
         if (Math.abs(scale - 1.0f) > 0.01f) {
             graphics.pose().pushPose();
             try {
                 graphics.pose().translate(x, y, 0);
                 graphics.pose().scale(scale, scale, 1.0f);
-                graphics.drawString(font, comp, 0, 0, color, dropShadow);
+                graphics.drawString(font, comp, 0, 0, color, drawShadow);
             } finally {
                 graphics.pose().popPose();
             }
         } else {
-            graphics.drawString(font, comp, x, y, color, dropShadow);
+            graphics.drawString(font, comp, x, y, color, drawShadow);
         }
     }
 
+    static boolean shouldDrawShadow(DocumentTheme theme, boolean requested) {
+        return requested && (theme == null || !DocumentTheme.DARK_HOST.fontId().equals(theme.fontId()));
+    }
+
     public static Style buildMcStyle(TextStyle style, DocumentTheme theme) {
+        ResourceLocation fontId = theme == null ? null : theme.fontId();
+        // Vanilla simulates bold by drawing a second, offset copy of the glyph.
+        boolean useEditorBold = style.bold() && DocumentTheme.DARK_HOST.fontId().equals(fontId);
         Style mcStyle = Style.EMPTY
-                .withBold(style.bold())
+                .withBold(style.bold() && !useEditorBold)
                 .withItalic(style.italic())
                 .withStrikethrough(style.strikethrough())
                 .withUnderlined(style.underline());
-        if (theme != null && theme.fontId() != null) {
-            mcStyle = mcStyle.withFont(theme.fontId());
-        }
-        return mcStyle;
+        return fontId == null ? mcStyle : mcStyle.withFont(useEditorBold ? EDITOR_BOLD_FONT : fontId);
     }
 }

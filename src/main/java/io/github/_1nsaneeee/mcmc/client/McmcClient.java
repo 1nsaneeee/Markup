@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.client;
 import com.mojang.brigadier.Command;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
@@ -12,9 +13,13 @@ import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -47,7 +52,35 @@ public final class McmcClient {
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherSkippedAttributes);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onAddAttributeTooltips);
         NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent event) -> ExternalContent.invalidate());
+        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggingIn);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ExternalContent.invalidate());
+    }
+
+    private void onPlayerLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        if (!McmcClientConfig.active().showQuickstartHint()) {
+            return;
+        }
+        var player = event.getPlayer();
+        if (player == null) {
+            return;
+        }
+        MutableComponent quickstartBtn = Component.literal("[/mcmc quickstart]")
+                .withStyle(style -> style
+                        .withColor(ChatFormatting.GOLD)
+                        .withBold(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/mcmc quickstart"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("mcmc.welcome.quickstart_hover"))));
+        MutableComponent kubejsBtn = Component.literal("[/mcmc kubejs]")
+                .withStyle(style -> style
+                        .withColor(ChatFormatting.AQUA)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/mcmc kubejs"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("mcmc.welcome.kubejs_hover"))));
+        MutableComponent msg = Component.translatable("mcmc.welcome.hint", quickstartBtn, kubejsBtn);
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().player != null) {
+                Minecraft.getInstance().player.displayClientMessage(msg, false);
+            }
+        });
     }
 
     private void onScreenRenderPost(ScreenEvent.Render.Post event) {
@@ -89,6 +122,14 @@ public final class McmcClient {
                         .then(AuthorCommands.check())
                         .then(AuthorCommands.list())
                         .then(AuthorCommands.tooltip())
+                        .then(Commands.literal("quickstart").executes(ctx -> {
+                            openPreview("mcmc:quickstart");
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .then(Commands.literal("kubejs").executes(ctx -> {
+                            openPreview("mcmc:kubejs");
+                            return Command.SINGLE_SUCCESS;
+                        }))
                         .then(Commands.literal("preview").executes(ctx -> {
                             openPreview("local:demo");
                             return Command.SINGLE_SUCCESS;
@@ -116,7 +157,10 @@ public final class McmcClient {
                             return Command.SINGLE_SUCCESS;
                         }))
                         .executes(ctx -> {
-                            openPreview("local:demo");
+                            String fallback = McmcResourceManager.INSTANCE.loadDocument("local:demo").isPresent()
+                                    ? "local:demo"
+                                    : "mcmc:quickstart";
+                            openPreview(fallback);
                             return Command.SINGLE_SUCCESS;
                         })
         );

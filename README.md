@@ -2,11 +2,21 @@
 
 Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
-- 立项文档：[docs/IDEA-v1.0.md](docs/IDEA-v1.0.md)
 - 当前阶段：**P0 技术探针**（Minecraft 1.21.1 / NeoForge `21.1.268` / Java 21 / ModDevGradle `2.0.149`）
 - 开源协议：MIT
 
-## 快速命令
+## 整合包作者文档
+
+- **第一次写文档**：游戏内运行 `/mcmc quickstart`，跟着做一份攻略和一张物品提示卡。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/quickstart.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/quickstart.md)
+- **试用组件**：运行 `/mcmc open mcmc:components`，体验可点击、可悬停或随主题变化的示例，并复制源码。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/components.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/components.md) · [完整标签与属性清单](examples/schema/components.json)
+- **绑定任务书与手册**：运行 `/mcmc open mcmc:hosts`，查看 FTB Quests、Patchouli 和 GuideME 的配置示例。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/hosts.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/hosts.md)
+- **接入 KubeJS**：运行 `/mcmc kubejs`，从第一段客户端脚本开始。[简体中文](src/main/resources/assets/mcmc/mcmc/documents/zh_cn/kubejs.md) · [English](src/main/resources/assets/mcmc/mcmc/documents/en_us/kubejs.md) · [完整示例脚本](examples/kubejs/client_scripts/mcmc_demo.js)
+
+更多可复制的示例：[本地配置](examples/config/mcmc) · [资源包](examples/resourcepack)。立项与旧稿见 [`_ar/`](_ar/)。
+
+切换到 `mcmc:dark_host` 可以在阅读器里使用内置字体。若要隐藏进世界时的文档提示，将 `config/mcmc/client.json` 的 `showQuickstartHint` 设为 `false` 后按 `F3+T`。
+
+## 开发命令
 
 ### 1. 构建与单元测试（纯 Core）
 
