@@ -72,6 +72,12 @@ base {
     archivesName = mod_id
 }
 
+tasks.named('jar', Jar).configure {
+    from('LICENSE') {
+        into 'META-INF'
+    }
+}
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def localProxyProps = new Properties()
