@@ -1,7 +1,7 @@
 {
   "mcmc.modifier.of_base": "of base",
   "mcmc.modifier.of_total": "of total",
-  "screen.mcmc.probe.title": "MinecraftMarkCapability (MC) - Preview",
+  "screen.mcmc.probe.title": "MinecraftMarkupCapability - Preview",
   "mcmc.tooltip.shift_hint": "Hold Shift to see details",
   "mcmc.tooltip.too_large": "This preview does not fit on the screen.",
   "mcmc.preview.theme": "Theme: %s",

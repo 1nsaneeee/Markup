@@ -9,7 +9,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import org.slf4j.Logger;
 
 /**
- * MinecraftMarkCapability (MC) main mod entry point.
+ * MinecraftMarkupCapability main mod entry point.
  * Must remain dedicated-server safe and free of direct optional-mod class references.
  */
 @Mod(McmcMod.MOD_ID)
@@ -23,6 +23,6 @@ public final class McmcMod {
 
     private void onCommonSetup(FMLCommonSetupEvent event) {
         IntegrationBootstrap.logDetectedIntegrations();
-        LOGGER.info("MinecraftMarkCapability (mcmc) P0 core initialized.");
+        LOGGER.info("MinecraftMarkupCapability (mcmc) initialized.");
     }
 }

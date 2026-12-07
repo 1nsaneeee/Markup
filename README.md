@@ -1,8 +1,8 @@
-# MinecraftMarkCapability (`mcmc`)
+# MinecraftMarkupCapability (`mcmc`)
 
 Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
-- 当前阶段：**P0 技术探针**（Minecraft 1.21.1 / NeoForge `21.1.268` / Java 21 / ModDevGradle `2.0.149`）
+- 运行环境：Minecraft 1.21.1 / NeoForge `21.1.268` / Java 21
 - 开源协议：MIT
 
 ## 整合包作者文档

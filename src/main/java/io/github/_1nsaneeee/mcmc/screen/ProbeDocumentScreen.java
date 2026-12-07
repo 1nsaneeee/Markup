@@ -96,13 +96,13 @@ public final class ProbeDocumentScreen extends Screen {
         graphics.enableScissor(panelLeft + 1, panelTop + 1, panelLeft + panelWidth - 1, panelBottom - 1);
 
         // Title
-        String heading = markdownSummary.headings().isEmpty() ? "MinecraftMarkCapability P0" : markdownSummary.headings().getFirst();
+        String heading = markdownSummary.headings().isEmpty() ? "MinecraftMarkupCapability" : markdownSummary.headings().getFirst();
         y = drawWrapped(graphics, Component.literal(heading), x, y, contentWidth, 0xFFE9B65C, true, 12);
         y += 4;
 
         // Intro text with CJK + Latin wrapping
         Component intro = Component.literal(
-                "P0 技术探针：验证独立 Screen 渲染、中英文自动换行、真实 ItemStack 及其原生 Tooltip，"
+                "渲染探针：验证独立 Screen 渲染、中英文自动换行、真实 ItemStack 及其原生 Tooltip，"
                         + "以及不依赖 JEI 的客户端 RecipeManager 读取。"
         );
         y = drawWrapped(graphics, intro, x, y, contentWidth, 0xFFDCE2EC, false, 11);

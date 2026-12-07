@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Lightweight debug/author preview shell for MinecraftMarkCapability (MC).
+ * Lightweight debug/author preview shell for MinecraftMarkupCapability.
  * Loads documents directly from McmcResourceManager (F3+T hot-reloadable), supports internal <Link> navigation,
  * and cycles through all loaded themes (vanilla, dark_host, and pack JSON themes).
  */

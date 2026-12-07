@@ -19,7 +19,7 @@
   "mcmc.author.drafted": "已创建 %s。把下一行加入 config/mcmc/bindings/tooltips.json 的 items 中，再按 F3+T 重载。",
   "mcmc.author.summary": "%s：%s 条诊断",
   "mcmc.author.more": "另外 %s 条诊断未显示。",
-  "screen.mcmc.probe.title": "MinecraftMarkCapability (MC) - 调试预览",
+  "screen.mcmc.probe.title": "MinecraftMarkupCapability - 调试预览",
   "mcmc.token.energy": "产能",
   "mcmc.token.energy.tooltip": "每刻（tick）产生或消耗的 Forge Energy (FE/t)。",
   "mcmc.token.heat": "温度",
