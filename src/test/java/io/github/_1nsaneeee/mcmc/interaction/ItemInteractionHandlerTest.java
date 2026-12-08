@@ -2,13 +2,10 @@ package io.github._1nsaneeee.mcmc.interaction;
 
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
-import net.minecraft.SharedConstants;
-import net.minecraft.server.Bootstrap;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -23,16 +20,6 @@ class ItemInteractionHandlerTest {
     private final List<ItemInteractionHandler> registeredHandlers = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
 
-    @BeforeAll
-    static void bootstrapMinecraft() {
-        // Feature flag initialization expects a mod list even in plain JUnit.
-        if (LoadingModList.get() == null) {
-            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-    }
-
     @AfterEach
     void unregisterHandlers() {
         registeredHandlers.forEach(ItemInteractionHandler::unregister);
@@ -43,7 +30,7 @@ class ItemInteractionHandlerTest {
         register("jei", 0, true);
         register("emi", 110, true);
         register("observer", 120, false);
-        ItemStack stack = new ItemStack(Items.STICK);
+        ItemStack stack = new ItemStack(Holder.direct(Items.STICK));
 
         assertTrue(ItemInteractionHandler.dispatchKeyPressed(stack, 82, 0, 0));
         assertEquals(List.of("observer", "emi"), calls);
@@ -69,7 +56,7 @@ class ItemInteractionHandlerTest {
         ItemInteractionHandler handler = register("observer", 110, false);
         ItemInteractionHandler.register(handler);
         registeredHandlers.add(handler);
-        ItemStack stack = new ItemStack(Items.STICK);
+        ItemStack stack = new ItemStack(Holder.direct(Items.STICK));
 
         assertFalse(ItemInteractionHandler.dispatchKeyPressed(stack, 82, 0, 0));
         assertEquals(List.of("observer"), calls);
@@ -80,7 +67,7 @@ class ItemInteractionHandlerTest {
         ItemInteractionHandler jei = register("jei", 0, true);
         ItemInteractionHandler emi = register("emi", 110, true);
         ItemInteractionHandler.unregister(emi);
-        ItemStack stack = new ItemStack(Items.STICK);
+        ItemStack stack = new ItemStack(Holder.direct(Items.STICK));
 
         assertTrue(ItemInteractionHandler.dispatchKeyPressed(stack, 82, 0, 0));
         assertEquals(List.of("jei"), calls);

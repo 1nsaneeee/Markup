@@ -17,7 +17,7 @@ import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -146,7 +146,7 @@ class McmcImageConfigTest {
             List<String> pages = List.of(
                     "quickstart", "hosts",
                     "components", "components/inline", "components/layout", "components/reuse",
-                    "kubejs", "kubejs/tooltips", "kubejs/resources", "kubejs/interaction"
+                    "kubegroovy"
             );
             Pattern documentLink = Pattern.compile("\\]\\(markup:([a-z0-9_/-]+)\\)|(?:to|link)=\"markup:([a-z0-9_/-]+)\"");
             for (String locale : List.of("zh_cn", "en_us")) {
@@ -215,7 +215,7 @@ class McmcImageConfigTest {
             }
 
             @Override
-            public void draw(GuiGraphics graphics, String text, int x, int y, TextStyle style, DocumentTheme theme, int color, boolean dropShadow, float scale) {
+            public void draw(GuiGraphicsExtractor graphics, String text, int x, int y, TextStyle style, DocumentTheme theme, int color, boolean dropShadow, float scale) {
             }
         };
         RenderTree tree = DocumentLayoutEngine.layout(doc, 200, mockFont, DocumentTheme.VANILLA);

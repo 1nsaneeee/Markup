@@ -12,7 +12,7 @@ import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings.Mode;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.server.packs.PackLocationInfo;
@@ -101,7 +101,7 @@ class ItemTooltipTakeoverPlannerTest {
                 throw new IllegalStateException("Font metrics unavailable");
             }
             public int lineHeight(DocumentTheme theme, float scale) { return 9; }
-            public void draw(GuiGraphics graphics, String text, int x, int y, TextStyle style, DocumentTheme theme,
+            public void draw(GuiGraphicsExtractor graphics, String text, int x, int y, TextStyle style, DocumentTheme theme,
                              int color, boolean shadow, float scale) { throw new AssertionError("Unexpected draw"); }
         };
         for (String source : List.of(" \n", "<Unknown />\n\n<AlsoUnknown />", "Requires font metrics")) {

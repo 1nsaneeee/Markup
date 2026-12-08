@@ -7,16 +7,13 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
-import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -65,11 +62,6 @@ class DocumentReuseTest {
 
     @Test
     void changingSpacingUnderTheSameThemeIdInvalidatesTheMeasuredLayout() {
-        if (LoadingModList.get() == null) {
-            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
         var view = new DocumentView();
         var parser = new DocumentParser(BuiltinComponents.createDefaultRegistry(), null);
         view.setDocument(parser.parse("<Box minHeight=\"10\" pad=\"0\" />\n\n<Box minHeight=\"10\" pad=\"0\" />"));

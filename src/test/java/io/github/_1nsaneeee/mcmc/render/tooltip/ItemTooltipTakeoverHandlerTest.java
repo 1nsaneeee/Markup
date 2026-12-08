@@ -9,7 +9,7 @@ import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
@@ -27,7 +27,7 @@ class ItemTooltipTakeoverHandlerTest {
         public String id() { return "test"; }
         public int measureWidth(String text, TextStyle style, DocumentTheme theme, float scale) { return text.length() * 6; }
         public int lineHeight(DocumentTheme theme, float scale) { return 9; }
-        public void draw(GuiGraphics graphics, String text, int x, int y, TextStyle style,
+        public void draw(GuiGraphicsExtractor graphics, String text, int x, int y, TextStyle style,
                          DocumentTheme theme, int color, boolean shadow, float scale) {
             throw new AssertionError("Preparation should not draw");
         }
@@ -73,6 +73,10 @@ class ItemTooltipTakeoverHandlerTest {
                 <Recipe id="test:unavailable"><Fallback>No recipe</Fallback></Recipe>
 
                 This <Recipe id="test:unavailable"><Fallback>has no data</Fallback></Recipe> yet.
+
+                <Recipe id="test:hidden_block"><Fallback /></Recipe>
+
+                (<Recipe id="test:hidden_inline"><Fallback /></Recipe>)
                 """;
         var tree = DocumentLayoutEngine.layout(PARSER.parse(source), 175, FONT, DocumentTheme.VANILLA);
         var text = tree.ops().stream()
@@ -82,6 +86,26 @@ class ItemTooltipTakeoverHandlerTest {
                 .reduce("", String::concat);
         assertTrue(text.contains("No recipe"), text);
         assertTrue(text.contains("This has no data yet."), text);
+        assertTrue(text.endsWith("()"), text);
+        assertFalse(text.contains("Recipe unavailable"), text);
+    }
+
+    @Test
+    void bareUnavailableRecipesShowTheirIdsInBlockAndInlineLayout() {
+        var source = """
+                <Recipe id="test:missing_block" />
+
+                See <Recipe id="test:missing_inline" /> for details.
+                """;
+        var tree = DocumentLayoutEngine.layout(PARSER.parse(source), 220, FONT, DocumentTheme.VANILLA);
+        String text = tree.ops().stream()
+                .filter(RenderTree.DrawOp.TextRun.class::isInstance)
+                .map(RenderTree.DrawOp.TextRun.class::cast)
+                .map(RenderTree.DrawOp.TextRun::text)
+                .reduce("", String::concat);
+
+        assertTrue(text.contains("Recipe unavailable: test:missing_block"), text);
+        assertTrue(text.contains("See Recipe unavailable: test:missing_inline for details."), text);
     }
 
     @Test

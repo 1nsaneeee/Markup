@@ -11,24 +11,25 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
-import io.github._1nsaneeee.mcmc.integration.kubejs.McmcKubeJSBindings;
+import io.github._1nsaneeee.mcmc.integration.script.McmcItemStackBindings;
 import io.github._1nsaneeee.mcmc.resource.ItemTooltipBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.render.VanillaTextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.Bootstrap;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ToolMaterial;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.neoforged.fml.loading.LoadingModList;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -71,12 +72,18 @@ class ItemInstanceTooltipTest {
 
     @Test
     void aSharedLayoutRendersWithTheOriginalStackAndPreservesForeignLines() {
-        bootstrapItems();
-        var first = new ItemStack(Items.DIAMOND_SWORD);
+        // JUnit has no loaded world to bind the built-in holder's component defaults.
+        var defaults = DataComponentMap.builder()
+                .set(DataComponents.DAMAGE, 0)
+                .set(DataComponents.MAX_DAMAGE, ToolMaterial.DIAMOND.durability())
+                .set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY)
+                .set(DataComponents.ITEM_NAME, Component.translatable("item.minecraft.diamond_sword"))
+                .build();
+        var first = new ItemStack(Holder.direct(Items.DIAMOND_SWORD, defaults));
         var second = first.copy();
         var enchantment = Enchantment.enchantment(Enchantment.definition(HolderSet.direct(Items.DIAMOND_SWORD.builtInRegistryHolder()),
                 1, 1, Enchantment.constantCost(1), Enchantment.constantCost(1), 1, EquipmentSlotGroup.MAINHAND))
-                .build(ResourceLocation.parse("test:foil"));
+                .build(Identifier.parse("test:foil"));
         second.enchant(Holder.direct(enchantment), 1);
         assertFalse(first.hasFoil());
         assertTrue(second.hasFoil());
@@ -94,7 +101,9 @@ class ItemInstanceTooltipTest {
         var foreign = Either.<FormattedText, TooltipComponent>right(new TooltipComponent() {});
         var name = Either.<FormattedText, TooltipComponent>left(Component.literal("Original name"));
         for (var stack : List.of(first, second)) {
-            stack.setDamageValue(stack == first ? 41 : 227);
+            int damage = stack == first ? 41 : 227;
+            stack.setDamageValue(damage);
+            assertEquals(damage, stack.getDamageValue());
             var card = layout.withStack(stack);
             var line = PreparedAttributeLine.of(card).copy().append("Other mod");
             var entries = new ArrayList<>(List.of(name, Either.<FormattedText, TooltipComponent>left(line), foreign));
@@ -139,8 +148,7 @@ class ItemInstanceTooltipTest {
 
     @Test
     void cancellingOneOfTwoIdenticalItemCallbacksLeavesTheOtherRegistered() {
-        bootstrapItems();
-        var stack = new ItemStack(Items.STICK);
+        var stack = new ItemStack(Holder.direct(Items.STICK));
         java.util.function.Predicate<ItemStack> matcher = item -> true;
         java.util.function.Function<ItemStack, Map<String, Object>> provider = item -> Map.of("custom.tier", "Rare");
         var firstRule = McmcTooltipApi.bindPredicate(matcher, "kjs:card", "replace", 200);
@@ -162,22 +170,13 @@ class ItemInstanceTooltipTest {
 
     @Test
     void attachedDocumentsUseTheRegisteredTooltipWidthDefault() {
-        bootstrapItems();
-        var stack = new ItemStack(Items.STICK);
-        McmcKubeJSBindings.COMMON.attachDocument(stack,
+        var stack = new ItemStack(Holder.direct(Items.STICK));
+        McmcItemStackBindings.INSTANCE.attachDocument(stack,
                 Map.of("resource", "local:card", "width", 0, "requireShift", true, "shiftHint", "Expand"));
 
         var binding = McmcTooltipApi.resolveInlineCustomData(stack).orElseThrow();
         assertEquals(ItemTooltipBindings.DEFAULT_WIDTH, binding.width());
         assertTrue(binding.requireShift());
         assertEquals("Expand", binding.shiftHint());
-    }
-
-    private static void bootstrapItems() {
-        if (LoadingModList.get() == null) {
-            LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
-        }
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
     }
 }

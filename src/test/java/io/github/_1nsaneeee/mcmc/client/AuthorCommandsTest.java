@@ -8,6 +8,7 @@ import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class AuthorCommandsTest {
                 .then(AuthorCommands.open(opened::add))
                 .then(AuthorCommands.list()));
         var source = new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null,
-                0, "test", Component.literal("test"), null, null);
+                PermissionSet.NO_PERMISSIONS, "test", Component.literal("test"), null, null);
         var guide = McmcDocumentApi.registerDocument("testdocs:welcome_guide", "# Welcome");
         var unrelated = McmcDocumentApi.registerDocument("testdocs:other", "# Other");
         try {
