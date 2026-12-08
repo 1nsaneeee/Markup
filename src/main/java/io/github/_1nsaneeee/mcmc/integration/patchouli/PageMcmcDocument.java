@@ -1,7 +1,7 @@
 package io.github._1nsaneeee.mcmc.integration.patchouli;
 
 import io.github._1nsaneeee.mcmc.resource.PatchouliBindings;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vazkii.patchouli.client.book.BookPage;
 
 /**
@@ -56,7 +56,7 @@ public final class PageMcmcDocument extends BookPage {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float pticks) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float pticks) {
         // Rendered via GuiBookEntryMixin -> PatchouliPageTakeover so scissor & hover overlays
         // run in the un-translated book coordinate space above both pages.
     }

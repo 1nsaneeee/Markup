@@ -1,7 +1,7 @@
 package io.github._1nsaneeee.mcmc.mixin.patchouli;
 
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliPageTakeover;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,7 +29,7 @@ public abstract class GuiBookEntryMixin {
 
     @Inject(method = "drawPage", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onDrawPage(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             BookPage page,
             int mouseX,
             int mouseY,
@@ -46,11 +46,11 @@ public abstract class GuiBookEntryMixin {
             method = "drawForegroundElements",
             at = @At(
                     value = "INVOKE",
-                    target = "Lvazkii/patchouli/client/book/gui/GuiBookEntry;drawPageFiller(Lnet/minecraft/client/gui/GuiGraphics;Lvazkii/patchouli/common/book/Book;)V"
+                    target = "Lvazkii/patchouli/client/book/gui/GuiBookEntry;drawPageFiller(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lvazkii/patchouli/common/book/Book;)V"
             ),
             require = 0
     )
-    private void mcmc$skipFillerWhenSpanningBoth(GuiGraphics graphics, Book book) {
+    private void mcmc$skipFillerWhenSpanningBoth(GuiGraphicsExtractor graphics, Book book) {
         GuiBookEntry self = (GuiBookEntry) (Object) this;
         if (!PatchouliPageTakeover.isLeftSpanningBoth(self, this.leftPage)) {
             GuiBook.drawPageFiller(graphics, book);
@@ -59,7 +59,7 @@ public abstract class GuiBookEntryMixin {
 
     @Inject(method = "drawForegroundElements", at = @At("TAIL"), require = 0)
     private void mcmc$drawHoveredOverlay(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             int mouseX,
             int mouseY,
             float pticks,
@@ -70,27 +70,17 @@ public abstract class GuiBookEntryMixin {
     }
 
     @Inject(method = "mouseClickedScaled", at = @At("HEAD"), cancellable = true, require = 0)
-    private void mcmc$onMouseClickedScaled(
-            double mouseX,
-            double mouseY,
-            int mouseButton,
-            CallbackInfoReturnable<Boolean> cir
-    ) {
+    private void mcmc$onMouseClickedScaled(net.minecraft.client.input.MouseButtonEvent event,boolean doubleClick,CallbackInfoReturnable<Boolean> cir) {
         GuiBookEntry self = (GuiBookEntry) (Object) this;
-        if (PatchouliPageTakeover.onMouseClicked(self, mouseX, mouseY, mouseButton)) {
+        if (PatchouliPageTakeover.onMouseClicked(self, event.x(), event.y(), event.button())) {
             cir.setReturnValue(true);
         }
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, require = 0)
-    private void mcmc$onKeyPressed(
-            int keyCode,
-            int scanCode,
-            int modifiers,
-            CallbackInfoReturnable<Boolean> cir
-    ) {
+    private void mcmc$onKeyPressed(net.minecraft.client.input.KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         GuiBookEntry self = (GuiBookEntry) (Object) this;
-        if (PatchouliPageTakeover.onKeyPressed(self, keyCode, scanCode, modifiers)) {
+        if (PatchouliPageTakeover.onKeyPressed(self, event.key(), event.scancode(), event.modifiers())) {
             cir.setReturnValue(true);
         }
     }

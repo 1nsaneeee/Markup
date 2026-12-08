@@ -9,8 +9,8 @@ import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.resource.PatchouliBindings;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import vazkii.patchouli.client.book.BookEntry;
 import vazkii.patchouli.client.book.BookPage;
 import vazkii.patchouli.client.book.gui.GuiBook;
@@ -93,7 +93,7 @@ public final class PatchouliPageTakeover {
             BookPage leftPage,
             BookPage rightPage,
             BookPage targetPage,
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             int mouseX,
             int mouseY
     ) {
@@ -136,7 +136,7 @@ public final class PatchouliPageTakeover {
         PageSlotState slot = isLeft ? host.left : host.right;
 
         // GuiBook.drawScreenAfterScale already translated PoseStack by (bookLeft, bookTop),
-        // while GuiGraphics.enableScissor and incoming mouseX/mouseY use screen-space coordinates.
+        // while GuiGraphicsExtractor.enableScissor and incoming mouseX/mouseY use screen-space coordinates.
         // Undo the local book translation so scissor, rendering, and hit-testing share one exact coordinate space.
         int drawX = gui.bookLeft + (isLeft ? SINGLE_LEFT_OFFSET : SINGLE_RIGHT_OFFSET);
         int drawY = gui.bookTop + PAPER_TOP_OFFSET;
@@ -149,8 +149,8 @@ public final class PatchouliPageTakeover {
         slot.height = drawH;
         slot.renderedThisFrame = true;
 
-        graphics.pose().pushPose();
-        graphics.pose().translate(-gui.bookLeft, -gui.bookTop, 0);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(-gui.bookLeft, -gui.bookTop);
         try {
             syncSlot(gui, slot, targetPage, pageIndex, spec);
             if (!slot.view.hasVisibleContent(drawW - 8)) {
@@ -164,7 +164,7 @@ public final class PatchouliPageTakeover {
             slot.renderedThisFrame = false;
             return false;
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
         return true;
     }
@@ -184,13 +184,13 @@ public final class PatchouliPageTakeover {
     /**
      * Renders hover overlays (item tooltips, recipe popups, copy feedback) above both book pages.
      */
-    public static void onDrawForegroundOverlay(GuiBookEntry gui, GuiGraphics graphics, int mouseX, int mouseY) {
+    public static void onDrawForegroundOverlay(GuiBookEntry gui, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         EntryHostState host = HOST_STATES.get(gui);
         if (host == null) {
             return;
         }
-        graphics.pose().pushPose();
-        graphics.pose().translate(-gui.bookLeft, -gui.bookTop, 0);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(-gui.bookLeft, -gui.bookTop);
         try {
             if (host.left.renderedThisFrame) {
                 host.left.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
@@ -199,7 +199,7 @@ public final class PatchouliPageTakeover {
                 host.right.view.renderHoveredOverlay(graphics, gui.width, gui.height, mouseX, mouseY);
             }
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
@@ -344,7 +344,7 @@ public final class PatchouliPageTakeover {
                 }
                 entryPart = entryPart.substring(0, hash).trim();
             }
-            ResourceLocation entryRl = ResourceLocation.tryParse(entryPart);
+            Identifier entryRl = Identifier.tryParse(entryPart);
             if (entryRl != null) {
                 gui.navigateToEntry(entryRl, pageNum, true);
             }
