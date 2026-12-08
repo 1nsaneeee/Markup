@@ -1,5 +1,7 @@
 package io.github._1nsaneeee.mcmc.render;
 
+import io.github._1nsaneeee.mcmc.client.LocalFontPack;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.ChatFormatting;
@@ -12,10 +14,12 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Default TextRenderBackend backed by Minecraft's native Font (respecting player resource packs and theme.fontId).
+ * Default TextRenderBackend backed by Minecraft's native Font (respecting player resource packs and the
+ * configured {@code defaultFont} preference; theme fonts only apply when {@code defaultFont} is {@code theme}).
  */
 public final class VanillaTextRenderBackend implements TextRenderBackend {
     public static final VanillaTextRenderBackend INSTANCE = new VanillaTextRenderBackend();
+    private static final ResourceLocation EDITOR_FONT = ResourceLocation.fromNamespaceAndPath("markup", "editor");
     private static final ResourceLocation EDITOR_BOLD_FONT = ResourceLocation.fromNamespaceAndPath("markup", "editor_bold");
     private static volatile TextRenderBackend defaultBackend = INSTANCE;
 
@@ -85,18 +89,32 @@ public final class VanillaTextRenderBackend implements TextRenderBackend {
     }
 
     static boolean shouldDrawShadow(DocumentTheme theme, boolean requested) {
-        return requested && (theme == null || !DocumentTheme.DARK_HOST.fontId().equals(theme.fontId()));
+        return requested && !EDITOR_FONT.equals(selectedFont(theme));
     }
 
     public static Style buildMcStyle(TextStyle style, DocumentTheme theme) {
-        ResourceLocation fontId = theme == null ? null : theme.fontId();
+        ResourceLocation fontId = selectedFont(theme);
         // Vanilla simulates bold by drawing a second, offset copy of the glyph.
-        boolean useEditorBold = style.bold() && DocumentTheme.DARK_HOST.fontId().equals(fontId);
+        boolean useEditorBold = style.bold() && EDITOR_FONT.equals(fontId);
         Style mcStyle = Style.EMPTY
                 .withBold(style.bold() && !useEditorBold)
                 .withItalic(style.italic())
                 .withStrikethrough(style.strikethrough())
                 .withUnderlined(style.underline());
         return fontId == null ? mcStyle : mcStyle.withFont(useEditorBold ? EDITOR_BOLD_FONT : fontId);
+    }
+
+    /**
+     * Resolves the document font from the player's {@code defaultFont} preference:
+     * {@code markup:editor} uses the bundled monospace font, {@code theme} keeps the page theme's font,
+     * {@code local:<name>.ttf} uses the selected local font pack, anything else follows Minecraft.
+     */
+    private static ResourceLocation selectedFont(DocumentTheme theme) {
+        String selection = McmcClientConfig.active().defaultFont();
+        return switch (selection) {
+            case "markup:editor" -> EDITOR_FONT;
+            case "theme" -> theme == null ? null : theme.fontId();
+            default -> LocalFontPack.isLocalSelection(selection) ? LocalFontPack.FONT_ID : null;
+        };
     }
 }

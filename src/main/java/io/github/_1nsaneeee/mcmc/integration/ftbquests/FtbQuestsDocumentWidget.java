@@ -146,8 +146,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.loadedGeneration = rm.reloadGeneration();
         this.lastCompleted = isQuestCompleted();
         this.lastProgress = questProgress();
-        this.documentView.setTheme(this.initialHeader.themeId() != null
-                ? rm.getTheme(this.initialHeader.themeId()) : DocumentTheme.DARK_HOST);
+        this.documentView.setTheme(rm.getTheme(this.initialHeader.themeId(), DocumentTheme.DARK_HOST));
 
         Map<String, TypedValue> vars = currentQuestVariables();
         Document doc;

@@ -43,6 +43,7 @@ public final class McmcClient {
             GuideMeIntegration.registerClient();
         }
         modEventBus.addListener(this::onClientSetup);
+        modEventBus.addListener(LocalFontPack::register);
         modEventBus.addListener(this::onRegisterReloadListeners);
         modEventBus.addListener(ItemTooltipTakeoverHandler::onRegisterTooltipFactories);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);

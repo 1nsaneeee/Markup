@@ -14,7 +14,12 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 更多可复制的示例：[本地配置](examples/config/markup) · [资源包](examples/resourcepack)。立项与旧稿见 [`_ar/`](_ar/)。
 
-切换到 `markup:dark_host` 可以在阅读器里使用内置字体。若要隐藏进世界时的文档提示，将 `config/markup/client.json` 的 `showQuickstartHint` 设为 `false` 后按 `F3+T`。
+在实例的 `config/markup/client.json` 中可以独立设置配色和字体。改完按 **F3+T**，保留原有的其他配置项。
+
+- `defaultTheme`：例如 `markup:vanilla` 或 `markup:dark_host`。文档显式指定的主题优先；不设置则沿用场景默认主题。
+- `defaultFont`：默认 `minecraft:default`，跟随游戏与玩家资源包。可选 `markup:editor`（内置等宽）或 `theme`（采用当前主题的字体）。
+- 自带字体：把 `.ttf` 放进 `config/markup/fonts/`，设置 `"defaultFont": "local:你的字体.ttf"`。不读系统字体。文件缺失、无效或缺少字形时用 Minecraft 字体。
+- `showQuickstartHint`：设为 `false` 可关闭进世界提示。
 
 从旧测试构建迁移时，移除旧 JAR，把 `config/mcmc/` 移到 `config/markup/`，并将资源包目录 `assets/<namespace>/mcmc/` 改为 `assets/<namespace>/markup/`。旧的内置文档、主题和贴图 ID 要从 `mcmc:` 改为 `markup:`，脚本或任务里的 `/mcmc` 改为 `/markup`。本地文档的 `local:` 前缀、KubeJS 的 `Mcmc` 对象和已有物品标记继续使用。
 

@@ -305,9 +305,7 @@ public final class PatchouliPageTakeover {
         slot.spec = spec;
         slot.lastReloadGen = gen;
 
-        DocumentTheme theme = (spec.themeId() != null && !spec.themeId().isBlank())
-                ? McmcResourceManager.INSTANCE.getTheme(spec.themeId())
-                : DocumentTheme.VANILLA;
+        DocumentTheme theme = McmcResourceManager.INSTANCE.getTheme(spec.themeId(), DocumentTheme.VANILLA);
         slot.view.setTheme(theme);
         slot.view.setOnDocumentLinkClick(target -> handleLinkClick(gui, slot, target));
 

@@ -48,9 +48,7 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
         }
         this.lastReloadGen = gen;
 
-        DocumentTheme theme = (this.themeId != null && !this.themeId.isBlank())
-                ? McmcResourceManager.INSTANCE.getTheme(this.themeId)
-                : DocumentTheme.DARK_HOST;
+        DocumentTheme theme = McmcResourceManager.INSTANCE.getTheme(this.themeId, DocumentTheme.DARK_HOST);
         this.view.setTheme(theme);
 
         if (uiHost != null) {

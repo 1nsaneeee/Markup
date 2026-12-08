@@ -76,7 +76,7 @@ public final class PreviewDocumentScreen extends Screen {
     }
 
     private DocumentTheme currentTheme() {
-        return McmcResourceManager.INSTANCE.getTheme(this.themeId);
+        return McmcResourceManager.INSTANCE.getTheme(this.themeId, DocumentTheme.DARK_HOST);
     }
 
     @Override

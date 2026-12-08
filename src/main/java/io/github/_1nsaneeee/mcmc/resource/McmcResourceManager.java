@@ -109,19 +109,24 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         if (runtime.isEmpty()) {
             return current.themes().values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
         }
-        resolveTheme(current, null);
+        resolveTheme(current, null, DocumentTheme.VANILLA);
         return cachedRuntimeThemes.values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
     }
 
     public DocumentTheme getTheme(String themeId) {
-        return resolveTheme(this.snapshot, themeId);
+        return getTheme(themeId, DocumentTheme.VANILLA);
     }
 
-    private DocumentTheme resolveTheme(Snapshot current, String themeId) {
+    public DocumentTheme getTheme(String themeId, DocumentTheme hostFallback) {
+        return resolveTheme(this.snapshot, themeId, hostFallback);
+    }
+
+    private DocumentTheme resolveTheme(Snapshot current, String themeId, DocumentTheme hostFallback) {
         String key = McmcDocumentApi.normalizeId(themeId);
+        String configured = McmcDocumentApi.normalizeId(McmcClientConfig.active().defaultTheme());
         Map<String, String> runtime = McmcDocumentApi.runtimeThemeJsons();
         if (runtime.isEmpty()) {
-            return current.theme(key);
+            return selectTheme(current.themes(), key, configured, hostFallback);
         }
         int rev = McmcDocumentApi.revision();
         if (cachedRuntimeThemeRev != rev || cachedRuntimeThemeGen != current.generation()) {
@@ -131,7 +136,18 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             cachedRuntimeThemeRev = rev;
             cachedRuntimeThemeGen = current.generation();
         }
-        return key == null ? DocumentTheme.VANILLA : cachedRuntimeThemes.getOrDefault(key, DocumentTheme.VANILLA);
+        return selectTheme(cachedRuntimeThemes, key, configured, hostFallback);
+    }
+
+    /**
+     * Resolves an explicitly requested theme first, then the player's configured default, then the host fallback.
+     */
+    static DocumentTheme selectTheme(Map<String, DocumentTheme> themes, String key, String configured, DocumentTheme fallback) {
+        DocumentTheme explicit = key == null ? null : themes.get(key);
+        if (explicit != null) {
+            return explicit;
+        }
+        return configured == null ? fallback : themes.getOrDefault(configured, fallback);
     }
 
     /**
@@ -492,7 +508,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Snapshot current = this.snapshot;
         return select.apply(current.itemTooltips()).flatMap(binding ->
                 loadDocument(current, binding.resourceId(), binding.namespace(), variables.get()).map(document ->
-                        new BoundItemTooltip(binding, document, resolveTheme(current, binding.themeId()), current.generation())));
+                        new BoundItemTooltip(binding, document, resolveTheme(current, binding.themeId(), DocumentTheme.DARK_HOST), current.generation())));
     }
 
     public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {

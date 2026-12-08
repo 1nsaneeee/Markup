@@ -227,9 +227,7 @@ public final class GuideMePageTakeover {
         state.boundEntry = binding;
         state.lastReloadGen = gen;
 
-        DocumentTheme theme = (binding.themeId() != null && !binding.themeId().isBlank())
-                ? McmcResourceManager.INSTANCE.getTheme(binding.themeId())
-                : DocumentTheme.DARK_HOST;
+        DocumentTheme theme = McmcResourceManager.INSTANCE.getTheme(binding.themeId(), DocumentTheme.DARK_HOST);
         state.view.setTheme(theme);
         state.view.setOnDocumentLinkClick(target -> handleLinkClick(guideScreen, state, target));
 
