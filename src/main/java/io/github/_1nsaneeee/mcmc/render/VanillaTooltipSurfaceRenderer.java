@@ -1,6 +1,6 @@
 package io.github._1nsaneeee.mcmc.render;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * Default EMI/JEI-inspired compact vanilla stone card surface for rich tooltip bubbles (recipes & rich previews).
@@ -18,7 +18,7 @@ public final class VanillaTooltipSurfaceRenderer implements TooltipSurfaceRender
     }
 
     @Override
-    public void renderSurface(GuiGraphics graphics, int x, int y, int width, int height, boolean pointerOnLeft, int pointerY) {
+    public void renderSurface(GuiGraphicsExtractor graphics, int x, int y, int width, int height, boolean pointerOnLeft, int pointerY) {
         int left = x - 3;
         int top = y - 3;
         int right = x + width + 3;

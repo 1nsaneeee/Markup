@@ -15,6 +15,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -109,7 +110,7 @@ final class AuthorCommands {
                 stack,
                 itemId,
                 tag -> {
-                    var id = net.minecraft.resources.ResourceLocation.tryParse(tag);
+                    var id = Identifier.tryParse(tag);
                     return id != null && stack.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, id));
                 },
                 resources.itemTooltipBindings()

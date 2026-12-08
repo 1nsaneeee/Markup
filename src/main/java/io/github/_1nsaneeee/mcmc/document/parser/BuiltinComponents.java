@@ -458,6 +458,10 @@ public final class BuiltinComponents {
         TagNode.Element fallback = el.findDirectChild("Fallback");
         List<BlockNode> fallbackBlocks = fallback == null ? List.of()
                 : ctx.parseBlocks(fallback.rawInnerText(), fallback.bodyStartLine());
+        if (fallback != null && fallbackBlocks.isEmpty()) {
+            // An explicitly empty fallback still takes precedence over the layout's default.
+            fallbackBlocks = List.of(BlockNode.Empty.INSTANCE);
+        }
         return Optional.of(new BlockNode.External("recipe", id, scale, att.hover(), att.click(), fallbackBlocks));
     }
 
@@ -529,6 +533,9 @@ public final class BuiltinComponents {
         TagNode.Element fallback = el.findDirectChild("Fallback");
         List<InlineNode> fallbackInlines = fallback == null ? List.of()
                 : ctx.parseInlines(fallback.rawInnerText(), fallback.bodyStartLine(), inherited);
+        if (fallback != null && fallbackInlines.isEmpty()) {
+            fallbackInlines = List.of(new InlineNode.TextSpan("", inherited));
+        }
         return Optional.of(new InlineNode.External("recipe", id, scale, att.hover(), att.click(), fallbackInlines));
     }
 

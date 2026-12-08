@@ -1,69 +1,76 @@
 package io.github._1nsaneeee.mcmc.render;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.item.crafting.ShapedRecipe;
-import net.minecraft.world.item.crafting.SmeltingRecipe;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * P0 probe verifying that Minecraft 1.21.1 client RecipeManager can resolve vanilla crafting & smelting recipes
- * without requiring JEI.
+ * Resolves exact recipe IDs from the server's NeoForge recipe sync, without JEI.
  */
 public final class ClientRecipeProbe {
+    private static RecipeMap recipes = RecipeMap.EMPTY;
+
     private ClientRecipeProbe() {
     }
 
-    public static Optional<RecipePreview> lookup(ResourceLocation recipeId) {
+    public static void updateRecipes(RecipeMap recipeMap) {
+        recipes = recipeMap;
+    }
+
+    public static void clearRecipes() {
+        recipes = RecipeMap.EMPTY;
+    }
+
+    public static Optional<RecipePreview> lookup(Identifier recipeId) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) {
             return Optional.empty();
         }
-        RecipeManager manager = mc.level.getRecipeManager();
-        RegistryAccess registries = mc.level.registryAccess();
-        Optional<RecipeHolder<?>> holderOpt = manager.byKey(recipeId);
-        if (holderOpt.isEmpty()) {
+        var holder = recipes.byKey(ResourceKey.create(Registries.RECIPE, recipeId));
+        if (holder == null) {
             return Optional.empty();
         }
+        ContextMap context = SlotDisplayContext.fromLevel(mc.level);
+        return holder.value().display().stream()
+                .filter(display -> display.isEnabled(mc.level.enabledFeatures()))
+                .flatMap(display -> preview(recipeId, display, context).stream())
+                .findFirst();
+    }
 
-        Recipe<?> recipe = holderOpt.get().value();
-        ItemStack result = recipe.getResultItem(registries).copy();
-        List<ItemStack> sampleInputs = new ArrayList<>();
-        for (Ingredient ingredient : recipe.getIngredients()) {
-            ItemStack[] items = ingredient.getItems();
-            sampleInputs.add(items.length > 0 ? items[0].copy() : ItemStack.EMPTY);
-        }
+    private static Optional<RecipePreview> preview(Identifier recipeId, RecipeDisplay display, ContextMap context) {
+        return switch (display) {
+            case ShapedCraftingRecipeDisplay shaped -> Optional.of(new RecipePreview(
+                    recipeId, "crafting_shaped", shaped.width(), shaped.height(),
+                    sampleInputs(shaped.ingredients(), context), shaped.result().resolveForFirstStack(context)));
+            case ShapelessCraftingRecipeDisplay shapeless -> Optional.of(new RecipePreview(
+                    recipeId, "crafting_shapeless", 0, 0,
+                    sampleInputs(shapeless.ingredients(), context), shapeless.result().resolveForFirstStack(context)));
+            case FurnaceRecipeDisplay furnace -> Optional.of(new RecipePreview(
+                    recipeId, "smelting", 0, 0,
+                    List.of(furnace.ingredient().resolveForFirstStack(context)), furnace.result().resolveForFirstStack(context)));
+            default -> Optional.empty();
+        };
+    }
 
-        String kind;
-        int gridWidth = 0;
-        int gridHeight = 0;
-        if (recipe instanceof ShapedRecipe shaped) {
-            kind = "crafting_shaped";
-            gridWidth = shaped.getWidth();
-            gridHeight = shaped.getHeight();
-        } else if (recipe instanceof CraftingRecipe) {
-            kind = "crafting_shapeless";
-        } else if (recipe instanceof SmeltingRecipe) {
-            kind = "smelting";
-        } else {
-            kind = recipe.getType().toString();
-        }
-
-        return Optional.of(new RecipePreview(recipeId, kind, gridWidth, gridHeight, sampleInputs, result));
+    private static List<ItemStack> sampleInputs(List<SlotDisplay> slots, ContextMap context) {
+        return slots.stream().map(slot -> slot.resolveForFirstStack(context)).toList();
     }
 
     public record RecipePreview(
-            ResourceLocation id,
+            Identifier id,
             String kind,
             int gridWidth,
             int gridHeight,

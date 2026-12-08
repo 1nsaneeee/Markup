@@ -3,11 +3,12 @@ package io.github._1nsaneeee.mcmc.screen;
 import io.github._1nsaneeee.mcmc.document.CommonMarkProbe;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.render.ClientRecipeProbe;
-import net.minecraft.client.gui.GuiGraphics;
+import io.github._1nsaneeee.mcmc.render.ExternalContent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
@@ -21,7 +22,7 @@ import java.util.Optional;
  * P0 standalone document reader probe screen.
  * Verifies: CJK + Latin wrapping, scissor clipping + mouse wheel scrolling,
  * native ItemStack rendering + hover tooltip, bundled CommonMark parsing,
- * and client-side vanilla RecipeManager lookup without JEI.
+ * and synchronized vanilla recipe lookup without JEI.
  */
 public final class ProbeDocumentScreen extends Screen {
     private static final String SAMPLE_MARKDOWN = """
@@ -39,6 +40,7 @@ public final class ProbeDocumentScreen extends Screen {
     private final List<ItemSlot> itemSlots = new ArrayList<>();
     private Optional<ClientRecipeProbe.RecipePreview> furnaceRecipe = Optional.empty();
     private Optional<ClientRecipeProbe.RecipePreview> ironSmeltRecipe = Optional.empty();
+    private int recipeRevision = -1;
 
     private double scrollOffset = 0.0;
     private int maxScroll = 0;
@@ -51,9 +53,6 @@ public final class ProbeDocumentScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        this.furnaceRecipe = ClientRecipeProbe.lookup(ResourceLocation.withDefaultNamespace("furnace"));
-        this.ironSmeltRecipe = ClientRecipeProbe.lookup(ResourceLocation.withDefaultNamespace("iron_ingot_from_smelting_raw_iron"));
-
         this.addRenderableWidget(
                 Button.builder(Component.translatable("gui.done"), btn -> this.onClose())
                         .bounds(this.width / 2 - 50, this.height - 32, 100, 20)
@@ -71,10 +70,13 @@ public final class ProbeDocumentScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // In MC 1.21+, super.render() invokes renderBackground() (with Gaussian blur) first.
-        // Call super.render() before drawing the document panel so our content renders crisply on top.
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        int revision = ExternalContent.revision();
+        if (this.recipeRevision != revision) {
+            this.recipeRevision = revision;
+            this.furnaceRecipe = ClientRecipeProbe.lookup(Identifier.withDefaultNamespace("furnace"));
+            this.ironSmeltRecipe = ClientRecipeProbe.lookup(Identifier.withDefaultNamespace("iron_ingot_from_smelting_raw_iron"));
+        }
         this.itemSlots.clear();
 
         int panelWidth = Math.min(460, this.width - 32);
@@ -85,7 +87,7 @@ public final class ProbeDocumentScreen extends Screen {
 
         // Document panel surface
         graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelBottom, 0xE6181A20);
-        graphics.renderOutline(panelLeft, panelTop, panelWidth, panelHeight, 0xFF3A4150);
+        graphics.outline(panelLeft, panelTop, panelWidth, panelHeight, 0xFF3A4150);
 
         int x = panelLeft + 16;
         int contentWidth = Math.max(80, panelWidth - 36);
@@ -103,7 +105,7 @@ public final class ProbeDocumentScreen extends Screen {
         // Intro text with CJK + Latin wrapping
         Component intro = Component.literal(
                 "渲染探针：验证独立 Screen 渲染、中英文自动换行、真实 ItemStack 及其原生 Tooltip，"
-                        + "以及不依赖 JEI 的客户端 RecipeManager 读取。"
+                        + "以及不依赖 JEI 的客户端配方读取。"
         );
         y = drawWrapped(graphics, intro, x, y, contentWidth, 0xFFDCE2EC, false, 11);
         y += 6;
@@ -128,7 +130,7 @@ public final class ProbeDocumentScreen extends Screen {
         addItemSlot(graphics, x + 78, y, new ItemStack(Items.COAL, 16));
         y += 26;
 
-        // Client RecipeManager probes
+        // Synchronized vanilla recipe probes
         y = renderRecipeSection(graphics, x, y, contentWidth, "原版工作台配方探针 (minecraft:furnace)", this.furnaceRecipe);
         y += 8;
         y = renderRecipeSection(graphics, x, y, contentWidth, "原版熔炉配方探针 (minecraft:iron_ingot_from_smelting_raw_iron)", this.ironSmeltRecipe);
@@ -152,11 +154,12 @@ public final class ProbeDocumentScreen extends Screen {
             graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbHeight, 0xAA9BB0CC);
         }
 
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         // Render native item tooltip outside scissor, only when cursor is within the visible panel viewport
         if (mouseX > panelLeft && mouseX < panelLeft + panelWidth && mouseY > panelTop && mouseY < panelBottom) {
             for (ItemSlot slot : this.itemSlots) {
                 if (mouseX >= slot.x && mouseX < slot.x + 18 && mouseY >= slot.y && mouseY < slot.y + 18) {
-                    graphics.renderTooltip(this.font, slot.stack, mouseX, mouseY);
+                    graphics.setTooltipForNextFrame(this.font, slot.stack, mouseX, mouseY);
                     break;
                 }
             }
@@ -164,7 +167,7 @@ public final class ProbeDocumentScreen extends Screen {
     }
 
     private int drawWrapped(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Component text,
             int x,
             int y,
@@ -175,14 +178,14 @@ public final class ProbeDocumentScreen extends Screen {
     ) {
         List<FormattedCharSequence> lines = this.font.split(text, maxWidth);
         for (FormattedCharSequence line : lines) {
-            graphics.drawString(this.font, line, x, y, color, dropShadow);
+            graphics.text(this.font, line, x, y, color, dropShadow);
             y += lineHeight;
         }
         return y;
     }
 
     private int renderRecipeSection(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             int x,
             int y,
             int contentWidth,
@@ -195,7 +198,7 @@ public final class ProbeDocumentScreen extends Screen {
         if (previewOpt.isEmpty()) {
             return drawWrapped(
                     graphics,
-                    Component.literal("未在客户端 RecipeManager 找到该配方（请确认已进入世界）"),
+                    Component.literal("未收到该配方（请确认已进入世界且服务器安装了 Markup）"),
                     x,
                     y,
                     contentWidth,
@@ -229,16 +232,16 @@ public final class ProbeDocumentScreen extends Screen {
             }
         }
 
-        graphics.drawString(this.font, "->", slotX + 4, slotY + 5, 0xFFE9B65C, false);
+        graphics.text(this.font, "->", slotX + 4, slotY + 5, 0xFFE9B65C, false);
         addItemSlot(graphics, slotX + 20, slotY, preview.result());
         return slotY + 24;
     }
 
-    private void addItemSlot(GuiGraphics graphics, int x, int y, ItemStack stack) {
+    private void addItemSlot(GuiGraphicsExtractor graphics, int x, int y, ItemStack stack) {
         graphics.fill(x, y, x + 18, y + 18, 0xFF262B36);
-        graphics.renderOutline(x, y, 18, 18, 0xFF4A5366);
-        graphics.renderItem(stack, x + 1, y + 1);
-        graphics.renderItemDecorations(this.font, stack, x + 1, y + 1);
+        graphics.outline(x, y, 18, 18, 0xFF4A5366);
+        graphics.item(stack, x + 1, y + 1);
+        graphics.itemDecorations(this.font, stack, x + 1, y + 1);
         this.itemSlots.add(new ItemSlot(x, y, stack));
     }
 

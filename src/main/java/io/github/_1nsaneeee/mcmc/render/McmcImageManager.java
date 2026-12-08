@@ -5,7 +5,7 @@ import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.fml.loading.FMLPaths;
 
 import javax.imageio.ImageIO;
@@ -47,7 +47,7 @@ public final class McmcImageManager {
         FAILED
     }
 
-    public record ResolvedTexture(State state, ResourceLocation textureId, int naturalWidth, int naturalHeight) {
+    public record ResolvedTexture(State state, Identifier textureId, int naturalWidth, int naturalHeight) {
         public static final ResolvedTexture LOADING = new ResolvedTexture(State.LOADING, null, 0, 0);
         public static final ResolvedTexture FAILED = new ResolvedTexture(State.FAILED, null, 0, 0);
     }
@@ -271,9 +271,9 @@ public final class McmcImageManager {
             CACHE.put(spec, headless);
             return headless;
         }
-        ResourceLocation rl = ResourceLocation.fromNamespaceAndPath(
+        Identifier rl = Identifier.fromNamespaceAndPath(
                 McmcMod.MOD_ID, "dynamic/img_" + TEXTURE_SEQ.getAndIncrement());
-        DynamicTexture dyn = new DynamicTexture(img);
+        DynamicTexture dyn = new DynamicTexture(rl::toString, img);
         mc.getTextureManager().register(rl, dyn);
         ResolvedTexture ready = new ResolvedTexture(State.READY, rl, w, h);
         CACHE.put(spec, ready);
@@ -312,7 +312,7 @@ public final class McmcImageManager {
                 int g = (argb >>> 8) & 0xFF;
                 int b = argb & 0xFF;
                 // NativeImage uses ABGR byte order
-                img.setPixelRGBA(x, y, (a << 24) | (b << 16) | (g << 8) | r);
+                img.setPixelABGR(x, y, (a << 24) | (b << 16) | (g << 8) | r);
             }
         }
         return img;

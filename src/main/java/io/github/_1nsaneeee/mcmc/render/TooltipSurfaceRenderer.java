@@ -1,6 +1,6 @@
 package io.github._1nsaneeee.mcmc.render;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * Pluggable tooltip surface/frame renderer.
@@ -9,5 +9,5 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 @FunctionalInterface
 public interface TooltipSurfaceRenderer {
-    void renderSurface(GuiGraphics graphics, int x, int y, int width, int height, boolean pointerOnLeft, int pointerY);
+    void renderSurface(GuiGraphicsExtractor graphics, int x, int y, int width, int height, boolean pointerOnLeft, int pointerY);
 }

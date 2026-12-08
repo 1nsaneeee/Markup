@@ -395,7 +395,7 @@ public final class McmcDocumentApi {
     // ---- Opening documents on the client ----
 
     public static void openDocument(String documentId) {
-        openDocument(documentId, "markup:dark_host", Map.of());
+        openDocument(documentId, null, Map.of());
     }
 
     public static void openDocument(String documentId, String themeId) {
@@ -419,7 +419,7 @@ public final class McmcDocumentApi {
     }
 
     public static void openMarkdown(String title, String markdown) {
-        openMarkdown(title, markdown, "markup:dark_host");
+        openMarkdown(title, markdown, null);
     }
 
     public static void openMarkdown(String title, String markdown, String themeId) {

@@ -9,9 +9,9 @@ import net.neoforged.fml.ModList;
 public final class IntegrationBootstrap {
     public static final String FTB_QUESTS_MOD_ID = "ftbquests";
     public static final String JEI_MOD_ID = "jei";
-    public static final String EMI_MOD_ID = "emi";
+    public static final String KUBEJS_MOD_ID = "kubejs";
+    public static final String KUBEGROOVY_MOD_ID = "kubegroovy";
     public static final String PATCHOULI_MOD_ID = "patchouli";
-    public static final String PONDER_MOD_ID = "ponder";
     public static final String GUIDEME_MOD_ID = "guideme";
 
     private IntegrationBootstrap() {
@@ -25,16 +25,16 @@ public final class IntegrationBootstrap {
         return ModList.get().isLoaded(JEI_MOD_ID);
     }
 
-    public static boolean isEmiLoaded() {
-        return ModList.get().isLoaded(EMI_MOD_ID);
+    public static boolean isKubeJsLoaded() {
+        return ModList.get().isLoaded(KUBEJS_MOD_ID);
+    }
+
+    public static boolean isKubeGroovyLoaded() {
+        return ModList.get().isLoaded(KUBEGROOVY_MOD_ID);
     }
 
     public static boolean isPatchouliLoaded() {
         return ModList.get().isLoaded(PATCHOULI_MOD_ID);
-    }
-
-    public static boolean isPonderLoaded() {
-        return ModList.get().isLoaded(PONDER_MOD_ID);
     }
 
     public static boolean isGuideMeLoaded() {
@@ -43,12 +43,12 @@ public final class IntegrationBootstrap {
 
     public static void logDetectedIntegrations() {
         McmcMod.LOGGER.info(
-                "Optional integrations detected -> ftbquests={}, jei={}, emi={}, patchouli={}, ponder={}, guideme={}",
+                "Optional integrations detected -> ftbquests={}, jei={}, kubejs={}, kubegroovy={}, patchouli={}, guideme={}",
                 isFtbQuestsLoaded(),
                 isJeiLoaded(),
-                isEmiLoaded(),
+                isKubeJsLoaded(),
+                isKubeGroovyLoaded(),
                 isPatchouliLoaded(),
-                isPonderLoaded(),
                 isGuideMeLoaded()
         );
     }

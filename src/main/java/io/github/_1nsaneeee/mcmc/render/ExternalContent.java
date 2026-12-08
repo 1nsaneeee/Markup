@@ -3,7 +3,7 @@ package io.github._1nsaneeee.mcmc.render;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.List;
 import java.util.Map;
@@ -23,7 +23,7 @@ public record ExternalContent(int width, int height, Drawer drawer) {
 
     @FunctionalInterface
     public interface Drawer {
-        void draw(GuiGraphics graphics, Font font, DocumentTheme theme, int x, int y, List<RecipeRenderer.SlotHit> itemHits);
+        void draw(GuiGraphicsExtractor graphics, Font font, DocumentTheme theme, int x, int y, List<RecipeRenderer.SlotHit> itemHits);
     }
 
     public static void register(String id, Provider provider) {

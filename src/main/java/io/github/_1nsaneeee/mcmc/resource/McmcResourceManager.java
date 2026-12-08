@@ -20,7 +20,7 @@ import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import io.github._1nsaneeee.mcmc.theme.ThemeJsonLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -109,19 +109,24 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         if (runtime.isEmpty()) {
             return current.themes().values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
         }
-        resolveTheme(current, null);
+        resolveTheme(current, null, DocumentTheme.VANILLA);
         return cachedRuntimeThemes.values().stream().sorted(Comparator.comparing(DocumentTheme::id)).toList();
     }
 
     public DocumentTheme getTheme(String themeId) {
-        return resolveTheme(this.snapshot, themeId);
+        return getTheme(themeId, DocumentTheme.VANILLA);
     }
 
-    private DocumentTheme resolveTheme(Snapshot current, String themeId) {
+    public DocumentTheme getTheme(String themeId, DocumentTheme hostFallback) {
+        return resolveTheme(this.snapshot, themeId, hostFallback);
+    }
+
+    private DocumentTheme resolveTheme(Snapshot current, String themeId, DocumentTheme hostFallback) {
         String key = McmcDocumentApi.normalizeId(themeId);
+        String configured = McmcDocumentApi.normalizeId(McmcClientConfig.active().defaultTheme());
         Map<String, String> runtime = McmcDocumentApi.runtimeThemeJsons();
         if (runtime.isEmpty()) {
-            return current.theme(key);
+            return selectTheme(current.themes(), key, configured, hostFallback);
         }
         int rev = McmcDocumentApi.revision();
         if (cachedRuntimeThemeRev != rev || cachedRuntimeThemeGen != current.generation()) {
@@ -131,7 +136,15 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             cachedRuntimeThemeRev = rev;
             cachedRuntimeThemeGen = current.generation();
         }
-        return key == null ? DocumentTheme.VANILLA : cachedRuntimeThemes.getOrDefault(key, DocumentTheme.VANILLA);
+        return selectTheme(cachedRuntimeThemes, key, configured, hostFallback);
+    }
+
+    static DocumentTheme selectTheme(Map<String, DocumentTheme> themes, String key, String configured, DocumentTheme fallback) {
+        DocumentTheme explicit = key == null ? null : themes.get(key);
+        if (explicit != null) {
+            return explicit;
+        }
+        return configured == null ? fallback : themes.getOrDefault(configured, fallback);
     }
 
     /**
@@ -219,8 +232,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             Map<String, GuideMeBindings.BindingEntry> loadedGuideMeBindings,
             Map<String, ItemTooltipBindings.BindingEntry> loadedItemTooltipBindings
     ) {
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/data", rl -> rl.getPath().endsWith("/globals.json")).entrySet()) {
+            Identifier rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     globalsByNs.put(rl.getNamespace(), VariableStore.parseGlobalsJson(json));
@@ -230,8 +243,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/tokens", rl -> rl.getPath().endsWith(".json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/tokens", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+            Identifier rl = entry.getKey();
             String presetName = stripPrefixAndSuffix(rl.getPath(), "markup/tokens/", ".json");
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
@@ -243,29 +256,29 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/icons", rl -> rl.getPath().endsWith(".json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/icons", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+            Identifier rl = entry.getKey();
             String iconName = stripPrefixAndSuffix(rl.getPath(), "markup/icons/", ".json");
             readUtf8(entry.getValue()).ifPresent(json ->
                     BuiltinPixelIcons.parseIconJson(iconName, json)
                             .ifPresent(parsed -> loadedIcons.put(parsed.getKey(), parsed.getValue())));
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/themes", rl -> rl.getPath().endsWith(".json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/themes", rl -> rl.getPath().endsWith(".json")).entrySet()) {
+            Identifier rl = entry.getKey();
             String themeName = stripPrefixAndSuffix(rl.getPath(), "markup/themes/", ".json");
             String themeId = rl.getNamespace() + ":" + themeName;
             readUtf8(entry.getValue()).ifPresent(json -> rawThemeJsons.put(themeId, json));
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/documents", rl -> rl.getPath().endsWith(".md")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/documents", rl -> rl.getPath().endsWith(".md")).entrySet()) {
+            Identifier rl = entry.getKey();
             String relPath = stripPrefixAndSuffix(rl.getPath(), "markup/documents/", ".md");
             readUtf8(entry.getValue()).ifPresent(md -> loadedDocs.put(rl.getNamespace() + ":" + relPath, md));
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/ftbquests.json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/ftbquests.json")).entrySet()) {
+            Identifier rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedBindings.putAll(FtbQuestsBindings.parseJson(rl.getNamespace(), json));
@@ -275,8 +288,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/patchouli.json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/patchouli.json")).entrySet()) {
+            Identifier rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedPatchouliBindings.putAll(PatchouliBindings.parseJson(rl.getNamespace(), json));
@@ -286,8 +299,8 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             });
         }
 
-        for (Map.Entry<ResourceLocation, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/guideme.json")).entrySet()) {
-            ResourceLocation rl = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/guideme.json")).entrySet()) {
+            Identifier rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedGuideMeBindings.putAll(GuideMeBindings.parseJson(rl.getNamespace(), json));
@@ -299,7 +312,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
         var tooltipResources = resourceManager.listResources("markup/bindings", rl -> rl.getPath().endsWith("/tooltips.json"));
         for (var entry : tooltipResources.entrySet().stream().sorted(Comparator.comparing(e -> e.getKey().toString())).toList()) {
-            ResourceLocation rl = entry.getKey();
+            Identifier rl = entry.getKey();
             readUtf8(entry.getValue()).ifPresent(json -> {
                 try {
                     loadedItemTooltipBindings.putAll(ItemTooltipBindings.parseJson(rl.getNamespace(), rl.toString(), json));
@@ -492,7 +505,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         Snapshot current = this.snapshot;
         return select.apply(current.itemTooltips()).flatMap(binding ->
                 loadDocument(current, binding.resourceId(), binding.namespace(), variables.get()).map(document ->
-                        new BoundItemTooltip(binding, document, resolveTheme(current, binding.themeId()), current.generation())));
+                        new BoundItemTooltip(binding, document, resolveTheme(current, binding.themeId(), DocumentTheme.DARK_HOST), current.generation())));
     }
 
     public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {

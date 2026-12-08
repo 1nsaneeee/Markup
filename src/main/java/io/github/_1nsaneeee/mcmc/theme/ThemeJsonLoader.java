@@ -4,7 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -68,10 +68,10 @@ public final class ThemeJsonLoader {
     }
 
     private static DocumentTheme applyOverlay(String id, DocumentTheme base, JsonObject obj) {
-        ResourceLocation fontId = base.fontId();
+        Identifier fontId = base.fontId();
         String fontStr = optString(obj, "font", null);
         if (fontStr != null && !fontStr.isBlank()) {
-            ResourceLocation parsed = ResourceLocation.tryParse(fontStr.trim());
+            Identifier parsed = Identifier.tryParse(fontStr.trim());
             if (parsed != null) {
                 fontId = parsed;
             }

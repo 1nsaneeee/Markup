@@ -2,7 +2,7 @@ package io.github._1nsaneeee.mcmc.render.tooltip;
 
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 
 /**
@@ -18,7 +18,7 @@ public final class McmcClientTooltipComponent implements ClientTooltipComponent 
     }
 
     @Override
-    public int getHeight() {
+    public int getHeight(Font font) {
         return this.data.tree().totalHeight() + 2;
     }
 
@@ -28,7 +28,7 @@ public final class McmcClientTooltipComponent implements ClientTooltipComponent 
     }
 
     @Override
-    public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
+    public void extractImage(Font font, int x, int y, int width, int height, GuiGraphicsExtractor graphics) {
         DocumentView.renderTreeStatic(graphics, font, this.data.backend(), this.data.theme(), this.data.tree(),
                 x, y + 1, this.data.contextStack());
     }

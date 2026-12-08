@@ -11,6 +11,7 @@ import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -96,6 +97,10 @@ public final class DocumentLayoutEngine {
         if (block instanceof BlockNode.External ext) {
             var prepared = ExternalContent.prepare(ext.providerId(), ext.targetId(), ext.scale(), maxWidth);
             if (prepared.isEmpty()) {
+                if (isBareRecipe(ext.providerId(), ext.fallback())) {
+                    var marker = new InlineNode.TextSpan(unavailableRecipe(ext.targetId()), TextStyle.PLAIN, ext.hover(), ext.click());
+                    return layoutFlowBlock(BlockNode.Flow.paragraph(List.of(marker)), x, y, maxWidth, font, theme, ops, hits);
+                }
                 return layoutBlockList(ext.fallback(), x, y, maxWidth, font, theme, ops, hits);
             }
             ExternalContent content = prepared.get();
@@ -106,6 +111,14 @@ public final class DocumentLayoutEngine {
             return y + content.height();
         }
         return y;
+    }
+
+    private static boolean isBareRecipe(String providerId, List<?> fallback) {
+        return fallback.isEmpty() && "recipe".equals(providerId);
+    }
+
+    private static String unavailableRecipe(String recipeId) {
+        return Component.translatableWithFallback("markup.recipe.unavailable", "Recipe unavailable: %s", recipeId).getString();
     }
 
     private static int layoutBox(
@@ -269,6 +282,9 @@ public final class DocumentLayoutEngine {
         if (node instanceof BlockNode.Flow flow) {
             return Math.max(1, measureInlineListWidth(flow.children(), font, theme, flow.scale()));
         }
+        if (node instanceof BlockNode.External ext && isBareRecipe(ext.providerId(), ext.fallback())) {
+            return Math.max(1, measureRecipeWidth(ext.providerId(), ext.targetId(), ext.scale(), 1.0f, font, theme));
+        }
         return Math.max(1, estimateMinBlockWidth(node));
     }
 
@@ -284,9 +300,18 @@ public final class DocumentLayoutEngine {
             } else if (n instanceof InlineNode.Item item) {
                 int base = item.slotFrame() ? 18 : 16;
                 sum += Math.max(1, Math.round(base * item.scale()));
+            } else if (n instanceof InlineNode.External ext && isBareRecipe(ext.providerId(), ext.fallback())) {
+                sum += measureRecipeWidth(ext.providerId(), ext.targetId(), ext.scale(), scale, font, theme);
             }
         }
         return sum;
+    }
+
+    private static int measureRecipeWidth(String providerId, String recipeId, float recipeScale, float textScale,
+                                          TextRenderBackend font, DocumentTheme theme) {
+        return ExternalContent.prepare(providerId, recipeId, recipeScale, Integer.MAX_VALUE)
+                .map(ExternalContent::width)
+                .orElseGet(() -> font.measureWidth(unavailableRecipe(recipeId), TextStyle.PLAIN, theme, textScale));
     }
 
     private static int estimateMinBlockWidth(BlockNode node) {
@@ -601,7 +626,10 @@ public final class DocumentLayoutEngine {
                 if (prepared.isPresent()) {
                     out.add(new FlowPiece.ExternalPiece(prepared.get(), effHover, effClick));
                 } else {
-                    flattenInlines(ext.fallback(), effHover, effClick, maxWidth, font, theme,
+                    List<InlineNode> fallback = isBareRecipe(ext.providerId(), ext.fallback())
+                            ? List.of(new InlineNode.TextSpan(unavailableRecipe(ext.targetId()), TextStyle.PLAIN))
+                            : ext.fallback();
+                    flattenInlines(fallback, effHover, effClick, maxWidth, font, theme,
                             defaultColor, textScale, out);
                 }
             } else if (node instanceof InlineNode.Group group) {

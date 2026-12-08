@@ -35,7 +35,7 @@ public final class McmcTooltipApi {
     public static final String KEY_SHIFT = "mcmc_shift";
     public static final String KEY_SHIFT_HINT = "mcmc_shift_hint";
 
-    private static final String DEFAULT_THEME = "markup:dark_host";
+    private static final String DEFAULT_THEME = null;
     private static final String DEFAULT_NAMESPACE = "local";
 
     private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
@@ -285,7 +285,8 @@ public final class McmcTooltipApi {
             tag.putString(KEY_DOC, binding.resourceId());
             tag.putString(KEY_MODE, binding.mode().name().toLowerCase(Locale.ROOT));
             tag.putInt(KEY_WIDTH, binding.width());
-            tag.putString(KEY_THEME, binding.themeId());
+            if (binding.themeId() == null) tag.remove(KEY_THEME);
+            else tag.putString(KEY_THEME, binding.themeId());
             tag.putBoolean(KEY_SHIFT, binding.requireShift());
             if (binding.shiftHint() != null && !binding.shiftHint().isBlank()) {
                 tag.putString(KEY_SHIFT_HINT, binding.shiftHint());
@@ -379,7 +380,7 @@ public final class McmcTooltipApi {
         if (tag == null || !tag.contains(KEY_ID)) {
             return null;
         }
-        String raw = tag.getString(KEY_ID);
+        String raw = tag.getStringOr(KEY_ID, "");
         return raw.isBlank() ? null : normalizeInstanceId(raw);
     }
 
@@ -388,15 +389,15 @@ public final class McmcTooltipApi {
         if (tag == null || !tag.contains(KEY_DOC)) {
             return Optional.empty();
         }
-        String doc = McmcDocumentApi.normalizeId(tag.getString(KEY_DOC));
+        String doc = McmcDocumentApi.normalizeId(tag.getStringOr(KEY_DOC, ""));
         if (doc == null) {
             return Optional.empty();
         }
-        String modeStr = tag.contains(KEY_MODE) ? tag.getString(KEY_MODE) : "replace";
-        int width = tag.contains(KEY_WIDTH) ? tag.getInt(KEY_WIDTH) : ItemTooltipBindings.DEFAULT_WIDTH;
-        String theme = tag.contains(KEY_THEME) ? tag.getString(KEY_THEME) : DEFAULT_THEME;
-        boolean shift = tag.contains(KEY_SHIFT) && tag.getBoolean(KEY_SHIFT);
-        String shiftHint = tag.contains(KEY_SHIFT_HINT) ? tag.getString(KEY_SHIFT_HINT) : null;
+        String modeStr = tag.getStringOr(KEY_MODE, "replace");
+        int width = tag.getIntOr(KEY_WIDTH, ItemTooltipBindings.DEFAULT_WIDTH);
+        String theme = tag.getString(KEY_THEME).orElse(DEFAULT_THEME);
+        boolean shift = tag.getBooleanOr(KEY_SHIFT, false);
+        String shiftHint = tag.getString(KEY_SHIFT_HINT).orElse(null);
         return Optional.of(new TooltipSpec(doc, modeStr, width, theme, shift, shiftHint).toBindingEntry("custom_data:" + doc));
     }
 

@@ -15,21 +15,20 @@ import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EquipmentSlotGroup;
-import net.neoforged.neoforge.client.event.AddAttributeTooltipsEvent;
-import net.neoforged.neoforge.client.event.GatherSkippedAttributeTooltipsEvent;
-import net.neoforged.neoforge.common.util.AttributeTooltipContext;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.common.util.AttributeTooltipContext;
+import net.neoforged.neoforge.event.AddAttributeTooltipsEvent;
+import net.neoforged.neoforge.event.GatherSkippedAttributeTooltipsEvent;
 
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -67,7 +66,7 @@ public final class ItemTooltipTakeoverHandler {
         loadTooltip(stack, binding -> true).ifPresent(resolved -> {
             var card = prepareForHost(resolved, stack, event.getScreenWidth(), event.getScreenHeight(),
                     event.getTooltipElements().size());
-            apply(event.getTooltipElements(), resolved.binding(), Screen.hasShiftDown(), card);
+            apply(event.getTooltipElements(), resolved.binding(), Minecraft.getInstance().hasShiftDown(), card);
         });
     }
 
@@ -77,7 +76,7 @@ public final class ItemTooltipTakeoverHandler {
                 || event.getContext().flag().shouldDisplayAllInformation()) {
             return;
         }
-        boolean shift = Screen.hasShiftDown();
+        boolean shift = client.hasShiftDown();
         ItemStack stack = event.getStack();
         loadTooltip(stack, binding -> binding.mode() == ItemTooltipBindings.Mode.REPLACE_ATTRIBUTES
                 && (!binding.requireShift() || shift)).ifPresent(resolved -> {
@@ -106,7 +105,7 @@ public final class ItemTooltipTakeoverHandler {
         if (stack == null || stack.isEmpty()) {
             return Optional.empty();
         }
-        ResourceLocation itemKey = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier itemKey = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (itemKey == null) {
             return Optional.empty();
         }
@@ -122,7 +121,7 @@ public final class ItemTooltipTakeoverHandler {
     }
 
     private static boolean hasTag(ItemStack stack, String tag) {
-        var id = ResourceLocation.tryParse(tag);
+        var id = Identifier.tryParse(tag);
         return id != null && stack.is(TagKey.create(Registries.ITEM, id));
     }
 
@@ -160,9 +159,9 @@ public final class ItemTooltipTakeoverHandler {
     public static Map<String, TypedValue> itemVariables(String itemId, ItemStack stack) {
         var modifiers = new ArrayList<ItemContextData.ModifierEntry>();
         for (var group : EquipmentSlotGroup.values()) {
-            stack.forEachModifier(group, (attribute, modifier) -> {
+            stack.forEachModifier(group, (attribute, modifier, display) -> {
                 String key = attribute.value().getDescriptionId();
-                String id = attribute.unwrapKey().map(k -> k.location().toString()).orElse(key);
+                String id = attribute.unwrapKey().map(k -> k.identifier().toString()).orElse(key);
                 modifiers.add(new ItemContextData.ModifierEntry(id, key, true, group.getSerializedName(),
                         modifier.amount(), ItemContextData.Operation.valueOf(modifier.operation().name())));
             });

@@ -140,7 +140,7 @@ public final class ItemTooltipBindings {
             }
             JsonObject obj = root.getAsJsonObject();
 
-            String defTheme = "markup:dark_host";
+            String defTheme = null;
             String defNs = (defaultNamespace == null || defaultNamespace.isBlank()) ? "markup" : defaultNamespace;
             Mode defMode = Mode.APPEND;
             int defWidth = DEFAULT_WIDTH;

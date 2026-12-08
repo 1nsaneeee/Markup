@@ -23,7 +23,9 @@ public record McmcClientConfig(
         boolean allowRemoteImages,
         List<String> allowedImageHosts,
         int maxImageBytes,
-        boolean showQuickstartHint
+        boolean showQuickstartHint,
+        String defaultTheme,
+        String defaultFont
 ) {
     public static final int DEFAULT_MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MiB
     public static final int MAX_ALLOWED_IMAGE_BYTES = 16 * 1024 * 1024; // 16 MiB hard cap
@@ -35,7 +37,14 @@ public record McmcClientConfig(
         this(allowRemoteImages, allowedImageHosts, maxImageBytes, true);
     }
 
+    public McmcClientConfig(boolean allowRemoteImages, List<String> allowedImageHosts, int maxImageBytes,
+                            boolean showQuickstartHint) {
+        this(allowRemoteImages, allowedImageHosts, maxImageBytes, showQuickstartHint, null, "minecraft:default");
+    }
+
     public McmcClientConfig {
+        defaultTheme = defaultTheme == null || defaultTheme.isBlank() ? null : defaultTheme.strip();
+        defaultFont = defaultFont == null || defaultFont.isBlank() ? "minecraft:default" : defaultFont.strip();
         allowedImageHosts = allowedImageHosts == null ? List.of() : List.copyOf(allowedImageHosts);
         maxImageBytes = Math.max(64 * 1024, Math.min(MAX_ALLOWED_IMAGE_BYTES, maxImageBytes <= 0 ? DEFAULT_MAX_IMAGE_BYTES : maxImageBytes));
     }
@@ -73,7 +82,8 @@ public record McmcClientConfig(
                     }
                 }
             }
-            return new McmcClientConfig(allowRemote, hosts, maxBytes, showQuickstart);
+            return new McmcClientConfig(allowRemote, hosts, maxBytes, showQuickstart,
+                    optString(obj, "defaultTheme"), optString(obj, "defaultFont"));
         } catch (JsonSyntaxException ex) {
             return DEFAULT;
         }
@@ -171,6 +181,11 @@ public record McmcClientConfig(
                 || addr.isLinkLocalAddress()
                 || addr.isSiteLocalAddress()
                 || addr.isMulticastAddress();
+    }
+
+    private static String optString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString() ? el.getAsString() : null;
     }
 
     private static boolean optBoolean(JsonObject obj, String key, boolean fallback) {

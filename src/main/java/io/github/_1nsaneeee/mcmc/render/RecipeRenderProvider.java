@@ -2,7 +2,7 @@ package io.github._1nsaneeee.mcmc.render;
 
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +18,7 @@ public interface RecipeRenderProvider {
     Optional<RecipeRenderer.Size> measure(String recipeId, float scale);
 
     boolean render(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Font font,
             DocumentTheme theme,
             String recipeId,

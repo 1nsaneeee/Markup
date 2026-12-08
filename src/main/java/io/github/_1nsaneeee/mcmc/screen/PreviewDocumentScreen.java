@@ -7,9 +7,11 @@ import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -76,7 +78,7 @@ public final class PreviewDocumentScreen extends Screen {
     }
 
     private DocumentTheme currentTheme() {
-        return McmcResourceManager.INSTANCE.getTheme(this.themeId);
+        return McmcResourceManager.INSTANCE.getTheme(this.themeId, DocumentTheme.DARK_HOST);
     }
 
     @Override
@@ -114,32 +116,30 @@ public final class PreviewDocumentScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (this.documentView.mouseClicked(mouseX, mouseY, button)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (this.documentView.mouseClicked(event.x(), event.y(), event.button())) {
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (this.documentView.keyPressed(keyCode, scanCode, modifiers)) {
+    public boolean keyPressed(KeyEvent event) {
+        if (this.documentView.keyPressed(event.key(), event.scancode(), event.modifiers())) {
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Automatically refresh if F3+T resource reload or runtime KJS update happened while screen is open
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        // Refresh after F3+T or a runtime script update.
         if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
                 || this.loadedDocRevision != McmcDocumentApi.revision()
                 || this.loadedPresetRevision != McmcTagPresetApi.revision()) {
             reloadCurrentDocument();
             this.documentView.setTheme(currentTheme());
         }
-
-        super.render(graphics, mouseX, mouseY, partialTick);
 
         int panelW = Math.min(460, this.width - 28);
         int panelLeft = (this.width - panelW) / 2;
@@ -160,11 +160,12 @@ public final class PreviewDocumentScreen extends Screen {
                 mouseY
         );
 
-        // Render active hover tooltip outside panel scissor clip
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        // Extract the active hover tooltip outside the panel's scissor clip.
         this.documentView.renderHoveredOverlay(graphics, this.width, this.height, mouseX, mouseY);
     }
 
-    private static void drawVanillaPanel(GuiGraphics graphics, DocumentTheme theme, int x, int y, int w, int h) {
+    private static void drawVanillaPanel(GuiGraphicsExtractor graphics, DocumentTheme theme, int x, int y, int w, int h) {
         graphics.fill(x + 1, y, x + w - 1, y + 1, theme.panelOuterBorder());
         graphics.fill(x + 1, y + h - 1, x + w - 1, y + h, theme.panelOuterBorder());
         graphics.fill(x, y + 1, x + 1, y + h - 1, theme.panelOuterBorder());

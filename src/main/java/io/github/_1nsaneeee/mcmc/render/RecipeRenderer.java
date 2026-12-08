@@ -5,10 +5,10 @@ import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -62,7 +62,7 @@ public final class RecipeRenderer {
     }
 
     public static Optional<ClientRecipeProbe.RecipePreview> lookup(String recipeId) {
-        ResourceLocation rl = ResourceLocation.tryParse(recipeId);
+        Identifier rl = Identifier.tryParse(recipeId);
         if (rl == null) {
             return Optional.empty();
         }
@@ -73,12 +73,16 @@ public final class RecipeRenderer {
         return resolveItemStack(itemId, count, null);
     }
 
+    public static void clearItemCache() {
+        COMPONENT_ITEM_CACHE.clear();
+    }
+
     /**
-     * Resolves an ItemStack by registry ID and optional 1.21.1 SNBT Data Components string
-     * (e.g. "[damage=900,enchantments={levels:{\"minecraft:sharpness\":5}}]" or without outer brackets).
+     * Resolves an ItemStack by registry ID and optional SNBT data components
+     * (e.g. "[damage=900,enchantments={\"minecraft:sharpness\":5}]" or without outer brackets).
      */
     public static ItemStack resolveItemStack(String itemId, int count, String componentsSpec) {
-        ResourceLocation rl = ResourceLocation.tryParse(itemId);
+        Identifier rl = Identifier.tryParse(itemId);
         if (rl == null) {
             return ItemStack.EMPTY;
         }
@@ -87,7 +91,8 @@ public final class RecipeRenderer {
             return ItemStack.EMPTY;
         }
         int safeCount = Math.max(1, count);
-        if (componentsSpec == null || componentsSpec.isBlank()) {
+        Minecraft client = Minecraft.getInstance();
+        if (componentsSpec == null || componentsSpec.isBlank() || client == null || client.level == null) {
             return new ItemStack(itemOpt.get(), safeCount);
         }
 
@@ -98,7 +103,7 @@ public final class RecipeRenderer {
             return cached.copy();
         }
 
-        ItemStack parsed = parseItemWithComponents(rl.toString(), safeCount, normalized)
+        ItemStack parsed = parseItemWithComponents(new ItemParser(client.level.registryAccess()), rl.toString(), safeCount, normalized)
                 .orElseGet(() -> new ItemStack(itemOpt.get(), safeCount));
         if (COMPONENT_ITEM_CACHE.size() >= MAX_COMPONENT_CACHE) {
             COMPONENT_ITEM_CACHE.clear();
@@ -118,14 +123,9 @@ public final class RecipeRenderer {
         return "[" + trimmed + "]";
     }
 
-    private static Optional<ItemStack> parseItemWithComponents(String itemId, int count, String bracketedComponents) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null) {
-            return Optional.empty();
-        }
+    private static Optional<ItemStack> parseItemWithComponents(ItemParser parser, String itemId, int count, String bracketedComponents) {
         try {
-            ItemParser parser = new ItemParser(mc.level.registryAccess());
-            ItemParser.ItemResult result = parser.parse(new StringReader(itemId + bracketedComponents));
+            var result = parser.parse(new StringReader(itemId + bracketedComponents));
             return Optional.of(new ItemStack(result.item(), count, result.components()));
         } catch (Exception ex) {
             McmcMod.LOGGER.warn("Invalid Markup <Item> components '{}' for {}: {}", bracketedComponents, itemId, ex.getMessage());
@@ -134,7 +134,7 @@ public final class RecipeRenderer {
     }
 
     public static boolean isRegisteredItem(String itemId) {
-        ResourceLocation rl = ResourceLocation.tryParse(itemId);
+        Identifier rl = Identifier.tryParse(itemId);
         if (rl == null) {
             return false;
         }
@@ -179,7 +179,7 @@ public final class RecipeRenderer {
     }
 
     public static void render(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Font font,
             DocumentTheme theme,
             String recipeId,
@@ -193,15 +193,15 @@ public final class RecipeRenderer {
                 return;
             }
         }
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y, 0);
-        graphics.pose().scale(scale, scale, 1.0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y);
+        graphics.pose().scale(scale);
         drawVanillaSlot(graphics, theme, 0, 0, MISSING_BASE_WIDTH, MISSING_BASE_HEIGHT);
-        graphics.drawString(font, "Recipe? " + recipeId, 4, 5, 0xFFCC4444, false);
-        graphics.pose().popPose();
+        graphics.text(font, "Recipe? " + recipeId, 4, 5, 0xFFCC4444, false);
+        graphics.pose().popMatrix();
     }
 
-    public static void drawVanillaSlot(GuiGraphics graphics, DocumentTheme theme, int x, int y, int w, int h) {
+    public static void drawVanillaSlot(GuiGraphicsExtractor graphics, DocumentTheme theme, int x, int y, int w, int h) {
         graphics.fill(x, y, x + w, y + h, theme.slotBg());
         graphics.fill(x, y, x + w - 1, y + 1, theme.slotBorderDark());
         graphics.fill(x, y, x + 1, y + h - 1, theme.slotBorderDark());
@@ -233,7 +233,7 @@ public final class RecipeRenderer {
 
         @Override
         public boolean render(
-                GuiGraphics graphics,
+                GuiGraphicsExtractor graphics,
                 Font font,
                 DocumentTheme theme,
                 String recipeId,
@@ -253,21 +253,21 @@ public final class RecipeRenderer {
                 return false;
             }
 
-            graphics.pose().pushPose();
-            graphics.pose().translate(x, y, 0);
-            graphics.pose().scale(scale, scale, 1.0f);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(x, y);
+            graphics.pose().scale(scale);
             if (isSmelting) {
                 renderSmelting(graphics, font, theme, preview, x, y, scale, outSlotHits);
             } else {
                 renderCrafting3x3(graphics, font, theme, preview, x, y, scale, outSlotHits);
             }
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
             return true;
         }
     }
 
     private static void renderCrafting3x3(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Font font,
             DocumentTheme theme,
             ClientRecipeProbe.RecipePreview preview,
@@ -306,8 +306,8 @@ public final class RecipeRenderer {
                 drawVanillaSlot(graphics, theme, sx, sy, 18, 18);
                 ItemStack stack = grid[row * 3 + col];
                 if (!stack.isEmpty()) {
-                    graphics.renderItem(stack, sx + 1, sy + 1);
-                    graphics.renderItemDecorations(font, stack, sx + 1, sy + 1);
+                    graphics.item(stack, sx + 1, sy + 1);
+                    graphics.itemDecorations(font, stack, sx + 1, sy + 1);
                     recordHit(outSlotHits, originX, originY, sx, sy, 18, 18, scale, stack);
                 }
             }
@@ -322,14 +322,14 @@ public final class RecipeRenderer {
         drawVanillaSlot(graphics, theme, outX, outY, 24, 24);
         ItemStack result = preview.result();
         if (!result.isEmpty()) {
-            graphics.renderItem(result, outX + 4, outY + 4);
-            graphics.renderItemDecorations(font, result, outX + 4, outY + 4);
+            graphics.item(result, outX + 4, outY + 4);
+            graphics.itemDecorations(font, result, outX + 4, outY + 4);
             recordHit(outSlotHits, originX, originY, outX, outY, 24, 24, scale, result);
         }
     }
 
     private static void renderSmelting(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Font font,
             DocumentTheme theme,
             ClientRecipeProbe.RecipePreview preview,
@@ -342,8 +342,8 @@ public final class RecipeRenderer {
         drawVanillaSlot(graphics, theme, 0, 0, 18, 18);
         ItemStack input = preview.sampleInputs().isEmpty() ? ItemStack.EMPTY : preview.sampleInputs().getFirst();
         if (!input.isEmpty()) {
-            graphics.renderItem(input, 1, 1);
-            graphics.renderItemDecorations(font, input, 1, 1);
+            graphics.item(input, 1, 1);
+            graphics.itemDecorations(font, input, 1, 1);
             recordHit(outSlotHits, originX, originY, 0, 0, 18, 18, scale, input);
         }
 
@@ -359,13 +359,13 @@ public final class RecipeRenderer {
         drawVanillaSlot(graphics, theme, outX, outY, 24, 24);
         ItemStack result = preview.result();
         if (!result.isEmpty()) {
-            graphics.renderItem(result, outX + 4, outY + 4);
-            graphics.renderItemDecorations(font, result, outX + 4, outY + 4);
+            graphics.item(result, outX + 4, outY + 4);
+            graphics.itemDecorations(font, result, outX + 4, outY + 4);
             recordHit(outSlotHits, originX, originY, outX, outY, 24, 24, scale, result);
         }
     }
 
-    private static void drawPixelArrow(GuiGraphics graphics, int x, int y, DocumentTheme theme) {
+    private static void drawPixelArrow(GuiGraphicsExtractor graphics, int x, int y, DocumentTheme theme) {
         int col = theme.textDropShadow() ? 0xFFAAB4C4 : 0xFF555555;
         graphics.fill(x, y + 4, x + 11, y + 7, col);
         graphics.fill(x + 9, y + 1, x + 11, y + 10, col);
@@ -375,7 +375,7 @@ public final class RecipeRenderer {
         graphics.fill(x + 15, y + 5, x + 16, y + 6, col);
     }
 
-    private static void drawPixelFlame(GuiGraphics graphics, int x, int y) {
+    private static void drawPixelFlame(GuiGraphicsExtractor graphics, int x, int y) {
         int outer = 0xFFE65C1C;
         int mid = 0xFFF5A623;
         int core = 0xFFFFE77A;

@@ -1,22 +1,26 @@
 package io.github._1nsaneeee.mcmc.render;
 
+import io.github._1nsaneeee.mcmc.client.LocalFontPack;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.document.ir.TextStyle;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * Default TextRenderBackend backed by Minecraft's native Font (respecting player resource packs and theme.fontId).
  */
 public final class VanillaTextRenderBackend implements TextRenderBackend {
     public static final VanillaTextRenderBackend INSTANCE = new VanillaTextRenderBackend();
-    private static final ResourceLocation EDITOR_BOLD_FONT = ResourceLocation.fromNamespaceAndPath("markup", "editor_bold");
+    private static final Identifier EDITOR_FONT = Identifier.fromNamespaceAndPath("markup", "editor");
+    private static final Identifier EDITOR_BOLD_FONT = Identifier.fromNamespaceAndPath("markup", "editor_bold");
     private static volatile TextRenderBackend defaultBackend = INSTANCE;
 
     private VanillaTextRenderBackend() {
@@ -52,7 +56,7 @@ public final class VanillaTextRenderBackend implements TextRenderBackend {
 
     @Override
     public void draw(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             String text,
             int x,
             int y,
@@ -71,32 +75,42 @@ public final class VanillaTextRenderBackend implements TextRenderBackend {
         boolean drawShadow = shouldDrawShadow(theme, dropShadow);
 
         if (Math.abs(scale - 1.0f) > 0.01f) {
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try {
-                graphics.pose().translate(x, y, 0);
-                graphics.pose().scale(scale, scale, 1.0f);
-                graphics.drawString(font, comp, 0, 0, color, drawShadow);
+                graphics.pose().translate(x, y);
+                graphics.pose().scale(scale);
+                graphics.text(font, comp, 0, 0, color, drawShadow);
             } finally {
-                graphics.pose().popPose();
+                graphics.pose().popMatrix();
             }
         } else {
-            graphics.drawString(font, comp, x, y, color, drawShadow);
+            graphics.text(font, comp, x, y, color, drawShadow);
         }
     }
 
+    private static Identifier selectedFont(DocumentTheme theme) {
+        String selection = McmcClientConfig.active().defaultFont();
+        return switch (selection) {
+            case "markup:editor" -> EDITOR_FONT;
+            case "theme" -> theme == null ? null : theme.fontId();
+            default -> LocalFontPack.isLocalSelection(selection)
+                    ? LocalFontPack.FONT_ID : null;
+        };
+    }
+
     static boolean shouldDrawShadow(DocumentTheme theme, boolean requested) {
-        return requested && (theme == null || !DocumentTheme.DARK_HOST.fontId().equals(theme.fontId()));
+        return requested && !EDITOR_FONT.equals(selectedFont(theme));
     }
 
     public static Style buildMcStyle(TextStyle style, DocumentTheme theme) {
-        ResourceLocation fontId = theme == null ? null : theme.fontId();
+        Identifier fontId = selectedFont(theme);
         // Vanilla simulates bold by drawing a second, offset copy of the glyph.
-        boolean useEditorBold = style.bold() && DocumentTheme.DARK_HOST.fontId().equals(fontId);
+        boolean useEditorBold = style.bold() && EDITOR_FONT.equals(fontId);
         Style mcStyle = Style.EMPTY
                 .withBold(style.bold() && !useEditorBold)
                 .withItalic(style.italic())
                 .withStrikethrough(style.strikethrough())
                 .withUnderlined(style.underline());
-        return fontId == null ? mcStyle : mcStyle.withFont(useEditorBold ? EDITOR_BOLD_FONT : fontId);
+        return fontId == null ? mcStyle : mcStyle.withFont(new FontDescription.Resource(useEditorBold ? EDITOR_BOLD_FONT : fontId));
     }
 }

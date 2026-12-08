@@ -7,8 +7,9 @@ import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.integration.IntegrationBootstrap;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMeIntegration;
 import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
-import io.github._1nsaneeee.mcmc.render.McmcCursor;
+import io.github._1nsaneeee.mcmc.render.ClientRecipeProbe;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
+import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
@@ -20,15 +21,15 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
-import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
@@ -43,17 +44,24 @@ public final class McmcClient {
             GuideMeIntegration.registerClient();
         }
         modEventBus.addListener(this::onClientSetup);
+        modEventBus.addListener(LocalFontPack::register);
         modEventBus.addListener(this::onRegisterReloadListeners);
         modEventBus.addListener(ItemTooltipTakeoverHandler::onRegisterTooltipFactories);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
-        NeoForge.EVENT_BUS.addListener(this::onScreenRenderPost);
-        NeoForge.EVENT_BUS.addListener(this::onScreenClosing);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherTooltipComponents);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherSkippedAttributes);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onAddAttributeTooltips);
-        NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent event) -> ExternalContent.invalidate());
+        NeoForge.EVENT_BUS.addListener((RecipesReceivedEvent event) -> {
+            ClientRecipeProbe.updateRecipes(event.getRecipeMap());
+            RecipeRenderer.clearItemCache();
+            ExternalContent.invalidate();
+        });
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggingIn);
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ExternalContent.invalidate());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            ClientRecipeProbe.clearRecipes();
+            RecipeRenderer.clearItemCache();
+            ExternalContent.invalidate();
+        });
     }
 
     private void onPlayerLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
@@ -68,27 +76,19 @@ public final class McmcClient {
                 .withStyle(style -> style
                         .withColor(ChatFormatting.GOLD)
                         .withBold(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/markup quickstart"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("markup.welcome.quickstart_hover"))));
-        MutableComponent kubejsBtn = Component.literal("[/markup kubejs]")
+                        .withClickEvent(new ClickEvent.RunCommand("/markup quickstart"))
+                        .withHoverEvent(new HoverEvent.ShowText(Component.translatable("markup.welcome.quickstart_hover"))));
+        MutableComponent kubegroovyBtn = Component.literal("[/markup kubegroovy]")
                 .withStyle(style -> style
                         .withColor(ChatFormatting.AQUA)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/markup kubejs"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("markup.welcome.kubejs_hover"))));
-        MutableComponent msg = Component.translatable("markup.welcome.hint", quickstartBtn, kubejsBtn);
+                        .withClickEvent(new ClickEvent.RunCommand("/markup kubegroovy"))
+                        .withHoverEvent(new HoverEvent.ShowText(Component.translatable("markup.welcome.kubejs_hover"))));
+        MutableComponent msg = Component.translatable("markup.welcome.hint", quickstartBtn, kubegroovyBtn);
         Minecraft.getInstance().execute(() -> {
             if (Minecraft.getInstance().player != null) {
-                Minecraft.getInstance().player.displayClientMessage(msg, false);
+                Minecraft.getInstance().player.sendSystemMessage(msg);
             }
         });
-    }
-
-    private void onScreenRenderPost(ScreenEvent.Render.Post event) {
-        McmcCursor.onScreenRenderPost();
-    }
-
-    private void onScreenClosing(ScreenEvent.Closing event) {
-        McmcCursor.reset();
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
@@ -112,8 +112,8 @@ public final class McmcClient {
         }
     }
 
-    private void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener(McmcResourceManager.INSTANCE);
+    private void onRegisterReloadListeners(AddClientReloadListenersEvent event) {
+        event.addListener(Identifier.fromNamespaceAndPath(McmcMod.MOD_ID, "resources"), McmcResourceManager.INSTANCE);
     }
 
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
@@ -128,6 +128,10 @@ public final class McmcClient {
                         }))
                         .then(Commands.literal("kubejs").executes(ctx -> {
                             openPreview("markup:kubejs");
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .then(Commands.literal("kubegroovy").executes(ctx -> {
+                            openPreview("markup:kubegroovy");
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(Commands.literal("preview").executes(ctx -> {

@@ -5,7 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -288,7 +288,7 @@ public final class BuiltinPixelIcons {
         return resolveRows(name) != null;
     }
 
-    public static boolean render(GuiGraphics graphics, String name, int x, int y, int tintArgb) {
+    public static boolean render(GuiGraphicsExtractor graphics, String name, int x, int y, int tintArgb) {
         String[] rows = resolveRows(name);
         if (rows == null) {
             return false;

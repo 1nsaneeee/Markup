@@ -1,6 +1,6 @@
 package io.github._1nsaneeee.mcmc.theme;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Map;
 
@@ -9,7 +9,7 @@ import java.util.Map;
  */
 public record DocumentTheme(
         String id,
-        ResourceLocation fontId,
+        Identifier fontId,
         int panelBg,
         int panelHighlight,
         int panelShadow,
@@ -102,7 +102,7 @@ public record DocumentTheme(
      */
     public static final DocumentTheme DARK_HOST = new DocumentTheme(
             "markup:dark_host",
-            ResourceLocation.fromNamespaceAndPath("markup", "editor"),
+            Identifier.fromNamespaceAndPath("markup", "editor"),
             0xE622242A,
             0xFF3D424D,
             0xFF111216,
