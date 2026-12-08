@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.integration.jei;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderProvider;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
+import io.github._1nsaneeee.mcmc.render.RecipeSlotGeometry;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
@@ -14,9 +15,9 @@ import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
@@ -27,24 +28,29 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * High-priority JEI recipe rendering backend.
- * Resolves any vanilla or modded recipe by ResourceLocation via JEI's IRecipeManager and renders
+ * Resolves vanilla and modded recipes by identifier via JEI's IRecipeManager and renders
  * its native IRecipeLayoutDrawable with full border bounds, synced game-tick animation, and exact scaling.
  */
 public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
     private volatile IJeiRuntime runtime;
     private final Map<String, Optional<IRecipeLayoutDrawable<?>>> layoutCache = new ConcurrentHashMap<>();
     private final Map<String, Long> lastTickedGameTime = new ConcurrentHashMap<>();
+    private final Map<IRecipeSlotDrawable, SlotGeometry> slotGeometry = new java.util.IdentityHashMap<>();
+
+    private record SlotGeometry(RecipeSlotGeometry.Bounds painted, RecipeSlotGeometry.Bounds hover) {}
 
     public void setRuntime(IJeiRuntime runtime) {
         this.runtime = runtime;
-        this.layoutCache.clear();
-        this.lastTickedGameTime.clear();
+        clearCache();
         ExternalContent.invalidate();
     }
 
     public void clearCache() {
         this.layoutCache.clear();
         this.lastTickedGameTime.clear();
+        synchronized (slotGeometry) {
+            slotGeometry.clear();
+        }
     }
 
     @Override
@@ -68,7 +74,7 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
 
     @Override
     public boolean render(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Font font,
             DocumentTheme theme,
             String recipeId,
@@ -93,15 +99,15 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
         int insetY = Math.max(0, innerRect.getY() - borderRect.getY());
         drawable.setPosition(insetX, insetY);
 
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(x, y, 0);
+            graphics.pose().translate(x, y);
             if (Math.abs(scale - 1.0f) >= 0.01f) {
-                graphics.pose().scale(scale, scale, 1.0f);
+                graphics.pose().scale(scale, scale);
             }
             drawable.drawRecipe(graphics, -10000, -10000);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
 
         // Export slot hit boxes aligned with inset + scale so tooltips & R/U/Bookmark match visually
@@ -112,16 +118,30 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
                 }
                 Optional<ItemStack> stackOpt = slot.getDisplayedIngredient(VanillaTypes.ITEM_STACK);
                 if (stackOpt.isPresent() && !stackOpt.get().isEmpty()) {
-                    Rect2i area = slotDrawable.getAreaIncludingBackground();
-                    int sx = x + Math.round((insetX + area.getX()) * scale);
-                    int sy = y + Math.round((insetY + area.getY()) * scale);
-                    int sw = Math.max(1, Math.round(area.getWidth() * scale));
-                    int sh = Math.max(1, Math.round(area.getHeight() * scale));
-                    outSlotHits.add(new RecipeRenderer.SlotHit(sx, sy, sw, sh, stackOpt.get().copy()));
+                    RecipeSlotGeometry.Bounds hit = resolvedHoverBounds(slotDrawable);
+                    if (hit != null) {
+                        var screen = hit.project(x, y, insetX, insetY, scale);
+                        outSlotHits.add(new RecipeRenderer.SlotHit(
+                                screen.x(), screen.y(), screen.width(), screen.height(), stackOpt.get().copy()));
+                    }
                 }
             }
         }
         return true;
+    }
+
+    private RecipeSlotGeometry.Bounds resolvedHoverBounds(IRecipeSlotDrawable slot) {
+        Rect2i rendered = slot.getAreaIncludingBackground();
+        var painted = new RecipeSlotGeometry.Bounds(rendered.getX(), rendered.getY(),
+                rendered.getWidth(), rendered.getHeight());
+        synchronized (slotGeometry) {
+            SlotGeometry result = slotGeometry.get(slot);
+            if (result == null || !result.painted().equals(painted)) {
+                result = new SlotGeometry(painted, RecipeSlotGeometry.find(painted, slot::isMouseOver));
+                slotGeometry.put(slot, result);
+            }
+            return result.hover();
+        }
     }
 
     private void tickOncePerGameTick(String recipeId, IRecipeLayoutDrawable<?> drawable) {
@@ -145,7 +165,7 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
     }
 
     private static Optional<IRecipeLayoutDrawable<?>> findDrawableInJei(IJeiRuntime rt, String recipeId) {
-        ResourceLocation targetId = ResourceLocation.tryParse(recipeId);
+        Identifier targetId = Identifier.tryParse(recipeId);
         if (targetId == null) {
             return Optional.empty();
         }
@@ -166,7 +186,7 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
     private static <T> Optional<IRecipeLayoutDrawable<?>> findInCategory(
             IRecipeManager manager,
             IRecipeCategory<T> category,
-            ResourceLocation targetId,
+            Identifier targetId,
             IFocusGroup emptyFocus
     ) {
         return manager.createRecipeLookup(category.getRecipeType())
@@ -177,11 +197,10 @@ public final class JeiRecipeRenderProvider implements RecipeRenderProvider {
                 .map(d -> d);
     }
 
-    private static <T> boolean matchesRecipeId(IRecipeCategory<T> category, T recipe, ResourceLocation targetId) {
-        if (recipe instanceof RecipeHolder<?> holder && targetId.equals(holder.id())) {
+    private static <T> boolean matchesRecipeId(IRecipeCategory<T> category, T recipe, Identifier targetId) {
+        if (recipe instanceof RecipeHolder<?> holder && targetId.equals(holder.id().identifier())) {
             return true;
         }
-        ResourceLocation regName = category.getRegistryName(recipe);
-        return targetId.equals(regName);
+        return targetId.equals(category.getIdentifier(recipe));
     }
 }

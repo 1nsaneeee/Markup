@@ -14,15 +14,16 @@ import mezz.jei.api.runtime.IBookmarkManager;
 import mezz.jei.api.runtime.IJeiKeyMappings;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
 
 /**
- * Optional JEI 1.21.1 integration plugin.
+ * Optional JEI integration plugin.
  * Discovered automatically by JEI when present; Core never references this class directly.
  * Provides:
  *   1. High-priority JeiRecipeRenderProvider (supports all vanilla & modded machine recipes).
@@ -30,14 +31,14 @@ import java.util.Optional;
  */
 @JeiPlugin
 public final class McmcJeiPlugin implements IModPlugin {
-    private static final ResourceLocation PLUGIN_UID = ResourceLocation.fromNamespaceAndPath(McmcMod.MOD_ID, "jei_plugin");
+    private static final Identifier PLUGIN_UID = Identifier.fromNamespaceAndPath(McmcMod.MOD_ID, "jei_plugin");
 
     private final JeiRecipeRenderProvider recipeProvider = new JeiRecipeRenderProvider();
     private final JeiItemInteractionHandler itemHandler = new JeiItemInteractionHandler();
     private boolean registered = false;
 
     @Override
-    public ResourceLocation getPluginUid() {
+    public Identifier getPluginUid() {
         return PLUGIN_UID;
     }
 
@@ -72,7 +73,7 @@ public final class McmcJeiPlugin implements IModPlugin {
             if (rt == null || stack.isEmpty()) {
                 return false;
             }
-            InputConstants.Key key = InputConstants.getKey(keyCode, scanCode);
+            InputConstants.Key key = InputConstants.getKey(new KeyEvent(keyCode, scanCode, modifiers));
             IJeiKeyMappings keys = rt.getKeyMappings();
 
             if (keys.getShowRecipe().isActiveAndMatches(key)) {
@@ -105,7 +106,7 @@ public final class McmcJeiPlugin implements IModPlugin {
         private static void showFocus(IJeiRuntime rt, ItemStack stack, RecipeIngredientRole role) {
             IFocus<ItemStack> focus = rt.getJeiHelpers().getFocusFactory()
                     .createFocus(role, VanillaTypes.ITEM_STACK, stack.copy());
-            rt.getGuiRuntime().getRecipesGui().show(focus);
+            rt.getRecipesGui().show(focus);
         }
 
         private static boolean toggleBookmark(IJeiRuntime rt, ItemStack stack) {
@@ -115,7 +116,7 @@ public final class McmcJeiPlugin implements IModPlugin {
                 return false;
             }
             ITypedIngredient<ItemStack> typed = typedOpt.get();
-            IBookmarkManager bookmarks = rt.getGuiRuntime().getBookmarkManager();
+            IBookmarkManager bookmarks = rt.getBookmarkManager();
             boolean changed;
             if (bookmarks.contains(typed)) {
                 changed = bookmarks.remove(typed);
