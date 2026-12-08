@@ -53,7 +53,7 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 # 使用 ATM11 所带的 FTB Quests、JEI 与 KubeGroovy 版本
 .\gradlew.bat runClient -PwithAll=true
 
-# 单独开启某个联动
+# 单独开启某个联动（KubeJS 与 KubeGroovy 互斥：KubeGroovy 由 KubeJS 分叉而来，自身声明与 KubeJS 不兼容，同一实例只能二选一）
 .\gradlew.bat runClient -PwithPatchouli=true -PwithGuideMe=true -PwithKubeJS=true
 ```
 

@@ -54,6 +54,14 @@ repositories {
         url = 'https://maven.latvian.dev/releases'
         content {
             includeGroup 'dev.latvian.mods'
+            includeGroup 'dev.latvian.apps'
+        }
+    }
+    maven {
+        name = 'JitPack (KubeJS runtime deps)'
+        url = 'https://jitpack.io'
+        content {
+            includeGroup 'com.github.rtyley'
         }
     }
     maven {
@@ -170,7 +178,8 @@ def withAll = resolveFlag('withAll', false) || resolveFlag('withall', false) || 
 def withFtbQuests = resolveFlag('withFtbQuests', withAll)
 def withJei = resolveFlag('withJei', withAll)
 def withKubeGroovy = resolveFlag('withKubeGroovy', withAll)
-def withKubeJS = resolveFlag('withKubeJS', withAll)
+// KubeGroovy is a KubeJS fork that declares KubeJS incompatible, so never enable both runtimes together.
+def withKubeJS = resolveFlag('withKubeJS', false)
 def withPatchouli = resolveFlag('withPatchouli', withAll)
 def withGuideMe = resolveFlag('withGuideMe', withAll)
 
