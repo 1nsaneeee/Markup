@@ -11,7 +11,7 @@ import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 
@@ -370,14 +370,14 @@ public final class McmcKubeJSBindings {
         if (stack == null || stack.isEmpty()) {
             return Map.of("bound", false, "documentFound", false);
         }
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String itemId = key == null ? "" : key.toString();
         var bindingOpt = McmcTooltipApi.resolveBinding(
                 stack,
                 itemId,
                 tag -> {
-                    ResourceLocation id = ResourceLocation.tryParse(tag);
-                    return id != null && stack.is(TagKey.create(Registries.ITEM, id));
+                    Identifier id = Identifier.tryParse(tag);
+                    return id != null && stack.is(holder -> holder.is(TagKey.create(Registries.ITEM, id)));
                 },
                 McmcResourceManager.INSTANCE.itemTooltipBindings()
         );
