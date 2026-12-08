@@ -4,7 +4,7 @@ import guideme.Guide;
 import guideme.GuidesCommon;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -13,8 +13,8 @@ import net.neoforged.neoforge.common.NeoForge;
  * Only loaded when GuideME is present.
  */
 public final class GuideMeIntegration {
-    public static final ResourceLocation DEMO_GUIDE_ID =
-            ResourceLocation.fromNamespaceAndPath(McmcMod.MOD_ID, "demo_guide");
+    public static final Identifier DEMO_GUIDE_ID =
+            Identifier.fromNamespaceAndPath(McmcMod.MOD_ID, "demo_guide");
     private static Guide demoGuide;
 
     private GuideMeIntegration() {

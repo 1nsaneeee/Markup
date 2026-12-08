@@ -11,9 +11,8 @@ import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 import java.util.Locale;
 
@@ -81,7 +80,7 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
         String trimmed = target.trim();
         if (trimmed.toLowerCase(Locale.ROOT).startsWith("guideme:")) {
             String pagePart = trimmed.substring("guideme:".length()).trim();
-            ResourceLocation pageRl = ResourceLocation.tryParse(pagePart);
+            Identifier pageRl = Identifier.tryParse(pagePart);
             if (pageRl != null) {
                 uiHost.navigateTo(PageAnchor.page(pageRl));
             }
@@ -103,11 +102,6 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
     @Override
     protected void onLayoutMoved(int deltaX, int deltaY) {
         // DocumentView uses getBounds() coordinates dynamically on each render pass.
-    }
-
-    @Override
-    public void renderBatch(RenderContext context, MultiBufferSource buffers) {
-        // Rendered in render(RenderContext) via DocumentView.renderEmbedded.
     }
 
     @Override
@@ -138,18 +132,18 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
     }
 
     @Override
-    public boolean mouseClicked(GuideUiHost screen, int x, int y, int button) {
+    public boolean mouseClicked(GuideUiHost screen, int x, int y, net.minecraft.client.input.MouseButtonInfo buttonInfo, boolean doubleClick) {
         ensureSynced(screen);
         this.lastMouseDocX = x;
         this.lastMouseDocY = y;
-        return this.view.mouseClicked(x, y, button);
+        return this.view.mouseClicked(x, y, buttonInfo.button());
     }
 
     public boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
         return this.hoveredInDoc && this.view.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    public void renderHoveredOverlay(GuiGraphics graphics, int screenWidth, int screenHeight, int screenMouseX, int screenMouseY) {
+    public void renderHoveredOverlay(GuiGraphicsExtractor graphics, int screenWidth, int screenHeight, int screenMouseX, int screenMouseY) {
         if (this.hoveredInDoc) {
             this.view.renderHoveredOverlay(graphics, screenWidth, screenHeight, screenMouseX, screenMouseY);
         }

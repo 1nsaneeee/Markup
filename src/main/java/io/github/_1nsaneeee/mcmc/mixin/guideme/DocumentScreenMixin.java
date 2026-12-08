@@ -4,7 +4,7 @@ import guideme.document.block.LytDocument;
 import guideme.internal.screen.DocumentScreen;
 import guideme.render.RenderContext;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMePageTakeover;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -32,7 +32,7 @@ public abstract class DocumentScreenMixin {
 
     @Inject(method = "renderDocumentTooltip", at = @At("TAIL"), require = 0)
     private void mcmc$onRenderDocumentTooltip(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             int mouseX,
             int mouseY,
             float partialTick,
@@ -43,14 +43,9 @@ public abstract class DocumentScreenMixin {
     }
 
     @Inject(method = "scaledMouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
-    private void mcmc$onScaledMouseClicked(
-            double x,
-            double y,
-            int button,
-            CallbackInfoReturnable<Boolean> cir
-    ) {
+    private void mcmc$onScaledMouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
         DocumentScreen self = (DocumentScreen) (Object) this;
-        if (GuideMePageTakeover.onScaledMouseClicked(self, x, y, button)) {
+        if (GuideMePageTakeover.onScaledMouseClicked(self, event.x(), event.y(), event.button())) {
             cir.setReturnValue(true);
         }
     }

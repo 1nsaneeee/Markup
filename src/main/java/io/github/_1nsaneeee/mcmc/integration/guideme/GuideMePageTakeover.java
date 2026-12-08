@@ -14,9 +14,9 @@ import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.GuideMeBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Locale;
 import java.util.Map;
@@ -65,7 +65,7 @@ public final class GuideMePageTakeover {
         if (!(screen instanceof GuideScreen guideScreen)) {
             return false;
         }
-        ResourceLocation pageId = guideScreen.getCurrentPageId();
+        Identifier pageId = guideScreen.getCurrentPageId();
         if (pageId == null) {
             return false;
         }
@@ -117,7 +117,7 @@ public final class GuideMePageTakeover {
     public static void onRenderDocumentTooltip(
             DocumentScreen screen,
             LytDocument document,
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             int mouseX,
             int mouseY
     ) {
@@ -194,7 +194,7 @@ public final class GuideMePageTakeover {
 
     private static void renderEmbeddedOverlays(
             LytNode node,
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             int screenWidth,
             int screenHeight,
             int mouseX,
@@ -251,7 +251,7 @@ public final class GuideMePageTakeover {
         String trimmed = target.trim();
         if (trimmed.toLowerCase(Locale.ROOT).startsWith("guideme:")) {
             String pagePart = trimmed.substring("guideme:".length()).trim();
-            ResourceLocation pageRl = ResourceLocation.tryParse(pagePart);
+            Identifier pageRl = Identifier.tryParse(pagePart);
             if (pageRl != null) {
                 guideScreen.navigateTo(PageAnchor.page(pageRl));
             }
