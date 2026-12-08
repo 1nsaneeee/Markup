@@ -18,6 +18,12 @@ sourceSets.main.resources {
     exclude('src/generated/**/.cache')
 }
 
+sourceSets.main.java {
+    // EMI publishes no Minecraft 26.1.x build yet (its newest artifact targets 1.21.1),
+    // so the EMI adapter stays in-tree but out of the compiled source set until upstream ports.
+    exclude 'io/github/_1nsaneeee/mcmc/integration/emi/**'
+}
+
 repositories {
     mavenLocal()
     mavenCentral()
@@ -36,34 +42,28 @@ repositories {
         }
     }
     maven {
-        name = 'BlameJared Maven (JEI & Patchouli)'
+        name = 'BlameJared Maven (JEI, Patchouli)'
         url = 'https://maven.blamejared.com'
         content {
             includeGroup 'mezz.jei'
-            includeGroup 'net.mezzdev.config'
             includeGroup 'vazkii.patchouli'
         }
     }
     maven {
-        name = 'TerraformersMC Maven'
-        url = 'https://maven.terraformersmc.com/'
-        content {
-            includeGroup 'dev.emi'
-        }
-    }
-    maven {
-        name = 'Latvian Maven (KubeJS & Rhino)'
+        name = 'Latvian Maven (KubeJS)'
         url = 'https://maven.latvian.dev/releases'
         content {
             includeGroup 'dev.latvian.mods'
-            includeGroup 'dev.latvian.apps'
         }
     }
     maven {
-        name = 'JitPack (KubeJS transitive)'
-        url = 'https://jitpack.io'
+        name = 'CurseMaven (pack releases)'
+        url = 'https://cursemaven.com'
         content {
-            includeGroup 'com.github.rtyley'
+            includeModule 'curse.maven', 'kubegroovy-1745965'
+            includeModule 'curse.maven', 'better-advanced-tooltips-1637623'
+            includeModule 'curse.maven', 'jei-238222'
+            includeModule 'curse.maven', 'mezzconfig-1689768'
         }
     }
 }
@@ -78,7 +78,7 @@ tasks.named('jar', Jar).configure {
     }
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 def localProxyProps = new Properties()
 def localProxyFile = file('local.properties')
@@ -101,11 +101,6 @@ if (hasLocalProxy) {
 neoForge {
     version = project.neo_version
 
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
-
     addModdingDependenciesTo sourceSets.test
 
     runs {
@@ -126,7 +121,7 @@ neoForge {
         }
 
         data {
-            data()
+            type = 'serverData'
             programArguments.addAll(
                     '--mod', project.mod_id,
                     '--all',
@@ -152,6 +147,11 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+
+    unitTest {
+        testedMod = mods.getByName(project.mod_id)
+        enable()
+    }
 }
 
 configurations {
@@ -169,78 +169,89 @@ def resolveFlag = { String name, boolean fallback ->
 def withAll = resolveFlag('withAll', false) || resolveFlag('withall', false) || resolveFlag('wthall', false)
 def withFtbQuests = resolveFlag('withFtbQuests', withAll)
 def withJei = resolveFlag('withJei', withAll)
-def withEmi = resolveFlag('withEmi', withAll)
+def withKubeGroovy = resolveFlag('withKubeGroovy', withAll)
+def withKubeJS = resolveFlag('withKubeJS', withAll)
 def withPatchouli = resolveFlag('withPatchouli', withAll)
 def withGuideMe = resolveFlag('withGuideMe', withAll)
-def withKubejs = resolveFlag('withKubejs', withAll)
 
 dependencies {
     // Core Markdown parser (bundled via Jar-in-Jar so Core works standalone)
     implementation "org.commonmark:commonmark:${commonmark_version}"
     jarJar "org.commonmark:commonmark:${commonmark_version}"
-    additionalRuntimeClasspath "org.commonmark:commonmark:${commonmark_version}"
 
     implementation "org.commonmark:commonmark-ext-gfm-tables:${commonmark_version}"
     jarJar "org.commonmark:commonmark-ext-gfm-tables:${commonmark_version}"
-    additionalRuntimeClasspath "org.commonmark:commonmark-ext-gfm-tables:${commonmark_version}"
 
     implementation "org.commonmark:commonmark-ext-gfm-strikethrough:${commonmark_version}"
     jarJar "org.commonmark:commonmark-ext-gfm-strikethrough:${commonmark_version}"
-    additionalRuntimeClasspath "org.commonmark:commonmark-ext-gfm-strikethrough:${commonmark_version}"
 
     // Optional FTB Quests host integration (compileOnly by default; Core must run without it)
-    compileOnly "dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}"
-    compileOnly "dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}"
-    compileOnly "dev.ftb.mods:ftb-teams-neoforge:${ftb_teams_version}"
-    compileOnly "dev.architectury:architectury-neoforge:${architectury_version}"
-
-    if (withFtbQuests) {
-        localRuntime "dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}"
-        localRuntime "dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}"
-        localRuntime "dev.ftb.mods:ftb-teams-neoforge:${ftb_teams_version}"
-        localRuntime "dev.architectury:architectury-neoforge:${architectury_version}"
+    [
+        "dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}",
+        "dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}",
+        "dev.ftb.mods:ftb-teams-neoforge:${ftb_teams_version}",
+        "dev.architectury:architectury-neoforge:${architectury_version}",
+    ].each { coordinate ->
+        // Use the shipped mod jars; FTB also publishes common artifacts for cross-loader projects.
+        compileOnly(coordinate) { transitive = false }
+        if (withFtbQuests) {
+            localRuntime(coordinate) { transitive = false }
+        }
     }
 
     // Optional JEI integration (compileOnly by default; enable runtime via -PwithJei=true)
     compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     if (withJei) {
-        localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+        localRuntime "curse.maven:jei-238222:${jei_curse_file}"
+        localRuntime "curse.maven:mezzconfig-1689768:${mezzconfig_curse_file}"
     }
 
-    // Optional EMI integration (compileOnly by default; enable runtime via -PwithEmi=true)
-    compileOnly "dev.emi:emi-neoforge:${emi_version}"
-    if (withEmi) {
-        localRuntime "dev.emi:emi-neoforge:${emi_version}"
+    // Use the same published KubeGroovy JAR as ATM11.
+    compileOnly "curse.maven:kubegroovy-1745965:${kubegroovy_curse_file}"
+    if (withKubeGroovy) {
+        localRuntime "curse.maven:kubegroovy-1745965:${kubegroovy_curse_file}"
+        // This KubeGroovy build links BATIcons while registering its client content.
+        localRuntime "curse.maven:better-advanced-tooltips-1637623:${better_advanced_tooltips_curse_file}"
     }
 
-    // Optional Patchouli host integration (compileOnly by default; enable runtime via -PwithPatchouli=true)
-    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
+    // Optional Patchouli book host (the 26.1 line publishes as patchouli-neoforge)
+    compileOnly "vazkii.patchouli:patchouli-neoforge:${patchouli_version}"
     if (withPatchouli) {
-        localRuntime "vazkii.patchouli:Patchouli:${patchouli_version}"
+        localRuntime "vazkii.patchouli:patchouli-neoforge:${patchouli_version}"
     }
 
-    // Optional GuideME host integration (compileOnly by default; enable runtime via -PwithGuideMe=true)
+    // Optional GuideME guide host (published to Maven Central by Applied Energistics)
     compileOnly "org.appliedenergistics:guideme:${guideme_version}"
     if (withGuideMe) {
         localRuntime "org.appliedenergistics:guideme:${guideme_version}"
     }
 
-    // Optional KubeJS integration (compileOnly by default; enable runtime via -PwithKubejs=true)
+    // Optional KubeJS scripting host
     compileOnly "dev.latvian.mods:kubejs-neoforge:${kubejs_version}"
-    if (withKubejs) {
+    if (withKubeJS) {
         localRuntime "dev.latvian.mods:kubejs-neoforge:${kubejs_version}"
     }
 
     // Unit testing
     testImplementation 'com.google.code.gson:gson:2.10.1'
-    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()
+}
+
+tasks.named('processTestResources', ProcessResources).configure {
+    from('examples/schema/components.json') {
+        into 'schema'
+    }
+    from('examples/atm11/config/markup') {
+        include 'bindings/ftbquests.json', 'documents/*.md'
+        into 'atm11'
+    }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
@@ -254,6 +265,12 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             mod_license            : mod_license,
             mod_version            : mod_version,
             mod_authors            : mod_authors,
+            ftb_quests_version     : ftb_quests_version,
+            jei_version            : jei_version,
+            kubegroovy_version     : kubegroovy_version,
+            patchouli_version      : patchouli_version,
+            guideme_version        : guideme_version,
+            kubejs_version         : kubejs_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

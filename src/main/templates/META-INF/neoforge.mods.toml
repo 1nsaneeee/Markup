@@ -19,7 +19,7 @@ config="${mod_id}.mixins.json"
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"
-    versionRange="[${neo_version},)"
+    versionRange="[${neo_version}]"
     ordering="NONE"
     side="BOTH"
 
@@ -33,13 +33,41 @@ config="${mod_id}.mixins.json"
 [[dependencies.${mod_id}]]
     modId="ftbquests"
     type="optional"
-    versionRange="[2101.1.0,)"
+    versionRange="[${ftb_quests_version},)"
     ordering="AFTER"
     side="CLIENT"
 
 [[dependencies.${mod_id}]]
     modId="jei"
     type="optional"
-    versionRange="[19.0.0,)"
+    versionRange="[${jei_version},)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="kubegroovy"
+    type="optional"
+    versionRange="[${kubegroovy_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="kubejs"
+    type="optional"
+    versionRange="[${kubejs_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="patchouli"
+    type="optional"
+    versionRange="[${patchouli_version},)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="guideme"
+    type="optional"
+    versionRange="[${guideme_version},)"
     ordering="AFTER"
     side="CLIENT"
