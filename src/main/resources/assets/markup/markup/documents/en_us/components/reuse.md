@@ -1,4 +1,4 @@
-[← Component gallery](markup:components) · [Register resources with KubeJS](markup:kubejs/resources)
+[← Component gallery](markup:components) · [KubeGroovy guide](markup:kubegroovy)
 
 # Themes, Variables, and Reuse
 

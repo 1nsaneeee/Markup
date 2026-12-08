@@ -7,7 +7,7 @@
 
 阅读时可在底部点 **主题**，切到 `markup:dark_host` 使用内置字体。
 
-[组件演示](markup:components) · [任务书与手册绑定](markup:hosts) · [KubeJS 接口](markup:kubejs)
+[组件演示](markup:components) · [任务书绑定](markup:hosts) · [KubeGroovy 指南](markup:kubegroovy)
 </Column>
 </Row>
 
@@ -63,7 +63,7 @@
 
 - [组件演示](markup:components)：看效果、复制源码。
 - [宿主绑定](markup:hosts)：把攻略放进任务书或手册。
-- [KubeJS](markup:kubejs)：绑定指定物品、变量和点击动作。
+- [KubeGroovy](markup:kubegroovy)：绑定指定物品、变量和点击动作。
 
 ## 排错速查
 

@@ -5,7 +5,7 @@
 
 Choose a topic to try the live examples, then use **Copy** on a code block to take the source.
 
-[← QuickStart](markup:quickstart) · [KubeJS API](markup:kubejs)
+[← QuickStart](markup:quickstart) · [KubeGroovy guide](markup:kubegroovy)
 </Column>
 </Row>
 

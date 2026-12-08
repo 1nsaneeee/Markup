@@ -2,6 +2,7 @@
   "markup.modifier.of_base": "基础值",
   "markup.modifier.of_total": "总值",
   "markup.tooltip.shift_hint": "按住 Shift 查看详情",
+  "markup.recipe.unavailable": "配方不可用：%s",
   "markup.tooltip.too_large": "此预览超出屏幕可用空间。",
   "markup.preview.theme": "主题：%s",
   "markup.author.missing": "找不到 Markup 文档：%s",
@@ -26,9 +27,9 @@
   "markup.token.heat.tooltip": "机器运行时的核心温度上限。",
   "markup.token.danger": "危险",
   "markup.token.danger.tooltip": "涉及过载或爆炸的高危操作提示。",
-  "markup.welcome.hint": "[Markup] 输入或点击 %s 查看入门文档，或 %s 查看 KubeJS 接口。",
+  "markup.welcome.hint": "[Markup] 输入或点击 %s 查看入门文档，或 %s 查看 KubeGroovy 指南。",
   "markup.welcome.quickstart_hover": "点击打开快速上手，编写第一份文档与提示卡",
-  "markup.welcome.kubejs_hover": "点击打开内置 KubeJS 2101 接口文档",
+  "markup.welcome.kubejs_hover": "点击打开内置 KubeGroovy 指南",
   "markup.token.material": "材料",
   "markup.token.material.tooltip": "整合包 globals.json 中配置的静态材料数值。"
 }

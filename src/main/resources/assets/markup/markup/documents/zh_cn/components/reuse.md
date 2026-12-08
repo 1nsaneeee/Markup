@@ -1,4 +1,4 @@
-[← 组件目录](markup:components) · [用 KubeJS 注册组件资源](markup:kubejs/resources)
+[← 组件目录](markup:components) · [KubeGroovy 指南](markup:kubegroovy)
 
 # 主题、变量与复用
 

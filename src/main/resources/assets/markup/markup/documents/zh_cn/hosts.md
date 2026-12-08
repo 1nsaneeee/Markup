@@ -1,4 +1,4 @@
-[← 快速上手](markup:quickstart) · [用 KubeJS 绑定宿主](markup:kubejs/interaction)
+[← 快速上手](markup:quickstart) · [KubeGroovy 指南](markup:kubegroovy)
 
 # 绑定任务书与手册
 
@@ -26,7 +26,7 @@
 
 使用 JSON 时，已有的 `#!markup` 首行会优先于配置。保存后按 **F3+T**，重新打开任务验证。
 
-## Patchouli：绑定一个条目的指定页
+## Patchouli：绑定一个条目的指定页（仅 1.21.1）
 
 新建 `config/markup/bindings/patchouli.json`。键的格式是 `条目ID#页索引`。例如，在命名空间为 `my_pack` 的书里，`entries/machines/furnace.json` 对应条目 `my_pack:machines/furnace`，`#0` 是第一页，`#1` 是第二页。
 
@@ -40,7 +40,7 @@
 
 把示例键换成你的条目与页码索引，保存后按 **F3+T**，再打开书里的这一页。**成功标志：** 这一页显示「熔炉入门」，同条目的其他页仍按原样显示。
 
-## GuideME：绑定整页
+## GuideME：绑定整页（仅 1.21.1）
 
 新建 `config/markup/bindings/guideme.json`。键是 GuideME 的页面 ID：资源命名空间加上**相对于该手册页面根目录**的文件路径。例如 `my_pack` 命名空间下，手册里的 `machines/furnace.md` 写成 `my_pack:machines/furnace.md`。
 

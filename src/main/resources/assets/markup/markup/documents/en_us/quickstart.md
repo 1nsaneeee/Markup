@@ -7,7 +7,7 @@ Write a guide, then add an item tooltip card.
 
 Click **Theme** at the bottom and select `markup:dark_host` for the bundled reading font.
 
-[Component gallery](markup:components) · [Quest and book bindings](markup:hosts) · [KubeJS API](markup:kubejs)
+[Component gallery](markup:components) · [Quest bindings](markup:hosts) · [KubeGroovy guide](markup:kubegroovy)
 </Column>
 </Row>
 
@@ -63,7 +63,7 @@ Press **F3+T** and hover over a furnace in your inventory. The smelting tip shou
 
 - [Component gallery](markup:components): try a preview and copy its source.
 - [Host bindings](markup:hosts): put the guide in a quest or book.
-- [KubeJS](markup:kubejs): bind specific items, variables, and click actions.
+- [KubeGroovy](markup:kubegroovy): bind specific items, variables, and click actions.
 
 ## Troubleshooting
 

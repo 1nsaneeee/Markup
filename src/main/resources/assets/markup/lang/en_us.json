@@ -3,6 +3,7 @@
   "markup.modifier.of_total": "of total",
   "screen.markup.probe.title": "Markup - Preview",
   "markup.tooltip.shift_hint": "Hold Shift to see details",
+  "markup.recipe.unavailable": "Recipe unavailable: %s",
   "markup.tooltip.too_large": "This preview does not fit on the screen.",
   "markup.preview.theme": "Theme: %s",
   "markup.author.missing": "Markup document not found: %s",
@@ -26,9 +27,9 @@
   "markup.token.heat.tooltip": "Operating temperature threshold of the machine.",
   "markup.token.danger": "Danger",
   "markup.token.danger.tooltip": "Critical safety hazard requiring player attention.",
-  "markup.welcome.hint": "[Markup] Run or click %s for the QuickStart guide, or %s for the KubeJS API reference.",
+  "markup.welcome.hint": "[Markup] Run or click %s for the QuickStart guide, or %s for the KubeGroovy guide.",
   "markup.welcome.quickstart_hover": "Open QuickStart to write your first document and tooltip card",
-  "markup.welcome.kubejs_hover": "Click to open the built-in KubeJS 2101 API reference",
+  "markup.welcome.kubejs_hover": "Click to open the built-in KubeGroovy guide",
   "markup.token.material": "Material",
   "markup.token.material.tooltip": "Static pack-configured material count."
 }

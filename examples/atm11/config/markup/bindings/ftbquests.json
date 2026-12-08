@@ -1,0 +1,9 @@
+{
+  "quests": {
+    "68B0B3DAF1145191": {
+      "resource": "local:ae2_charging",
+      "theme": "markup:dark_host",
+      "width": 280
+    }
+  }
+}

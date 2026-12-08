@@ -1,4 +1,4 @@
-[← QuickStart](markup:quickstart) · [Bind hosts with KubeJS](markup:kubejs/interaction)
+[← QuickStart](markup:quickstart) · [KubeGroovy guide](markup:kubegroovy)
 
 # Quest and Book Bindings
 
@@ -26,7 +26,7 @@ To keep the binding in config instead, use **复制 ID** (Copy ID) in the same p
 
 An existing `#!markup` header takes precedence over this JSON. Save the config, press **F3+T**, and reopen the quest to check it.
 
-## Patchouli: Bind a Specific Page of an Entry
+## Patchouli: Bind a Specific Page of an Entry (1.21.1 only)
 
 Create `config/markup/bindings/patchouli.json`. The key is `entryId#pageIndex`. For example, `entries/machines/furnace.json` in a book under the `my_pack` namespace has the entry ID `my_pack:machines/furnace`. `#0` is the first page and `#1` is the second.
 
@@ -40,7 +40,7 @@ Create `config/markup/bindings/patchouli.json`. The key is `entryId#pageIndex`. 
 
 Replace the sample key with your entry and page index. Save, press **F3+T**, and open that page of the book. **What you should see:** That page shows “Your First Furnace,” and the other pages in the entry stay as they were.
 
-## GuideME: Bind a Whole Page
+## GuideME: Bind a Whole Page (1.21.1 only)
 
 Create `config/markup/bindings/guideme.json`. Use the GuideME page ID: the resource namespace plus the file path **relative to the guide's page folder**. For example, `machines/furnace.md` in that folder under the `my_pack` namespace is `my_pack:machines/furnace.md`.
 

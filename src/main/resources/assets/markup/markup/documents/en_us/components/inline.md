@@ -35,7 +35,7 @@ Inline numeric metric with optional icon, color, unit, and formatting. Attribute
 <Stat icon="energy" color="energy" bold="true" value="24000" unit="FE/t" /> <Stat icon="energy" color="#FFD166" value="0.35" format="percent" /> <Stat icon="time" color="#6BC5FF" value="1.6" unit="s" />
 
 ### `<Item>` Item Sprites
-Renders real Minecraft items. Attributes: `id`, `count`, `slot="true"` (slot frame), `scale`, `components` (MC 1.21.1 Data Components like damage & enchantments), `tooltip="item"` (hover for item tooltip + JEI/EMI `R`/`U`).
+Renders real Minecraft items. Attributes: `id`, `count`, `slot="true"` (slot frame), `scale`, `components` (item data components such as damage and enchantments), `tooltip="item"` (hover for item tooltip and JEI `R`/`U`).
 - In item tooltip documents, `<Item self="true" />` automatically renders **whichever item the cursor is hovering** (with glint and durability) without hardcoding an `id`.
 
 ```xml
@@ -91,7 +91,7 @@ Hover over the first two examples to compare a vanilla item tooltip and a rich p
 <Image src="markup:textures/gui/markup_icon.png" width="32" />
 
 ### `<Recipe>` Native Recipes
-Embed a recipe by its **recipe ID**, then hover over its slots to inspect the items. Markup alone displays crafting and furnace smelting recipes. The JEI and EMI integrations can display additional recipe types.
+Embed a recipe by its **recipe ID**, then hover over its slots to inspect the items. JEI can display additional recipe types, such as machine recipes. Without JEI, previews require the server to sync the recipe through NeoForge. Use `<Fallback>` when a recipe may be unavailable.
 
 ```xml
 <Recipe id="minecraft:furnace" scale="1.0" />

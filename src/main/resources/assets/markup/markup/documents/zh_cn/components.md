@@ -5,7 +5,7 @@
 
 按用途打开演示。每页都有实时预览，点代码块右上角的 **Copy** 可复制写法。
 
-[← 快速上手](markup:quickstart) · [KubeJS 接口](markup:kubejs)
+[← 快速上手](markup:quickstart) · [KubeGroovy 指南](markup:kubegroovy)
 </Column>
 </Row>
 

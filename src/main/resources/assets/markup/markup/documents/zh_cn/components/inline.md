@@ -35,7 +35,7 @@
 <Stat icon="energy" color="energy" bold="true" value="24000" unit="FE/t" /> <Stat icon="energy" color="#FFD166" value="0.35" format="percent" /> <Stat icon="time" color="#6BC5FF" value="1.6" unit="s" />
 
 ### `<Item>` 物品图标
-渲染游戏内真实物品。常用属性：`id`、`count`、`slot="true"`（显示槽框）、`scale`、`components`（MC 1.21.1 Data Components，如耐久和附魔光效）、`tooltip="item"`（悬停显示物品提示框，装 JEI/EMI 支持按 `R`/`U` 查配方）。
+渲染游戏内真实物品。常用属性：`id`、`count`、`slot="true"`（显示槽框）、`scale`、`components`（物品数据组件，如耐久和附魔光效）、`tooltip="item"`（悬停显示物品提示框，装 JEI 后可按 `R`/`U` 查配方）。
 - 当文档绑到物品悬浮提示框（Tooltip）时，写 `<Item self="true" />` 会自动渲染**鼠标当前指着的物品自身**（带附魔与耐久），无需写死 `id`。
 
 ```xml
@@ -91,7 +91,7 @@
 <Image src="markup:textures/gui/markup_icon.png" width="32" />
 
 ### `<Recipe>` 合成配方
-按**配方 ID**嵌入配方，悬停槽位可查看物品。仅安装 Markup 时可展示工作台和普通熔炉配方；JEI / EMI 联动可以扩展可展示的配方类型。
+按**配方 ID**嵌入配方，悬停槽位可查看物品。JEI 联动可以扩展可展示的配方类型，例如机器配方。未安装 JEI 时，需要服务器通过 NeoForge 同步配方。若配方可能不可用，可添加 `<Fallback>`。
 
 ```xml
 <Recipe id="minecraft:furnace" scale="1.0" />
