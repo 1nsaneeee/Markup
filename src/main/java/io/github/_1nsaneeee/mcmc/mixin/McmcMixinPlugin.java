@@ -1,7 +1,6 @@
 package io.github._1nsaneeee.mcmc.mixin;
 
-import net.neoforged.fml.loading.LoadingModList;
-import net.neoforged.fml.loading.moddiscovery.ModFileInfo;
+import net.neoforged.fml.loading.FMLLoader;
 import org.objectweb.asm.tree.ClassNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,23 +25,26 @@ public final class McmcMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
-        LoadingModList modList = LoadingModList.get();
-        this.ftbQuestsPresent = detectHost(modList, FTB_QUESTS_MOD_ID);
-        this.patchouliPresent = detectHost(modList, PATCHOULI_MOD_ID);
-        this.guideMePresent = detectHost(modList, GUIDEME_MOD_ID);
-    }
+        var loader = FMLLoader.getCurrentOrNull();
+        var modList = loader == null ? null : loader.getLoadingModList();
 
-    private static boolean detectHost(LoadingModList modList, String modId) {
-        if (modList == null) {
-            return false;
+        var ftbQuests = modList == null ? null : modList.getModFileById(FTB_QUESTS_MOD_ID);
+        this.ftbQuestsPresent = ftbQuests != null;
+        if (ftbQuests != null) {
+            LOGGER.info("Detected optional host mod '{}' (version={}); enabling conditional mixins.", FTB_QUESTS_MOD_ID, ftbQuests.versionString());
         }
-        ModFileInfo info = modList.getModFileById(modId);
-        if (info == null) {
-            return false;
+
+        var patchouli = modList == null ? null : modList.getModFileById(PATCHOULI_MOD_ID);
+        this.patchouliPresent = patchouli != null;
+        if (patchouli != null) {
+            LOGGER.info("Detected optional host mod '{}' (version={}); enabling conditional mixins.", PATCHOULI_MOD_ID, patchouli.versionString());
         }
-        String version = info.versionString();
-        LOGGER.info("Detected optional host mod '{}' (version={}); enabling conditional mixins.", modId, version);
-        return true;
+
+        var guideMe = modList == null ? null : modList.getModFileById(GUIDEME_MOD_ID);
+        this.guideMePresent = guideMe != null;
+        if (guideMe != null) {
+            LOGGER.info("Detected optional host mod '{}' (version={}); enabling conditional mixins.", GUIDEME_MOD_ID, guideMe.versionString());
+        }
     }
 
     @Override

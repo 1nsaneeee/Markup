@@ -1,11 +1,11 @@
 package io.github._1nsaneeee.mcmc.mixin.ftbquests;
 
+import dev.ftb.mods.ftblibrary.client.gui.theme.Theme;
+import dev.ftb.mods.ftblibrary.client.gui.widget.BlankPanel;
+import dev.ftb.mods.ftblibrary.client.gui.widget.Panel;
+import dev.ftb.mods.ftblibrary.client.gui.widget.SimpleButton;
+import dev.ftb.mods.ftblibrary.client.gui.widget.VerticalSpaceWidget;
 import dev.ftb.mods.ftblibrary.icon.Icons;
-import dev.ftb.mods.ftblibrary.ui.BlankPanel;
-import dev.ftb.mods.ftblibrary.ui.Panel;
-import dev.ftb.mods.ftblibrary.ui.SimpleButton;
-import dev.ftb.mods.ftblibrary.ui.Theme;
-import dev.ftb.mods.ftblibrary.ui.VerticalSpaceWidget;
 import dev.ftb.mods.ftbquests.client.gui.quests.ViewQuestPanel;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.util.TextUtils;
@@ -16,17 +16,20 @@ import io.github._1nsaneeee.mcmc.integration.ftbquests.SelectMcmcDocumentScreen;
 import io.github._1nsaneeee.mcmc.resource.FtbQuestsBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -48,8 +51,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
     private BlankPanel panelText;
 
     @Shadow
-    private void syncQuestToServer() {
-    }
+    @Final
+    private List<?> pageIndices;
 
     @Unique
     private FtbQuestsDocumentWidget mcmc$activeWidget;
@@ -84,7 +87,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
     @Redirect(
             method = "addWidgets()V",
             at = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/quest/Quest;getMinWidth()I"),
-            require = 0
+            require = 2
     )
     private int mcmc$adaptQuestPanelWidth(Quest targetQuest) {
         int original = targetQuest.getMinWidth();
@@ -100,9 +103,14 @@ public abstract class ViewQuestPanelMixin extends Panel {
         return Math.min(requested, maxSafeWidth);
     }
 
-    @Inject(method = "addWidgets()V", at = @At("TAIL"), require = 0)
-    private void mcmc$addEditModeDocumentPickerButton(CallbackInfo ci) {
+    @Inject(method = "addWidgets()V", at = @At("HEAD"))
+    private void mcmc$resetDocumentWidget(CallbackInfo ci) {
+        this.mcmc$activeWidget = null;
         this.mcmc$generation = McmcResourceManager.INSTANCE.reloadGeneration();
+    }
+
+    @Inject(method = "addWidgets()V", at = @At("TAIL"))
+    private void mcmc$addEditModeDocumentPickerButton(CallbackInfo ci) {
         if (this.quest == null || this.quest.getQuestFile() == null || !this.quest.getQuestFile().canEdit()) {
             return;
         }
@@ -120,8 +128,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
                             this.quest.getTitle().getString(),
                             currentHeader.orElse(null),
                             newLines -> {
+                                // FTB synchronizes the translated description in this setter.
                                 this.quest.setRawDescription(newLines);
-                                this.syncQuestToServer();
                                 this.refreshWidgets();
                             }
                     ));
@@ -132,28 +140,51 @@ public abstract class ViewQuestPanelMixin extends Panel {
         this.add(pickerBtn);
     }
 
-    @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(
+            method = "addWidgets()V",
+            slice = @Slice(
+                    from = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/client/gui/quests/ViewQuestPanel;buildPageIndices()V"),
+                    to = @At(value = "INVOKE", target = "Ldev/ftb/mods/ftbquests/client/gui/quests/ViewQuestPanel;addDescriptionText(ZLnet/minecraft/network/chat/Component;)V")
+            ),
+            at = @At(value = "INVOKE", target = "Ljava/util/List;isEmpty()Z")
+    )
+    private void mcmc$addDocumentWithoutNativeDescription(CallbackInfo ci) {
+        // FTB checks description visibility before this point but skips addDescriptionText when there are no pages.
+        if (this.pageIndices.isEmpty()) {
+            mcmc$addDocumentDescription(this.quest.getSubtitle());
+        }
+    }
+
+    @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true)
     private void mcmc$injectDocumentDescription(boolean canEdit, Component subtitle, CallbackInfo ci) {
-        this.mcmc$activeWidget = null;
+        if (mcmc$addDocumentDescription(subtitle)) {
+            ci.cancel();
+        }
+    }
+
+    @Unique
+    private boolean mcmc$addDocumentDescription(Component subtitle) {
         if (this.quest == null || this.panelText == null) {
-            return;
+            return false;
         }
         Optional<FtbQuestsHeaderParser.ParsedHeader> headerOpt = mcmc$resolveQuestDocument(this.quest);
         if (headerOpt.isEmpty()) {
-            return;
+            return false;
         }
 
         try {
-            FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(this.panelText, this.quest, headerOpt.get());
+            FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(
+                    this.panelText, this.quest, headerOpt.get(), this::mcmc$isBlockedByModal
+            );
             if (!widget.hasContent()) {
-                return;
+                return false;
             }
             if (!TextUtils.isComponentEmpty(subtitle)) {
                 this.panelText.add(new VerticalSpaceWidget(this.panelText, 7));
             }
             this.panelText.add(widget);
             this.mcmc$activeWidget = widget;
-            ci.cancel();
+            return true;
         } catch (Throwable t) {
             this.mcmc$activeWidget = null;
             McmcMod.LOGGER.error(
@@ -161,15 +192,15 @@ public abstract class ViewQuestPanelMixin extends Panel {
                     this.quest.getCodeString(),
                     t
             );
+            return false;
         }
     }
 
     @Inject(
-            method = "draw(Lnet/minecraft/client/gui/GuiGraphics;Ldev/ftb/mods/ftblibrary/ui/Theme;IIII)V",
-            at = @At("HEAD"),
-            require = 0
+            method = "draw(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Ldev/ftb/mods/ftblibrary/client/gui/theme/Theme;IIII)V",
+            at = @At("HEAD")
     )
-    private void mcmc$refreshOnResourceReload(GuiGraphics graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
+    private void mcmc$refreshOnResourceReload(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
         int generation = McmcResourceManager.INSTANCE.reloadGeneration();
         if (this.quest != null && this.panelText != null && this.mcmc$generation != generation) {
             this.mcmc$generation = generation;
@@ -179,13 +210,19 @@ public abstract class ViewQuestPanelMixin extends Panel {
         }
     }
 
+    @Unique
+    private boolean mcmc$isBlockedByModal() {
+        var gui = getGui();
+        // The quest is a modal itself; only a different panel above it blocks interaction.
+        return gui.anyModalPanelOpen() && ((BaseScreenAccessor) gui).mcmc$getTopInputPanel() != this;
+    }
+
     @Inject(
-            method = "draw(Lnet/minecraft/client/gui/GuiGraphics;Ldev/ftb/mods/ftblibrary/ui/Theme;IIII)V",
-            at = @At("TAIL"),
-            require = 0
+            method = "draw(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Ldev/ftb/mods/ftblibrary/client/gui/theme/Theme;IIII)V",
+            at = @At("TAIL")
     )
-    private void mcmc$renderForegroundOverlay(GuiGraphics graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
-        if (this.mcmc$activeWidget != null && this.mcmc$activeWidget.shouldDraw()) {
+    private void mcmc$renderForegroundOverlay(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
+        if (this.mcmc$activeWidget != null && this.mcmc$activeWidget.shouldDraw() && !mcmc$isBlockedByModal()) {
             this.mcmc$activeWidget.renderOverlay(graphics);
         }
     }

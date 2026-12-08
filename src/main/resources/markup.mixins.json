@@ -2,9 +2,10 @@
   "required": true,
   "minVersion": "0.8",
   "package": "io.github._1nsaneeee.mcmc.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "plugin": "io.github._1nsaneeee.mcmc.mixin.McmcMixinPlugin",
   "client": [
+    "ftbquests.BaseScreenAccessor",
     "ftbquests.ViewQuestPanelMixin",
     "patchouli.GuiBookEntryMixin",
     "patchouli.GuiBookMixin",

@@ -1,11 +1,11 @@
 package io.github._1nsaneeee.mcmc.integration.ftbquests;
 
-import dev.ftb.mods.ftblibrary.ui.Panel;
-import dev.ftb.mods.ftblibrary.ui.Theme;
-import dev.ftb.mods.ftblibrary.ui.Widget;
-import dev.ftb.mods.ftblibrary.ui.WidgetLayout;
-import dev.ftb.mods.ftblibrary.ui.input.Key;
-import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
+import dev.ftb.mods.ftblibrary.client.gui.input.Key;
+import dev.ftb.mods.ftblibrary.client.gui.input.MouseButton;
+import dev.ftb.mods.ftblibrary.client.gui.layout.WidgetLayout;
+import dev.ftb.mods.ftblibrary.client.gui.theme.Theme;
+import dev.ftb.mods.ftblibrary.client.gui.widget.Panel;
+import dev.ftb.mods.ftblibrary.client.gui.widget.Widget;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -15,11 +15,13 @@ import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
 
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.BooleanSupplier;
 
 /**
  * Production FTB Quests host Widget embedding DocumentView directly inside ViewQuestPanel.panelText.
@@ -33,15 +35,19 @@ public final class FtbQuestsDocumentWidget extends Widget {
     private final DocumentView documentView = new DocumentView();
     private final Quest quest;
     private final FtbQuestsHeaderParser.ParsedHeader initialHeader;
+    private final BooleanSupplier isBlockedByModal;
     private String activeResourceId;
     private int loadedGeneration = -1;
     private boolean lastCompleted = false;
     private int lastProgress = -1;
 
-    public FtbQuestsDocumentWidget(Panel panel, Quest quest, FtbQuestsHeaderParser.ParsedHeader header) {
+    public FtbQuestsDocumentWidget(
+            Panel panel, Quest quest, FtbQuestsHeaderParser.ParsedHeader header, BooleanSupplier isBlockedByModal
+    ) {
         super(panel);
         this.quest = quest;
         this.initialHeader = header;
+        this.isBlockedByModal = isBlockedByModal;
         this.activeResourceId = header.isExternalResource() ? header.resourceId() : null;
 
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
@@ -146,8 +152,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.loadedGeneration = rm.reloadGeneration();
         this.lastCompleted = isQuestCompleted();
         this.lastProgress = questProgress();
-        this.documentView.setTheme(this.initialHeader.themeId() != null
-                ? rm.getTheme(this.initialHeader.themeId()) : DocumentTheme.DARK_HOST);
+        this.documentView.setTheme(rm.getTheme(this.initialHeader.themeId(), DocumentTheme.DARK_HOST));
 
         Map<String, TypedValue> vars = currentQuestVariables();
         Document doc;
@@ -170,7 +175,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
     }
 
     @Override
-    public void draw(GuiGraphics graphics, Theme theme, int x, int y, int w, int h) {
+    public void draw(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int w, int h) {
         boolean completedNow = isQuestCompleted();
         int progressNow = questProgress();
         if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
@@ -181,13 +186,14 @@ public final class FtbQuestsDocumentWidget extends Widget {
             relayoutHostPanels(false);
         }
         int contentW = Math.max(1, w - HORIZONTAL_PADDING * 2);
+        boolean blocked = this.isBlockedByModal.getAsBoolean();
         this.documentView.renderEmbedded(
                 graphics,
                 x + HORIZONTAL_PADDING,
                 y + VERTICAL_PADDING,
                 contentW,
-                getMouseX(),
-                getMouseY()
+                blocked ? Integer.MIN_VALUE : getMouseX(),
+                blocked ? Integer.MIN_VALUE : getMouseY()
         );
     }
 
@@ -195,7 +201,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
      * Invoked from ViewQuestPanelMixin after panel draw finishes so recipe bubbles & tooltips
      * render cleanly above FTB Quests' scissor region.
      */
-    public void renderOverlay(GuiGraphics graphics) {
+    public void renderOverlay(GuiGraphicsExtractor graphics) {
         int screenW = getScreen().getGuiScaledWidth();
         int screenH = getScreen().getGuiScaledHeight();
         this.documentView.renderHoveredOverlay(graphics, screenW, screenH, getMouseX(), getMouseY());
@@ -203,7 +209,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
 
     @Override
     public boolean mousePressed(MouseButton button) {
-        if (button != null && button.isLeft() && isMouseOver()) {
+        if (button != null && button.isLeft() && isMouseOver() && !this.isBlockedByModal.getAsBoolean()) {
             if (this.documentView.mouseClicked(getMouseX(), getMouseY(), 0)) {
                 return true;
             }
@@ -213,7 +219,9 @@ public final class FtbQuestsDocumentWidget extends Widget {
 
     @Override
     public boolean keyPressed(Key key) {
-        if (isMouseOver() && this.documentView.keyPressed(key.keyCode, key.scanCode, 0)) {
+        KeyEvent event = key.event();
+        if (isMouseOver() && !this.isBlockedByModal.getAsBoolean()
+                && this.documentView.keyPressed(event.key(), event.scancode(), event.modifiers())) {
             return true;
         }
         return super.keyPressed(key);

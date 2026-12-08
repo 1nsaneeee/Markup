@@ -4,10 +4,11 @@ import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -272,9 +273,9 @@ public final class SelectMcmcDocumentScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && isInsideList(mouseX, mouseY)) {
-            int relY = (int) (mouseY - this.listTop + this.scrollOffset);
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0 && isInsideList(event.x(), event.y())) {
+            int relY = (int) (event.y() - this.listTop + this.scrollOffset);
             int idx = relY / ITEM_HEIGHT;
             if (idx >= 0 && idx < this.filteredDocuments.size()) {
                 String clicked = this.filteredDocuments.get(idx);
@@ -293,7 +294,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     private boolean isInsideList(double mx, double my) {
@@ -302,9 +303,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         int panelW = Math.min(360, this.width - 28);
         int panelH = Math.min(280, this.height - 28);
         int left = (this.width - panelW) / 2;
@@ -312,21 +311,21 @@ public final class SelectMcmcDocumentScreen extends Screen {
 
         // Dark FTB-harmonized panel surface
         graphics.fill(left, top, left + panelW, top + panelH, 0xF022252C);
-        graphics.renderOutline(left, top, panelW, panelH, 0xFF4B5263);
+        graphics.outline(left, top, panelW, panelH, 0xFF4B5263);
 
         // Header title & Quest ID
         String title = "绑定 Markup 文档" + (this.questTitle.isEmpty() ? "" : " - " + this.questTitle);
-        graphics.drawString(this.font, title, left + 10, top + 8, 0xFFF2C97D, true);
+        graphics.text(this.font, title, left + 10, top + 8, 0xFFF2C97D, true);
         boolean justCopied = (System.currentTimeMillis() - this.copiedIdAtMs) < 1500L;
         String idLine = justCopied ? "已复制 Quest ID: " + this.questId : "ID: " + this.questId + " (目录: config/markup/documents/)";
-        graphics.drawString(this.font, idLine, left + 10, top + 19, justCopied ? 0xFF8BE28B : 0xFF9AA5B8, false);
+        graphics.text(this.font, idLine, left + 10, top + 19, justCopied ? 0xFF8BE28B : 0xFF9AA5B8, false);
 
         // Width label
-        graphics.drawString(this.font, "宽:", left + panelW - 82, top + panelH - 48, 0xFFDCE2EC, false);
+        graphics.text(this.font, "宽:", left + panelW - 82, top + panelH - 48, 0xFFDCE2EC, false);
 
         // Document list box
         graphics.fill(this.listLeft, this.listTop, this.listLeft + this.listWidth, this.listTop + this.listHeight, 0xFF17191F);
-        graphics.renderOutline(this.listLeft, this.listTop, this.listWidth, this.listHeight, 0xFF3A404D);
+        graphics.outline(this.listLeft, this.listTop, this.listWidth, this.listHeight, 0xFF3A404D);
 
         int totalH = this.filteredDocuments.size() * ITEM_HEIGHT;
         this.maxScroll = Math.max(0, totalH - this.listHeight);
@@ -334,7 +333,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
 
         graphics.enableScissor(this.listLeft + 1, this.listTop + 1, this.listLeft + this.listWidth - 1, this.listTop + this.listHeight - 1);
         if (this.filteredDocuments.isEmpty()) {
-            graphics.drawString(this.font, "未找到匹配文档（将 .md 放入 config/markup/documents/ 后按 F3+T）", this.listLeft + 6, this.listTop + 8, 0xFF8A94A6, false);
+            graphics.text(this.font, "未找到匹配文档（将 .md 放入 config/markup/documents/ 后按 F3+T）", this.listLeft + 6, this.listTop + 8, 0xFF8A94A6, false);
         } else {
             for (int i = 0; i < this.filteredDocuments.size(); i++) {
                 String docId = this.filteredDocuments.get(i);
@@ -350,7 +349,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
                     graphics.fill(this.listLeft + 1, rowY, this.listLeft + this.listWidth - 1, rowY + ITEM_HEIGHT, 0xFF252A36);
                 }
                 int textColor = docId.startsWith("local:") ? 0xFFA5E087 : 0xFFE2E6EE;
-                graphics.drawString(this.font, docId, this.listLeft + 8, rowY + 5, textColor, false);
+                graphics.text(this.font, docId, this.listLeft + 8, rowY + 5, textColor, false);
             }
         }
         graphics.disableScissor();
@@ -363,9 +362,8 @@ public final class SelectMcmcDocumentScreen extends Screen {
             graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, 0xFF8A96AD);
         }
 
-        // Re-render widgets on top of our panel background
-        for (var renderable : this.renderables) {
-            renderable.render(graphics, mouseX, mouseY, partialTick);
-        }
+        // Extract the controls above the picker surface.
+        graphics.nextStratum();
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 }
