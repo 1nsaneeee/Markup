@@ -1,0 +1,2 @@
+io.github._1nsaneeee.mcmc.integration.kubegroovy.McmcKubeGroovyPlugin
+io.github._1nsaneeee.mcmc.integration.kubegroovy.McmcKubeGroovyClientPlugin client
