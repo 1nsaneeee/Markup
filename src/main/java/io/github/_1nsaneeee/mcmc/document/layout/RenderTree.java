@@ -72,6 +72,19 @@ public record RenderTree(
 
         int y();
 
+        default DrawOp shiftedDown(int dy) {
+            int top = y() + dy;
+            return switch (this) {
+                case Rect r -> new Rect(x(), top, r.width(), r.height(), r.color());
+                case Outline o -> new Outline(x(), top, o.width(), o.height(), o.color());
+                case TextRun t -> new TextRun(x(), top, t.text(), t.style(), t.color(), t.dropShadow(), t.scale());
+                case ItemDraw i -> new ItemDraw(x(), top, i.itemId(), i.count(), i.slotFrame(), i.scale(), i.componentsSpec());
+                case ExternalDraw e -> new ExternalDraw(x(), top, e.content());
+                case ImageDraw i -> new ImageDraw(x(), top, i.width(), i.height(), i.textureId());
+                case IconDraw i -> new IconDraw(x(), top, i.size(), i.iconSpec(), i.tintColor());
+            };
+        }
+
         default int width(TextRenderBackend backend, DocumentTheme theme) {
             return switch (this) {
                 case Rect rect -> rect.width();
