@@ -37,6 +37,18 @@ class DataExpansionTest {
     }
 
     @Test
+    void treatsEmptyCollectionsAsFalseAndSkipsUnselectedIncludes() {
+        var doc = parser.parse("""
+                <When has="pack.empty">
+                  <Include src="unreachable" />
+                  <Else>nothing here</Else>
+                </When>
+                """, "local");
+        assertTrue(doc.blocks().toString().contains("nothing here"));
+        assertTrue(doc.diagnostics().isEmpty());
+    }
+
+    @Test
     void rendersItemModifiersAsDataAndNeverAsMarkup() {
         var item = new ItemContextData("tool", "Tool", 1, 0, 1, List.of(new ItemContextData.ModifierEntry(
                 "power", "<Box />", false, "any", 3, ItemContextData.Operation.ADD_VALUE)));

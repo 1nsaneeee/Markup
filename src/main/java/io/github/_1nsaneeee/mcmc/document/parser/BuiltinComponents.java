@@ -420,6 +420,9 @@ public final class BuiltinComponents {
         if (value instanceof TypedValue.TextVal t) {
             return !t.value().isBlank();
         }
+        if (value instanceof TypedValue.Rows rows) {
+            return !rows.entries().isEmpty();
+        }
         if (value instanceof ItemContextData.ModifierList list) {
             return !list.entries().isEmpty();
         }
