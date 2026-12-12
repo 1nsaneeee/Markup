@@ -62,6 +62,22 @@
 </Box>
 </Row>
 
+### 对齐与换行
+
+`Row` 的 `align` 控制垂直对齐，可用 `start`、`center`、`end`。`justify` 控制水平剩余空间，另支持 `space-between`。`wrap="true"` 按列的最小宽度折行。固定 `width` 优先，其他列用 `grow` 分配剩余宽度，受 `minWidth` 和 `maxWidth` 约束。
+
+<Row gap="6" align="center" justify="space-between" wrap="true">
+  <Column minWidth="80" grow="2" maxWidth="160">Iron</Column>
+  <Column minWidth="60" grow="1">64 FE</Column>
+</Row>
+
+```xml
+<Row gap="6" align="center" justify="space-between" wrap="true">
+  <Column minWidth="80" grow="2" maxWidth="160">Iron</Column>
+  <Column minWidth="60" grow="1">64 FE</Column>
+</Row>
+```
+
 ## `<Grid>` 网格与 `<StatList>` 数值列表
 `<Grid cols="2" gap="6">` 按固定列数等宽排布子块；`<StatList cols="2" gap="6">` 适合把多条属性按行/多列整齐列出。
 

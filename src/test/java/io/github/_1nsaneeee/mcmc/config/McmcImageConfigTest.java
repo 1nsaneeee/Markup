@@ -130,7 +130,9 @@ class McmcImageConfigTest {
         assertTrue(themes.containsKey("markup:example_amber"));
         String globalsJson = readClasspath("/assets/markup/markup/data/globals.json");
         VariableStore vars = new VariableStore(Map.of("markup", VariableStore.parseGlobalsJson(globalsJson)));
-        String tplMd = readClasspath("/assets/markup/markup/templates/example_card.md");
+        var templates = Map.of(
+                "markup:example_card", readClasspath("/assets/markup/markup/templates/example_card.md"),
+                "markup:example_panel", readClasspath("/assets/markup/markup/templates/example_panel.md"));
 
         try {
             BuiltinPixelIcons.setResourceIcons(Map.of(iconEntry.getKey(), iconEntry.getValue()));
@@ -139,7 +141,7 @@ class McmcImageConfigTest {
                     id -> true,
                     vars,
                     new TagPresetRegistry(Map.of("markup:" + preset.tag(), preset)),
-                    id -> "markup:example_card".equals(id) ? Optional.of(tplMd) : Optional.empty(),
+                    id -> Optional.ofNullable(templates.get(id)),
                     Locale.ROOT,
                     UnaryOperator.identity()
             );
