@@ -153,6 +153,7 @@ public final class PatchouliPageTakeover {
         graphics.pose().translate(-gui.bookLeft, -gui.bookTop);
         try {
             syncSlot(gui, slot, targetPage, pageIndex, spec);
+            slot.view.refreshPreview(spec.resourceId(), spec.namespace(), spec.inlineMarkdown());
             if (!slot.view.hasVisibleContent(drawW - 8)) {
                 slot.renderedThisFrame = false;
                 return false;
