@@ -11,6 +11,7 @@ import io.github._1nsaneeee.mcmc.render.ClientRecipeProbe;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.RecipeRenderer;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
+import io.github._1nsaneeee.mcmc.resource.HostPreviews;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
@@ -27,6 +28,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
@@ -57,7 +60,10 @@ public final class McmcClient {
             ExternalContent.invalidate();
         });
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggingIn);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> HostPreviews.tick());
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.Closing event) -> HostPreviews.reset());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            HostPreviews.reset();
             ClientRecipeProbe.clearRecipes();
             RecipeRenderer.clearItemCache();
             ExternalContent.invalidate();

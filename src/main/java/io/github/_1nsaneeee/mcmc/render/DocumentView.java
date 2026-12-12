@@ -2,13 +2,16 @@ package io.github._1nsaneeee.mcmc.render;
 
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
+import io.github._1nsaneeee.mcmc.document.DocumentIndex;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.layout.DocumentLayoutEngine;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.interaction.ItemInteractionHandler;
+import io.github._1nsaneeee.mcmc.resource.HostPreviews;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -24,7 +27,9 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -64,6 +69,62 @@ public final class DocumentView {
     private int lastViewportW;
     private int lastViewportH;
 
+    private BooleanSupplier hostCanGoBack;
+    private Runnable hostBack;
+    private final List<ReadingPosition.Mark> marks = new ArrayList<>();
+    private ReadingPosition pendingPosition;
+    private String pendingAnchor;
+
+    public void jumpToHeading(String anchor) {
+        pendingAnchor = anchor;
+        cachedTree = null;
+    }
+
+    public void setHostBack(BooleanSupplier canGoBack, Runnable hostBack) {
+        this.hostCanGoBack = canGoBack;
+        this.hostBack = hostBack;
+    }
+
+    public void restorePosition(ReadingPosition position) {
+        pendingAnchor = null;
+        pendingPosition = position;
+        cachedTree = null;
+    }
+
+    public ReadingPosition position() {
+        return pendingPosition != null ? pendingPosition : ReadingPosition.at(marks, scrollOffset);
+    }
+
+    public void showDocument(Document document, ReadingPosition position) {
+        this.document = document;
+        cachedTree = null;
+        bubbleLayout = null;
+        hoveredRegion = lastCopiedRegion = null;
+        hoveredSlotHit = null;
+        hoveredAnyItemStack = hoveredRecipeSlotStack = ItemStack.EMPTY;
+        frameRecipeSlotHits.clear();
+        frameStandaloneItemHits.clear();
+        pendingPosition = position;
+        scrollOffset = 0;
+        maxScroll = 0;
+        marks.clear();
+    }
+
+    /** Use the currently displayed link target, including after Backspace. */
+    public boolean refreshPreview(String initialId, String namespace, String inline) {
+        if (!McmcClientConfig.active().livePreview()) return false;
+        String target = document != null && document.documentId() != null ? document.documentId() : initialId;
+        return applyPreview(HostPreviews.poll(target, namespace, inline, Map.of()));
+    }
+
+    public boolean applyPreview(Document next) {
+        if (next == null || document == next || (document != null && document.sourceHash().equals(next.sourceHash()))) {
+            return false;
+        }
+        showDocument(next, position());
+        return true;
+    }
+
     public void setDocument(Document document) {
         if (this.document != document) {
             if (this.document != null && document != null && !Objects.equals(this.document.sourceHash(), document.sourceHash())) {
@@ -72,26 +133,25 @@ public final class DocumentView {
                 }
                 this.navigationHistory.add(this.document);
             }
-            this.document = document;
-            this.cachedTree = null;
-            this.bubbleLayout = null;
-            this.scrollOffset = 0.0;
+            showDocument(document, null);
         }
     }
 
     public boolean canNavigateBack() {
-        return !this.navigationHistory.isEmpty();
+        return hostCanGoBack != null ? hostCanGoBack.getAsBoolean() : !this.navigationHistory.isEmpty();
     }
 
     public boolean navigateBack() {
+        if (hostBack != null) {
+            if (!canNavigateBack()) return false;
+            hostBack.run();
+            return true;
+        }
         if (this.navigationHistory.isEmpty()) {
             return false;
         }
         Document prev = this.navigationHistory.removeLast();
-        this.document = prev;
-        this.cachedTree = null;
-        this.bubbleLayout = null;
-        this.scrollOffset = 0.0;
+        showDocument(prev, null);
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.9F));
         return true;
     }
@@ -525,7 +585,26 @@ public final class DocumentView {
         if (this.cachedTree != null && this.cachedWidth == width && this.cachedExternalRevision == revision) {
             return this.cachedTree;
         }
-        this.cachedTree = DocumentLayoutEngine.layout(this.document, width, this.textBackend, this.theme);
+        marks.clear();
+        this.cachedTree = DocumentLayoutEngine.layoutBlocks(document.blocks(), width, textBackend, theme,
+                hostBack == null && !McmcClientConfig.active().livePreview() ? null : (block, top) -> marks.add(new ReadingPosition.Mark(block, top)));
+        if (pendingPosition != null) {
+            scrollOffset = pendingPosition.restore(marks);
+            pendingPosition = null;
+        }
+        if (pendingAnchor != null) {
+            int index = DocumentIndex.of("", document).blockFor(pendingAnchor);
+            if (index >= 0) {
+                var block = document.blocks().get(index);
+                for (var mark : marks) {
+                    if (mark.block() == block) {
+                        scrollOffset = mark.top();
+                        break;
+                    }
+                }
+            }
+            pendingAnchor = null;
+        }
         this.cachedWidth = width;
         this.cachedExternalRevision = revision;
         return this.cachedTree;

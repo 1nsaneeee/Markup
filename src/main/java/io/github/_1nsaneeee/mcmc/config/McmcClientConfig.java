@@ -25,7 +25,8 @@ public record McmcClientConfig(
         int maxImageBytes,
         boolean showQuickstartHint,
         String defaultTheme,
-        String defaultFont
+        String defaultFont,
+        boolean livePreview
 ) {
     public static final int DEFAULT_MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MiB
     public static final int MAX_ALLOWED_IMAGE_BYTES = 16 * 1024 * 1024; // 16 MiB hard cap
@@ -40,6 +41,11 @@ public record McmcClientConfig(
     public McmcClientConfig(boolean allowRemoteImages, List<String> allowedImageHosts, int maxImageBytes,
                             boolean showQuickstartHint) {
         this(allowRemoteImages, allowedImageHosts, maxImageBytes, showQuickstartHint, null, "minecraft:default");
+    }
+
+    public McmcClientConfig(boolean allowRemoteImages, List<String> allowedImageHosts, int maxImageBytes,
+                            boolean showQuickstartHint, String defaultTheme, String defaultFont) {
+        this(allowRemoteImages, allowedImageHosts, maxImageBytes, showQuickstartHint, defaultTheme, defaultFont, false);
     }
 
     public McmcClientConfig {
@@ -83,7 +89,7 @@ public record McmcClientConfig(
                 }
             }
             return new McmcClientConfig(allowRemote, hosts, maxBytes, showQuickstart,
-                    optString(obj, "defaultTheme"), optString(obj, "defaultFont"));
+                    optString(obj, "defaultTheme"), optString(obj, "defaultFont"), optBoolean(obj, "livePreview", false));
         } catch (JsonSyntaxException ex) {
             return DEFAULT;
         }
