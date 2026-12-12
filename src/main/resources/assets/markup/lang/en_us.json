@@ -1,4 +1,9 @@
 {
+  "markup.browse.title": "Documents",
+  "markup.browse.hint": "Search titles, IDs or text",
+  "markup.browse.keys": "↑ ↓ Select   Enter Open",
+  "markup.browse.loading": "Indexing documents…",
+  "markup.browse.empty": "No matching documents",
   "markup.modifier.of_base": "of base",
   "markup.modifier.of_total": "of total",
   "screen.markup.probe.title": "Markup - Preview",
