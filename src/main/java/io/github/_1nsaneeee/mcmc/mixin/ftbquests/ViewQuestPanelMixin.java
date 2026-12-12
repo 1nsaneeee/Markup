@@ -145,8 +145,15 @@ public abstract class ViewQuestPanelMixin extends Panel {
         this.add(pickerBtn);
     }
 
+    @Inject(method = "onClosed()V", at = @At("HEAD"), require = 0)
+    private void mcmc$forgetClosedQuest(CallbackInfo ci) {
+        mcmc$activeWidget = null;
+    }
+
     @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$injectDocumentDescription(boolean canEdit, Component subtitle, CallbackInfo ci) {
+        // FTB can rebuild the panel itself before our resource-generation check runs.
+        FtbQuestsDocumentWidget previous = this.mcmc$activeWidget;
         this.mcmc$activeWidget = null;
         if (this.quest == null || this.panelText == null) {
             return;
@@ -158,6 +165,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
 
         try {
             FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(this.panelText, this.quest, headerOpt.get());
+            if (previous != null) widget.resumeAfterReload(previous);
             if (!widget.hasContent()) {
                 return;
             }
@@ -184,11 +192,14 @@ public abstract class ViewQuestPanelMixin extends Panel {
     )
     private void mcmc$refreshOnResourceReload(GuiGraphics graphics, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
         int generation = McmcResourceManager.INSTANCE.reloadGeneration();
-        if (this.quest != null && this.panelText != null && this.mcmc$generation != generation) {
-            this.mcmc$generation = generation;
-            if (this.mcmc$activeWidget != null || mcmc$resolveQuestDocument(this.quest).isPresent()) {
-                this.refreshWidgets();
-            }
+        if (this.quest == null || this.panelText == null) return;
+        boolean reloaded = this.mcmc$generation != generation;
+        this.mcmc$generation = generation;
+        boolean changed = mcmc$activeWidget != null && mcmc$activeWidget.needsPanelRefresh();
+        if (changed || (reloaded && (mcmc$activeWidget != null || mcmc$resolveQuestDocument(quest).isPresent()))) {
+            // FTB caches the outer content height. Rebuild before drawing, then clamp to the new bounds.
+            this.refreshWidgets();
+            if (mcmc$activeWidget != null) mcmc$activeWidget.restoreScroll();
         }
     }
 

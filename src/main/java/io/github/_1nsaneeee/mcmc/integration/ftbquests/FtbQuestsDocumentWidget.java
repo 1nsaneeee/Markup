@@ -3,7 +3,6 @@ package io.github._1nsaneeee.mcmc.integration.ftbquests;
 import dev.ftb.mods.ftblibrary.ui.Panel;
 import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftblibrary.ui.Widget;
-import dev.ftb.mods.ftblibrary.ui.WidgetLayout;
 import dev.ftb.mods.ftblibrary.ui.input.Key;
 import dev.ftb.mods.ftblibrary.ui.input.MouseButton;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
@@ -13,6 +12,7 @@ import dev.ftb.mods.ftbquests.quest.TeamData;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
+import io.github._1nsaneeee.mcmc.render.DocumentNavigation;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.gui.GuiGraphics;
@@ -33,7 +33,10 @@ public final class FtbQuestsDocumentWidget extends Widget {
     private final DocumentView documentView = new DocumentView();
     private final Quest quest;
     private final FtbQuestsHeaderParser.ParsedHeader initialHeader;
-    private String activeResourceId;
+    private record Scroll(double inner, double outer) {}
+    private DocumentNavigation<Scroll> navigation;
+    private Scroll pendingScroll;
+    private boolean pageChanged;
     private int loadedGeneration = -1;
     private boolean lastCompleted = false;
     private int lastProgress = -1;
@@ -42,10 +45,27 @@ public final class FtbQuestsDocumentWidget extends Widget {
         super(panel);
         this.quest = quest;
         this.initialHeader = header;
-        this.activeResourceId = header.isExternalResource() ? header.resourceId() : null;
+        this.navigation = new DocumentNavigation<>(header.isExternalResource() ? header.resourceId() : null);
+        this.documentView.setHostBack(() -> navigation.canGoBack(), () -> {
+            pendingScroll = navigation.back();
+            pageChanged = true;
+        });
 
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
 
+        reloadDocument();
+        updateMeasuredSize();
+    }
+
+    private Scroll scroll() {
+        Panel outer = parent.getParent();
+        return new Scroll(parent.getScrollY(), outer == null ? 0 : outer.getScrollY());
+    }
+
+    public void resumeAfterReload(FtbQuestsDocumentWidget old) {
+        if (old.quest != quest || !old.initialHeader.equals(initialHeader)) return;
+        navigation = old.navigation;
+        pendingScroll = old.pendingScroll != null ? old.pendingScroll : old.scroll();
         reloadDocument();
         updateMeasuredSize();
     }
@@ -55,6 +75,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
             return;
         }
         String trimmed = targetDocId.trim();
+        if (trimmed.equals(navigation.current())) return;
         OptionalLong questLink = FtbQuestsContext.parseQuestLinkTarget(trimmed);
         if (questLink.isPresent()) {
             if (this.quest != null && this.quest.getQuestFile() != null) {
@@ -66,49 +87,20 @@ public final class FtbQuestsDocumentWidget extends Widget {
             return;
         }
 
-        Optional<Document> target = McmcResourceManager.INSTANCE.loadDocument(
-                trimmed,
-                this.initialHeader.namespace(),
-                currentQuestVariables()
-        );
+        Map<String, TypedValue> context = currentQuestVariables();
+        Optional<Document> target = McmcResourceManager.INSTANCE.loadDocument(trimmed, initialHeader.namespace(), context);
         if (target.isEmpty() || target.get().blocks().isEmpty()) {
             return;
         }
-        this.activeResourceId = trimmed;
-        this.documentView.setDocument(target.get());
-        updateMeasuredSize();
-        relayoutHostPanels(true);
+        navigation.open(trimmed, pendingScroll == null ? scroll() : pendingScroll);
+        pendingScroll = new Scroll(0, 0);
+        pageChanged = true;
     }
 
-    /**
-     * Re-aligns FTB Quests' BlankPanel (panelText) with Vertical layout so trailing widgets
-     * such as the edit button move below the resized document, and resets scroll to top on navigation.
-     */
-    private void relayoutHostPanels(boolean resetScroll) {
-        if (this.parent == null) {
-            return;
-        }
-        int alignedH = this.parent.align(new WidgetLayout.Vertical(0, 1, 0));
-        this.parent.setHeight(Math.max(this.height, alignedH));
-        if (resetScroll) {
-            this.parent.setScrollY(0);
-        }
-        Panel contentPanel = this.parent.getParent();
-        if (contentPanel != null) {
-            if (resetScroll) {
-                contentPanel.setScrollY(0);
-            }
-            Panel viewPanel = contentPanel.getParent();
-            if (viewPanel != null) {
-                int maxPanelH = Math.max(120, getScreen().getGuiScaledHeight() - 32);
-                int desiredPanelH = Math.min(maxPanelH, contentPanel.getContentHeight() + 20);
-                if (desiredPanelH > viewPanel.getHeight()) {
-                    viewPanel.setHeight(desiredPanelH);
-                    contentPanel.setHeight(Math.max(40, desiredPanelH - 18));
-                    viewPanel.setY(Math.max(8, (getScreen().getGuiScaledHeight() - viewPanel.getHeight()) / 2));
-                }
-            }
-        }
+    /** The panel owns the scroll bounds. Rebuild it before drawing a new page or a resized document. */
+    public boolean needsPanelRefresh() {
+        return pageChanged || loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
+                || lastCompleted != isQuestCompleted() || lastProgress != questProgress();
     }
 
     private Map<String, TypedValue> currentQuestVariables() {
@@ -148,14 +140,14 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.lastProgress = questProgress();
         this.documentView.setTheme(rm.getTheme(this.initialHeader.themeId(), DocumentTheme.DARK_HOST));
 
-        Map<String, TypedValue> vars = currentQuestVariables();
+        Map<String, TypedValue> variables = currentQuestVariables();
         Document doc;
-        if (this.activeResourceId != null) {
-            doc = rm.loadDocument(this.activeResourceId, this.initialHeader.namespace(), vars).orElse(null);
+        if (navigation.current() != null) {
+            doc = rm.loadDocument(navigation.current(), this.initialHeader.namespace(), variables).orElse(null);
         } else {
-            doc = rm.compileSource(this.initialHeader.inlineBody(), this.initialHeader.namespace(), vars);
+            doc = rm.compileSource(this.initialHeader.inlineBody(), this.initialHeader.namespace(), variables);
         }
-        this.documentView.setDocument(doc);
+        this.documentView.showDocument(doc, null);
     }
 
     public boolean hasContent() {
@@ -168,17 +160,20 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.setSize(targetW + HORIZONTAL_PADDING * 2, Math.max(16, contentH + VERTICAL_PADDING * 2));
     }
 
+    public void restoreScroll() {
+        if (pendingScroll == null) return;
+        parent.setScrollY(pendingScroll.inner());
+        Panel outer = parent.getParent();
+        if (outer != null) {
+            int limit = Math.max(0, outer.getContentHeight() - outer.getHeight());
+            outer.setScrollY(Math.clamp(pendingScroll.outer(), 0, limit));
+        }
+        pendingScroll = null;
+    }
+
     @Override
     public void draw(GuiGraphics graphics, Theme theme, int x, int y, int w, int h) {
-        boolean completedNow = isQuestCompleted();
-        int progressNow = questProgress();
-        if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
-                || this.lastCompleted != completedNow
-                || this.lastProgress != progressNow) {
-            reloadDocument();
-            updateMeasuredSize();
-            relayoutHostPanels(false);
-        }
+        restoreScroll();
         int contentW = Math.max(1, w - HORIZONTAL_PADDING * 2);
         this.documentView.renderEmbedded(
                 graphics,
@@ -202,8 +197,8 @@ public final class FtbQuestsDocumentWidget extends Widget {
 
     @Override
     public boolean mousePressed(MouseButton button) {
-        if (button != null && button.isLeft() && isMouseOver()) {
-            if (this.documentView.mouseClicked(getMouseX(), getMouseY(), 0)) {
+        if (button != null && (button.isLeft() || button == MouseButton.BACK) && isMouseOver()) {
+            if (this.documentView.mouseClicked(getMouseX(), getMouseY(), button.getId())) {
                 return true;
             }
         }
