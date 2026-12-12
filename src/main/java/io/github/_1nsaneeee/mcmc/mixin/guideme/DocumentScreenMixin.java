@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.mixin.guideme;
 import guideme.document.block.LytDocument;
 import guideme.internal.screen.DocumentScreen;
 import guideme.render.RenderContext;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.integration.guideme.GuideMePageTakeover;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,11 +23,18 @@ public abstract class DocumentScreenMixin {
     @Shadow
     protected abstract LytDocument getDocument();
 
+    @Shadow
+    protected abstract void updateDocumentLayout();
+
     @Inject(method = "renderDocument", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcmc$onRenderDocument(RenderContext context, CallbackInfo ci) {
         DocumentScreen self = (DocumentScreen) (Object) this;
         if (GuideMePageTakeover.onRenderDocument(self, context)) {
             ci.cancel();
+        } else if (McmcClientConfig.active().livePreview() && GuideMePageTakeover.refreshEmbedded(getDocument())) {
+            // GuideME caches the document by width independently of the screen's scrollbar layout.
+            ((LytDocumentAccessor) getDocument()).markup$invalidateLayout();
+            updateDocumentLayout();
         }
     }
 

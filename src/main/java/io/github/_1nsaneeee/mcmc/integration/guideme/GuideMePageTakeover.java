@@ -84,7 +84,9 @@ public final class GuideMePageTakeover {
         ScreenHostState state = HOST_STATES.computeIfAbsent(screen, k -> new ScreenHostState());
         context.pushScissor(rect);
         try {
-            syncWholePage(guideScreen, state, pageId.toString(), bindingOpt.get());
+            var binding = bindingOpt.get();
+            syncWholePage(guideScreen, state, pageId.toString(), binding);
+            state.view.refreshPreview(binding.resourceId(), binding.namespace(), null);
             if (!state.view.hasVisibleContent(rect.width() - 8)) {
                 return false;
             }
@@ -176,6 +178,14 @@ public final class GuideMePageTakeover {
             }
         }
         return false;
+    }
+
+    public static boolean refreshEmbedded(LytNode node) {
+        if (node == null) return false;
+        if (node instanceof LytMcmcDocument block) return block.refreshPreview();
+        boolean changed = false;
+        for (LytNode child : node.getChildren()) changed |= refreshEmbedded(child);
+        return changed;
     }
 
     private static boolean dispatchNodeKeyPressed(LytNode node, int keyCode, int scanCode, int modifiers) {
