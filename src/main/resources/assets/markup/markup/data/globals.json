@@ -1,6 +1,7 @@
 {
   "example": {
     "power": 24000,
+    "costs": [12, 24, 48],
     "tier": "T3 Example Core"
   }
 }

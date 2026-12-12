@@ -104,6 +104,53 @@
 <Include src="markup:example_card" title="熔炉 · 工作中" desc="正在烧炼铁矿。" />
 ```
 
+## 插槽与样式
+
+模板 `markup:example_panel` 包含具名插槽和默认正文。`Fill` 只放在 `Include` 的直接子级。未传入时，`<Slot>备用正文</Slot>` 使用模板里的内容。传入的正文沿用调用方的参数和命名空间。`Fallback` 仍用于模板展开失败。
+
+`class` 引用相同基础组件的预设名。多个名称以空格分隔，右边覆盖左边，标签上显式写出的属性优先。
+
+```xml
+<Template>
+<Box bg="callout.info.bg" accent="callout.info.accent" pad="5">
+<Slot name="heading" />
+<Slot />
+</Box>
+</Template>
+```
+
+<Include src="markup:example_panel">
+  <Fill name="heading">**Mana**</Fill>
+  <Stat class="markup:ExampleMana" value="24" unit="MP" />
+</Include>
+
+```xml
+<Include src="markup:example_panel">
+  <Fill name="heading">**Mana**</Fill>
+  <Stat class="markup:ExampleMana" value="24" unit="MP" />
+</Include>
+```
+
+## 按数据生成正文
+
+内置数据 `pack.example.costs` 是 `[12, 24, 48]`。普通值用 `cost.value`，对象用 `cost.字段名`，`cost.index` 从 0 开始。物品上下文支持 `source="item.modifiers"`，可读 `name`、`amount`、`attributeId`、`slot`、`operation`。每次最多 64 行，整篇最多 256 次迭代。空列表可用 `Fallback`。
+
+<ForEach source="pack.example.costs" as="cost">
+  <When var="cost.value" gt="20">
+    **{{ cost.value }} MP**
+    <Else>{{ cost.value }} MP</Else>
+  </When>
+</ForEach>
+
+```xml
+<ForEach source="pack.example.costs" as="cost">
+  <When var="cost.value" gt="20">
+    **{{ cost.value }} MP**
+    <Else>{{ cost.value }} MP</Else>
+  </When>
+</ForEach>
+```
+
 ## 分发文档
 
 把 `hello.md` 放进资源包 `assets/my_pack/markup/documents/`，文档 ID 就是 `my_pack:hello`。文档和模板按当前语言 → `en_us/` → 无语言目录查找；同 ID 的运行时资源优先。

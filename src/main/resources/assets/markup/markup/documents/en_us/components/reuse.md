@@ -104,6 +104,53 @@ Pass arguments from a document with `<Include>`. Parameters support `text`, `int
 <Include src="markup:example_card" title="Furnace · Working" desc="Smelting iron ore." />
 ```
 
+## Slots and classes
+
+`markup:example_panel` has a named slot and a default body. Place `Fill` directly inside `Include`. An omitted slot can use `<Slot>Default text</Slot>`. Supplied Markdown keeps the caller’s namespace and parameters. `Fallback` handles failed includes.
+
+`class` accepts space-separated preset names for the same base component. Later names override earlier ones. Explicit attributes win.
+
+```xml
+<Template>
+<Box bg="callout.info.bg" accent="callout.info.accent" pad="5">
+<Slot name="heading" />
+<Slot />
+</Box>
+</Template>
+```
+
+<Include src="markup:example_panel">
+  <Fill name="heading">**Mana**</Fill>
+  <Stat class="markup:ExampleMana" value="24" unit="MP" />
+</Include>
+
+```xml
+<Include src="markup:example_panel">
+  <Fill name="heading">**Mana**</Fill>
+  <Stat class="markup:ExampleMana" value="24" unit="MP" />
+</Include>
+```
+
+## Generate content from data
+
+The built-in array `pack.example.costs` contains `[12, 24, 48]`. Use `cost.value` for scalars, `cost.field` for object fields and `cost.index` for the zero-based index. In item context `source="item.modifiers"` exposes `name`, `amount`, `attributeId`, `slot` and `operation`. Each loop accepts up to 64 rows and each document allows 256 iterations. Use `Fallback` for an empty collection.
+
+<ForEach source="pack.example.costs" as="cost">
+  <When var="cost.value" gt="20">
+    **{{ cost.value }} MP**
+    <Else>{{ cost.value }} MP</Else>
+  </When>
+</ForEach>
+
+```xml
+<ForEach source="pack.example.costs" as="cost">
+  <When var="cost.value" gt="20">
+    **{{ cost.value }} MP**
+    <Else>{{ cost.value }} MP</Else>
+  </When>
+</ForEach>
+```
+
 ## Shipping Documents
 
 Put `hello.md` in a resource pack under `assets/my_pack/markup/documents/` to get `my_pack:hello`. Document and template lookup tries the active language, then `en_us/`, then the path without a language folder. A runtime resource with the same ID takes precedence.

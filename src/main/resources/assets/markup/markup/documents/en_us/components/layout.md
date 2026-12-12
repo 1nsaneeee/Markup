@@ -62,6 +62,22 @@ Use `type` to set the severity: `info` (default), `tip`, `warning`, or `danger`.
 </Box>
 </Row>
 
+### Alignment and wrapping
+
+Use `align` for vertical alignment and `justify` for extra horizontal space. Both accept `start`, `center` and `end`. `justify` also accepts `space-between`. `wrap="true"` wraps at column minimums. Fixed `width` wins. Other columns share space by `grow` within `minWidth` and `maxWidth`.
+
+<Row gap="6" align="center" justify="space-between" wrap="true">
+  <Column minWidth="80" grow="2" maxWidth="160">Iron</Column>
+  <Column minWidth="60" grow="1">64 FE</Column>
+</Row>
+
+```xml
+<Row gap="6" align="center" justify="space-between" wrap="true">
+  <Column minWidth="80" grow="2" maxWidth="160">Iron</Column>
+  <Column minWidth="60" grow="1">64 FE</Column>
+</Row>
+```
+
 ## `<Grid>` and `<StatList>` Multi-Column Layouts
 `<Grid cols="2" gap="6">` arranges child blocks in equal columns; `<StatList cols="2" gap="6">` reads one stat per line and displays it without list bullets.
 
