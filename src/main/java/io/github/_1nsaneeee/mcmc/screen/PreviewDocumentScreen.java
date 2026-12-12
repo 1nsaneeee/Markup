@@ -2,14 +2,18 @@ package io.github._1nsaneeee.mcmc.screen;
 
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.render.DocumentNavigation;
 import io.github._1nsaneeee.mcmc.render.ReadingPosition;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
+import io.github._1nsaneeee.mcmc.resource.PreviewSession;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -31,6 +35,14 @@ public final class PreviewDocumentScreen extends Screen {
     private int loadedDocRevision = -1;
     private int loadedPresetRevision = -1;
     private String themeId;
+    private PreviewSession session;
+    private boolean automatic;
+    private boolean details;
+    private List<String> diagnostics = List.of();
+    private Button statusButton;
+    private Button themeButton;
+    private List<FormattedCharSequence> messages = List.of();
+    private int messageScroll;
 
     public PreviewDocumentScreen() {
         this("local:demo");
@@ -50,7 +62,7 @@ public final class PreviewDocumentScreen extends Screen {
         this.itemVariables = Map.copyOf(itemVariables);
         this.themeId = themeId;
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
-        this.documentView.setHostBack(navigation::canGoBack, () -> reloadCurrentDocument(navigation.back()));
+        this.documentView.setHostBack(navigation::canGoBack, () -> changePage(navigation.back()));
         reloadCurrentDocument(null);
     }
 
@@ -61,7 +73,15 @@ public final class PreviewDocumentScreen extends Screen {
         String target = targetDocId.trim();
         if (navigation.current().equals(target)) return;
         navigation.open(target, documentView.position());
-        reloadCurrentDocument(null);
+        changePage(null);
+    }
+
+    private void changePage(ReadingPosition position) {
+        if (automatic) {
+            updateStatus(null);
+            documentView.showDocument(null, position);
+        }
+        reloadCurrentDocument(position);
     }
 
     private void reloadCurrentDocument(ReadingPosition position) {
@@ -69,6 +89,15 @@ public final class PreviewDocumentScreen extends Screen {
         this.loadedGeneration = rm.reloadGeneration();
         this.loadedDocRevision = McmcDocumentApi.revision();
         this.loadedPresetRevision = McmcTagPresetApi.revision();
+        if (automatic) {
+            requestPreview();
+            return;
+        }
+        if (session != null) {
+            session.close();
+            session = null;
+            updateStatus(null);
+        }
         Optional<Document> docOpt = rm.loadDocument(navigation.current(), this.itemVariables);
         if (docOpt.isPresent()) {
             this.documentView.showDocument(docOpt.get(), position);
@@ -86,9 +115,14 @@ public final class PreviewDocumentScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        boolean startPreview = session == null && McmcClientConfig.active().livePreview();
+        automatic = McmcClientConfig.active().livePreview();
         this.documentView.setTheme(currentTheme());
         int btnY = this.height - 28;
-        this.addRenderableWidget(
+        int panelWidth = Math.min(460, width - 28);
+        int left = (width - panelWidth) / 2;
+        int themeWidth = panelWidth - 86;
+        themeButton = this.addRenderableWidget(
                 Button.builder(Component.translatable("markup.preview.theme", currentTheme().id()), btn -> {
                             List<DocumentTheme> themes = McmcResourceManager.INSTANCE.availableThemes();
                             if (!themes.isEmpty()) {
@@ -99,18 +133,66 @@ public final class PreviewDocumentScreen extends Screen {
                             this.documentView.setTheme(next);
                             btn.setMessage(Component.translatable("markup.preview.theme", next.id()));
                         })
-                        .bounds(this.width / 2 - 134, btnY, 150, 20)
+                        .bounds(left, btnY, themeWidth, 20)
                         .build()
         );
-        this.addRenderableWidget(
-                Button.builder(Component.translatable("gui.done"), btn -> this.onClose())
-                        .bounds(this.width / 2 + 24, btnY, 100, 20)
-                        .build()
-        );
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), btn -> onClose())
+                .bounds(left + panelWidth - 80, btnY, 80, 20).build());
+        wrapDiagnostics();
+        Component status = statusButton == null ? Component.empty() : statusButton.getMessage();
+        statusButton = addRenderableWidget(Button.builder(status, btn -> details = !details)
+                .bounds(left, 4, panelWidth, 18).build());
+        statusButton.visible = !messages.isEmpty();
+        if (startPreview) requestPreview();
+    }
+
+    private void requestPreview() {
+        if (session == null) session = new PreviewSession(itemVariables, this::updateStatus);
+        session.request(navigation.current(), automatic);
+    }
+
+    private void updateStatus(PreviewSession.Result result) {
+        diagnostics = result == null ? List.of() : result.messages();
+        wrapDiagnostics();
+        messageScroll = 0;
+        if (result != null) {
+            documentView.showDocument(result.visible(), documentView.position());
+            if (!result.messages().isEmpty()) {
+                String key = result.stale() ? "stale" : result.visible() == null ? "failed" : "warnings";
+                statusButton.setMessage(Component.translatable("markup.preview." + key, result.version(), result.messages().size()));
+                if (result.visible() == null) details = true;
+            }
+        }
+        if (messages.isEmpty()) details = false;
+        statusButton.visible = !messages.isEmpty();
+    }
+
+    private void wrapDiagnostics() {
+        messages = diagnostics.isEmpty() ? List.of()
+                : font.split(Component.literal(String.join("\n", diagnostics)), Math.min(460, width - 28) - 16);
+    }
+
+    @Override
+    public void removed() {
+        if (session != null) session.close();
+        session = null;
+        automatic = false;
+        details = false;
+        diagnostics = List.of();
+        messages = List.of();
+        super.removed();
+    }
+
+    private int detailRows() {
+        return details ? Math.min(messages.size(), Math.max(2, (height - 135) / 20)) : 0;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (details && mouseY < 30 + detailRows() * 10) {
+            messageScroll = Math.clamp(messageScroll - (int) Math.signum(scrollY), 0, messages.size() - detailRows());
+            return true;
+        }
         if (this.documentView.mouseScrolled(scrollY)) {
             return true;
         }
@@ -127,6 +209,15 @@ public final class PreviewDocumentScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_F5) {
+            requestPreview();
+            return true;
+        }
+        if (details && (keyCode == 266 || keyCode == 267)) {
+            int count = detailRows();
+            messageScroll = Math.clamp(messageScroll + (keyCode == 266 ? -count : count), 0, messages.size() - count);
+            return true;
+        }
         if (this.documentView.keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
@@ -139,15 +230,26 @@ public final class PreviewDocumentScreen extends Screen {
         if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
                 || this.loadedDocRevision != McmcDocumentApi.revision()
                 || this.loadedPresetRevision != McmcTagPresetApi.revision()) {
+            automatic = McmcClientConfig.active().livePreview();
             reloadCurrentDocument(documentView.position());
             this.documentView.setTheme(currentTheme());
+            themeButton.setMessage(Component.translatable("markup.preview.theme", currentTheme().id()));
         }
 
+        if (session != null) session.tick(Util.getMillis());
         super.render(graphics, mouseX, mouseY, partialTick);
 
         int panelW = Math.min(460, this.width - 28);
         int panelLeft = (this.width - panelW) / 2;
-        int panelTop = 16;
+        int rows = detailRows();
+        int panelTop = statusButton.visible ? 26 + rows * 10 : 16;
+        if (rows > 0) {
+            messageScroll = Math.min(messageScroll, messages.size() - rows);
+            graphics.fill(panelLeft, 23, panelLeft + panelW, panelTop, 0xEE18191B);
+            for (int i = 0; i < rows; i++) {
+                graphics.drawString(font, messages.get(messageScroll + i), panelLeft + 6, 25 + i * 10, 0xFFF0D9AF, false);
+            }
+        }
         int panelBottom = Math.max(panelTop + 60, this.height - 36);
         int panelH = panelBottom - panelTop;
 
