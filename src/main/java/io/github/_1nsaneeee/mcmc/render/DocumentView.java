@@ -1,6 +1,7 @@
 package io.github._1nsaneeee.mcmc.render;
 
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
+import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
@@ -8,6 +9,7 @@ import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
 import io.github._1nsaneeee.mcmc.document.layout.DocumentLayoutEngine;
 import io.github._1nsaneeee.mcmc.document.layout.RenderTree;
 import io.github._1nsaneeee.mcmc.interaction.ItemInteractionHandler;
+import io.github._1nsaneeee.mcmc.resource.HostPreviews;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -23,6 +25,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -91,6 +94,13 @@ public final class DocumentView {
         scrollOffset = 0;
         maxScroll = 0;
         marks.clear();
+    }
+
+    /** Use the currently displayed link target, including after Backspace. */
+    public boolean refreshPreview(String initialId, String namespace, String inline) {
+        if (!McmcClientConfig.active().livePreview()) return false;
+        String target = document != null && document.documentId() != null ? document.documentId() : initialId;
+        return applyPreview(HostPreviews.poll(target, namespace, inline, Map.of()));
     }
 
     public boolean applyPreview(Document next) {
@@ -568,7 +578,7 @@ public final class DocumentView {
         }
         marks.clear();
         this.cachedTree = DocumentLayoutEngine.layoutBlocks(document.blocks(), width, textBackend, theme,
-                hostBack == null ? null : (block, top) -> marks.add(new ReadingPosition.Mark(block, top)));
+                hostBack == null && !McmcClientConfig.active().livePreview() ? null : (block, top) -> marks.add(new ReadingPosition.Mark(block, top)));
         if (pendingPosition != null) {
             scrollOffset = pendingPosition.restore(marks);
             pendingPosition = null;
