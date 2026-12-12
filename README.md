@@ -3,7 +3,7 @@
 Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 - 运行目标：Minecraft 26.1.2 / NeoForge `26.1.2.130` / Java 25（ATM11 `0.16.0-beta`）
-- Minecraft 1.21.1 用户可继续使用 [Markup 1.0.0](https://github.com/1nsaneeee/Markup/releases/tag/v1.0.0)
+- Markup `1.1.0` 提供两个独立构建。请按游戏版本选择 `markup-1.1.0-26.1.2.jar` 或 `markup-1.1.0-1.21.1.jar`。
 - 开源协议：MIT
 
 ## 整合包作者文档
@@ -25,6 +25,17 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 从 1.21.1 迁移时可复用 `config/markup/`、Markdown、KubeJS `.js` 脚本和已有物品标记。KubeGroovy 需要把 `.js` 改写为 `.groovy`，脚本绑定从 `Mcmc` 改为 `$Mcmc`。
 
+## 查找、组合与检查文档
+
+- `/markup browse` 打开独立目录。搜索标题、文档 ID 或正文，用方向键和 Enter 打开章节，Esc 返回并保留查询。目录按已加载资源建立，修改文件后按 **F3+T** 更新索引。
+- 独立阅读器支持 `[本页](#基础机器)` 和 `[跨页](local:guide#ore-processing)`。顶层 Markdown 标题转小写，去标点，空白改为 `-`，重名依次追加 `-1`、`-2`。按 Backspace 返回。也可以直接运行 `/markup open local:guide#ore-processing`。
+- [组合模板与样式](src/main/resources/assets/markup/markup/documents/zh_cn/components/reuse.md) 介绍 `Slot`、`Fill`、`class`、`ForEach` 和 `Else`。[布局示例](src/main/resources/assets/markup/markup/documents/zh_cn/components/layout.md) 演示对齐、换行和弹性列。
+- 发布前按 **F3+T**，再运行 `/markup check-all`。检查当前语言能加载的文档、模板结构和引用、文档链接、标题锚点、物品、配方及已启用的任务书、手册和提示卡绑定。聊天最多列 12 条，完整结果见 `logs/latest.log`。
+- 单人世界按内置服务器的完整配方表检查。多人服务器只同步部分配方，未同步的 ID 标为 `UNVERIFIED_RECIPE`，不会误报为缺失。
+- 检查使用当前资源快照和无物品的默认上下文。条件分支按实际展开结果检查。带 `INFO` 的动态引用还需在对应物品、任务或世界中核实。宿主绑定检查文档和主题目标，不读取服务器存档。未能加载的配置文件请查资源重载日志。
+
+[产品路线](docs/PRODUCT-PLAN-1.1-1.5.md) · [实施计划](docs/IMPLEMENTATION-PLAN-1.1-1.5.md)
+
 ## 开发命令
 
 ### 1. 构建与单元测试（纯 Core）
@@ -40,6 +51,14 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 ```
 
 进入世界后执行 `/markup probe` 打开独立探针，或用 `/markup open <文档ID>` 阅读已加载的文档。若要预览内置示例源码，把 [示例目录](examples/config/markup) 放到客户端 `config/markup/`，按 `F3+T` 后使用 `/markup preview`。示例绑定只在安装示例配置后生效。
+
+### 实时预览
+
+在 [config/markup/client.json](examples/config/markup/client.json) 中加入 `"livePreview": true`，按一次 **F3+T** 读取配置。默认关闭。之后用外部编辑器保存 `config/markup/documents/` 下的 Markdown 或 `config/markup/templates/` 下的引用模板，当前打开的 FTB Quests 任务、Patchouli 手册、GuideME 页面与嵌入块、物品悬停卡和独立阅读页会原位更新。无需切页或重新悬停。
+
+写坏标签或缺少必需模板时，当前页面保留上次成功的画面。可用的 `<Fallback>` 仍按文档声明显示。用 `/markup open local:hello` 或 `/markup tooltip` 打开独立页查看文件、行列与引用链。点顶部提示展开，滚轮或 Page Up / Page Down 翻看详情。即使自动更新关闭，独立页也可按 **F5** 单次刷新。
+
+独立物品预览沿用打开时的物品数据，实际悬停卡使用当前物品。只读取客户端本地文件，不回写任务或同步到服务器。修改开关、主题、变量、预设、绑定或资源包后仍需按 **F3+T**。
 
 探针可验证：
 - 中英文混排与自动换行
@@ -61,7 +80,7 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 - **Patchouli 可选宿主**：`markup:document` 自定义页型、`config/markup/bindings/patchouli.json` 零侵入覆盖、`#!markup` 文本标头与 `span="both"` 跨双页；内置演示书用 `/markup patchouli` 打开。
 - **GuideME 可选宿主**：`<McmcDoc>` / `<McmcDocument>` 组件级嵌入、`config/markup/bindings/guideme.json` 整页接管、`guideme:` 双向跳转；内置演示指南用 `/markup guideme` 打开。
 - **FTB Quests 可选宿主**（均支持 `config/markup/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
-  - **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、一键复制 Quest ID 或解绑）。
+  - **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、复制 Quest ID 或解绑）。绑定会把外部文档头放在原正文前，保留内联头、空行和格式。解除任务级绑定后恢复原文或配置映射。配置文件中的映射需在原文件中移除。
   - **零侵入映射表**：在 `config/markup/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
   - **手写头部**：任务描述首行写 `#!markup`（内联）或 `#!markup resource=local:guide theme=markup:industrial width=380`。
 

@@ -11,6 +11,8 @@
 </Column>
 </Row>
 
+用 `/markup browse` 搜标题、ID 或正文。选中章节按 Enter 直达，按 Esc 返回目录。发布前按 F3+T，再用 `/markup check-all` 检查当前语言的文档、模板和绑定。
+
 ## 1. 打开自己的第一份文档
 
 <Box bg="callout.info.bg" border="table.border" pad="6">
@@ -34,6 +36,8 @@
 ```
 
 `local:` 表示本地配置，后面写相对于 `documents/` 的路径，不带 `.md`。
+
+在 `config/markup/client.json` 中设置 `"livePreview": true`，按一次 **F3+T**。之后保存本地正文或模板，当前任务、手册、物品提示和独立页会自动更新。独立页可按 **F5** 单次刷新，点顶部提示查看错误位置。
 
 ## 2. 给熔炉加一张提示卡
 

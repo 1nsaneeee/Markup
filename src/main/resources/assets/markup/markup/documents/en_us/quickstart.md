@@ -11,6 +11,8 @@ Click **Theme** at the bottom and select `markup:dark_host` for the bundled read
 </Column>
 </Row>
 
+Run `/markup browse` to search by title, ID or text. Press Enter to open a section and Esc to return. Before shipping, press F3+T and run `/markup check-all` to check documents, templates and bindings in the active language.
+
 ## 1. Open Your First Document
 
 <Box bg="callout.info.bg" border="table.border" pad="6">
@@ -34,6 +36,8 @@ Press **F3+T** in-game, then run:
 ```
 
 `local:` means local config. Use the path relative to `documents/`, without `.md`.
+
+Set `"livePreview": true` in `config/markup/client.json` and press **F3+T** once. Saving a local document or template updates the open quest, book, tooltip or reader. In the reader, press **F5** for a single refresh or select a notice for error details.
 
 ## 2. Add a Furnace Tooltip Card
 
