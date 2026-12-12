@@ -38,10 +38,14 @@ public final class PreviewDiagnostics {
         return result;
     }
 
+    static boolean builtin(String tag) {
+        return BUILTINS.containsKey(tag);
+    }
+
     void attribute(String tag, String name, SourceSpan span, boolean duplicate) {
         if (duplicate) report(Diagnostic.warn("DUPLICATE_ATTRIBUTE", tag + " @" + name, span));
         var keys = BUILTINS.get(tag);
-        if (keys == null || keys.contains(name) || registry.propertyHandlers().containsKey(name)) return;
+        if (keys == null || name.equals("class") || keys.contains(name) || registry.propertyHandlers().containsKey(name)) return;
         String hint = keys.stream().filter(k -> similar(name, k)).findFirst().orElse("");
         report(Diagnostic.warn("UNKNOWN_ATTRIBUTE", tag + " @" + name + (hint.isEmpty() ? "" : " → " + hint), span));
     }

@@ -742,11 +742,32 @@ public final class DocumentParser {
             return name.equals("Include") || name.equals("Slot") || name.equals("Fill");
         }
 
+        private boolean registered(String name) {
+            return isDirective(name) || registry.getBlockFactory(name).isPresent() || registry.getInlineFactory(name).isPresent();
+        }
+
         private TagNode.Element expandPreset(TagNode.Element el) {
-            return tagPresets.expand(el, this.documentNamespace, name ->
-                    isDirective(name)
-                            || registry.getBlockFactory(name).isPresent()
-                            || registry.getInlineFactory(name).isPresent());
+            var base = tagPresets.expand(el, documentNamespace, this::registered);
+            String classes = base.attr("class");
+            if (classes == null || classes.isBlank() || !PreviewDiagnostics.builtin(base.name())) return base;
+            var attributes = new LinkedHashMap<>(base.attributes());
+            for (String name : classes.trim().split("\\s+")) {
+                var preset = tagPresets.get(name, documentNamespace);
+                if (preset.isEmpty()) {
+                    report(Diagnostic.warn("UNKNOWN_CLASS", "Unknown class '" + name + "'.", el.span()));
+                    continue;
+                }
+                var defaults = preset.get().applyTo(el.withNameAndAttributes(name, Map.of()));
+                var style = tagPresets.expand(defaults, documentNamespace, this::registered);
+                if (!style.name().equals(base.name())) {
+                    report(Diagnostic.warn("CLASS_MISMATCH", "Class '" + name + "' does not target " + base.name() + ".", el.span()));
+                    continue;
+                }
+                attributes.putAll(style.attributes());
+            }
+            attributes.putAll(el.attributes());
+            attributes.remove("class");
+            return base.withNameAndAttributes(base.name(), attributes);
         }
 
         private void resolveBlockElement(TagNode.Element rawEl, List<BlockNode> out) {
