@@ -1,4 +1,6 @@
 {
+  "markup.author.check_all": "%s 篇文档、%s 个模板、%s 条绑定 · %s 个错误、%s 个警告、%s 项待核实",
+  "markup.author.check_log": "全部 %s 条检查结果见 logs/latest.log。",
   "markup.browse.title": "文档目录",
   "markup.browse.hint": "搜索标题、文档 ID 或正文",
   "markup.browse.keys": "↑ ↓ 选择   Enter 打开",

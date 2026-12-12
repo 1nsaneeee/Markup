@@ -179,6 +179,7 @@ public final class DocumentParser {
         String ns = (documentNamespace == null || documentNamespace.isBlank()) ? "markup" : documentNamespace.trim();
         CompileSession session = new CompileSession(ns, diagnostics, Map.copyOf(itemVariables), preview);
         List<BlockNode> blocks = session.parseBlocks(normalized, 1);
+        if (preview != null) preview.finishInspection();
         return new Document(sha256(ns + "\0" + locale.toLanguageTag() + "\0" + new TreeMap<>(itemVariables)
                 + "\0" + normalized + session.dependencies), blocks, diagnostics);
     }
@@ -302,7 +303,18 @@ public final class DocumentParser {
 
         @Override
         public NodeAttachments resolveProperties(TagNode.Element element) {
-            return registry.resolveProperties(element, this);
+            var attachments = registry.resolveProperties(element, this);
+            inspectAttachments(attachments.click(), attachments.hover(), element.span());
+            return attachments;
+        }
+
+        private void inspectAttachments(ClickAttachment click, HoverAttachment hover, SourceSpan span) {
+            if (preview == null) return;
+            if (click instanceof ClickAttachment.DocumentLink link) preview.reference("LINK", link.target(), span);
+            if (hover instanceof HoverAttachment.RecipeTooltip recipe) preview.reference("RECIPE", recipe.recipeId(), span);
+            if (hover instanceof HoverAttachment.ItemTooltip item && !InlineNode.Item.SELF.equals(item.itemId())) {
+                preview.reference("ITEM", item.itemId(), span);
+            }
         }
 
         @Override
@@ -707,6 +719,7 @@ public final class DocumentParser {
                     ClickAttachment linkClick = (dest != null && !dest.isBlank() && !dest.startsWith("http://") && !dest.startsWith("https://"))
                             ? new ClickAttachment.DocumentLink(dest)
                             : click;
+                    if (preview != null) inspectAttachments(linkClick, null, markdownSpan(link, baseLine));
                     walkInlines(child, style.withUnderline(true), linkClick, baseLine, out);
                 } else if (child instanceof MarkupInlineParser.Markup markup) {
                     SourceSpan span = markdownSpan(markup, baseLine);
@@ -819,6 +832,9 @@ public final class DocumentParser {
                     Optional<BlockNode> created = factoryOpt.get().create(el, this);
                     if (created.isPresent()) {
                         BlockNode node = created.get();
+                        if (preview != null && node instanceof BlockNode.External ext && ext.providerId().equals("recipe")) {
+                            preview.reference("RECIPE", ext.targetId(), el.span());
+                        }
                         if (!(node instanceof BlockNode.Empty)) {
                             out.add(node);
                         }
@@ -1069,7 +1085,12 @@ public final class DocumentParser {
                 try {
                     Optional<InlineNode> created = factoryOpt.get().create(el, style, this);
                     if (created.isPresent()) {
-                        out.add(created.get());
+                        var node = created.get();
+                        if (preview != null && node instanceof InlineNode.External ext && ext.providerId().equals("recipe")) {
+                            preview.reference("RECIPE", ext.targetId(), el.span());
+                        }
+                        if (node instanceof InlineNode.Group group) inspectAttachments(group.click(), group.hover(), el.span());
+                        out.add(node);
                         return;
                     }
                 } catch (RuntimeException ex) {

@@ -155,8 +155,12 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
      * Lists all deduplicated, language-stripped document IDs (e.g. "local:guide", "markup:demo") sorted alphabetically.
      */
     public List<String> listAvailableDocumentIds() {
-        Set<String> ids = new TreeSet<>(McmcDocumentApi.runtimeDocumentIds());
-        for (String key : snapshot.documents().keySet()) {
+        return resourceIds(snapshot.documents(), McmcDocumentApi.runtimeDocumentIds());
+    }
+
+    private static List<String> resourceIds(Map<String, String> sources, Set<String> runtime) {
+        Set<String> ids = new TreeSet<>(runtime);
+        for (String key : sources.keySet()) {
             int colon = key.indexOf(':');
             if (colon <= 0) {
                 continue;
@@ -636,6 +640,28 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 key -> I18n.exists(key) ? I18n.get(key) : key
         );
         return parser.parse(markdown, namespace, mergedVars, trace);
+    }
+
+    public PackCheck.Report checkAll() {
+        var current = snapshot;
+        String language = currentClientLanguage();
+        var check = new PackCheck(this);
+        for (String id : resourceIds(current.templates(), McmcDocumentApi.runtimeTemplateIds())) {
+            int colon = id.indexOf(':');
+            String source = McmcDocumentApi.findRuntimeTemplate(id).orElseGet(() ->
+                    findRawDocument(current.templates(), id.substring(0, colon), id.substring(colon + 1), language));
+            if (source != null) check.template(id, source);
+        }
+        for (String id : resourceIds(current.documents(), McmcDocumentApi.runtimeDocumentIds())) {
+            int colon = id.indexOf(':');
+            String namespace = id.substring(0, colon);
+            String source = McmcDocumentApi.findRuntimeDocument(id).orElseGet(() ->
+                    findRawDocument(current.documents(), namespace, id.substring(colon + 1), language));
+            if (source != null) {
+                check.document(id, compileSource(current, source, namespace, language, Map.of(), null, check.trace(id)));
+            }
+        }
+        return check.finish();
     }
 
     private static String findRawDocument(Map<String, String> documents, String ns, String path, String lang) {

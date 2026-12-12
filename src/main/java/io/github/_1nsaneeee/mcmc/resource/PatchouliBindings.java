@@ -52,6 +52,10 @@ public final class PatchouliBindings {
         return Optional.empty();
     }
 
+    Map<String, BindingEntry> entries() {
+        return byPageKey;
+    }
+
     public int size() {
         return byPageKey.size();
     }

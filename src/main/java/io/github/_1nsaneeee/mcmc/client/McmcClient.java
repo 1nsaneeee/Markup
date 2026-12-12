@@ -129,6 +129,7 @@ public final class McmcClient {
         event.getDispatcher().register(
                 Commands.literal(McmcMod.MOD_ID)
                         .then(AuthorCommands.check())
+                        .then(AuthorCommands.checkAll())
                         .then(AuthorCommands.list())
                         .then(Commands.literal("browse").executes(ctx -> {
                             Minecraft mc = Minecraft.getInstance();
