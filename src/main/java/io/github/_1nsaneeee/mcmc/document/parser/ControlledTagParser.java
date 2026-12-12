@@ -23,6 +23,12 @@ public final class ControlledTagParser {
     private int line;
     private int col = 1;
     private int nodeCount = 0;
+    private PreviewDiagnostics preview;
+
+    ControlledTagParser trace(PreviewDiagnostics preview) {
+        this.preview = preview;
+        return this;
+    }
 
     public ControlledTagParser(String input, int baseLine, List<Diagnostic> diagnostics) {
         this(input, baseLine, 1, diagnostics);
@@ -93,7 +99,7 @@ public final class ControlledTagParser {
         if (!isControlledTagName(name)) {
             return null;
         }
-        Map<String, String> attrs = sub.readAttributes();
+        Map<String, String> attrs = sub.readAttributes(name);
         return new ParsedTagToken(
                 selfClosing ? ParsedTagToken.Kind.SELF_CLOSING : ParsedTagToken.Kind.OPEN,
                 name,
@@ -209,7 +215,7 @@ public final class ControlledTagParser {
                 String tagName = readName();
                 if (isControlledTagName(tagName) && (eof() || Character.isWhitespace(peek()) || peek() == '/' || peek() == '>')) {
                     flushText(nodes, textBuf, textStartLine, textStartCol);
-                    Map<String, String> attrs = readAttributes();
+                    Map<String, String> attrs = readAttributes(tagName);
                     skipWhitespace();
                     boolean selfClosing = false;
                     if (!eof() && peek() == '/') {
@@ -335,7 +341,7 @@ public final class ControlledTagParser {
         }
     }
 
-    private Map<String, String> readAttributes() {
+    private Map<String, String> readAttributes(String tag) {
         Map<String, String> attrs = new LinkedHashMap<>();
         while (!eof()) {
             skipWhitespace();
@@ -351,6 +357,7 @@ public final class ControlledTagParser {
                 advance();
                 continue;
             }
+            if (preview != null) preview.attribute(tag, key, SourceSpan.point(attrLine, attrCol), attrs.containsKey(key));
             skipWhitespace();
             if (!eof() && peek() == '=') {
                 advance();
