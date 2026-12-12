@@ -42,8 +42,19 @@ public sealed interface BlockNode permits
             Axis axis,
             int gap,
             List<FlexChild> children,
-            boolean alignFirstLineBaseline
+            boolean alignFirstLineBaseline,
+            RowOptions rowOptions,
+            Sizing sizing
     ) implements BlockNode {
+        public enum Align { START, CENTER, END }
+        public enum Justify { START, CENTER, END, SPACE_BETWEEN }
+        public record RowOptions(Align align, Justify justify, boolean wrap) {}
+        public record Sizing(int grow, int minWidth, int maxWidth) {}
+
+        public Flex(Axis axis, int gap, List<FlexChild> children, boolean alignFirstLineBaseline) {
+            this(axis, gap, children, alignFirstLineBaseline, null, null);
+        }
+
         public enum Axis {
             HORIZONTAL,
             VERTICAL

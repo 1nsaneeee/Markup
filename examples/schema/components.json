@@ -47,9 +47,16 @@
       {"name":"recipe","type":"resource-id"}, {"name":"scale","type":"number","defaultValue":"1"},
       {"name":"item","type":"resource-id"}, {"name":"count","type":"integer","defaultValue":"1"}, {"name":"text","type":"string"}
     ]},
-    {"scope":"block","name":"Row","bodyKind":"blocks","attributes":[{"name":"gap","type":"integer","defaultValue":"8"}]},
+    {"scope":"block","name":"Row","bodyKind":"blocks","attributes":[
+      {"name":"gap","type":"integer","defaultValue":"8"},
+      {"name":"align","type":"enum","defaultValue":"start","choices":["start","center","end"]},
+      {"name":"justify","type":"enum","defaultValue":"start","choices":["start","center","end","space-between"]},
+      {"name":"wrap","type":"boolean","defaultValue":"false"}
+    ]},
     {"scope":"block","name":"Column","bodyKind":"blocks","attributes":[
-      {"name":"gap","type":"integer","defaultValue":"4"}, {"name":"width","type":"integer","defaultValue":"0"}
+      {"name":"gap","type":"integer","defaultValue":"4"}, {"name":"width","type":"integer","defaultValue":"0"},
+      {"name":"grow","type":"integer","defaultValue":"1"}, {"name":"minWidth","type":"integer","defaultValue":"0"},
+      {"name":"maxWidth","type":"integer","defaultValue":"0"}
     ]},
     {"scope":"block","name":"Grid","bodyKind":"blocks","attributes":[
       {"name":"cols","type":"integer","defaultValue":"2"}, {"name":"gap","type":"integer","defaultValue":"8"}

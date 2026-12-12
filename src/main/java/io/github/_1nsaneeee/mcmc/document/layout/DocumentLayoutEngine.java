@@ -13,6 +13,7 @@ import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.network.chat.Component;
 
+import java.util.function.ObjIntConsumer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -35,10 +36,15 @@ public final class DocumentLayoutEngine {
     }
 
     public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, TextRenderBackend textBackend, DocumentTheme theme) {
+        return layoutBlocks(blocks, maxWidth, textBackend, theme, null);
+    }
+
+    public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, TextRenderBackend textBackend,
+                                          DocumentTheme theme, ObjIntConsumer<BlockNode> onBlock) {
         int safeWidth = Math.max(1, maxWidth);
         List<RenderTree.DrawOp> ops = new ArrayList<>();
         List<RenderTree.HitRegion> hits = new ArrayList<>();
-        int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, textBackend, theme, ops, hits);
+        int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, textBackend, theme, ops, hits, onBlock);
         return new RenderTree(safeWidth, Math.max(0, cursorY), ops, hits);
     }
 
@@ -50,7 +56,8 @@ public final class DocumentLayoutEngine {
             TextRenderBackend font,
             DocumentTheme theme,
             List<RenderTree.DrawOp> ops,
-            List<RenderTree.HitRegion> hits
+            List<RenderTree.HitRegion> hits,
+            ObjIntConsumer<BlockNode> onBlock
     ) {
         int y = startY;
         boolean first = true;
@@ -65,6 +72,7 @@ public final class DocumentLayoutEngine {
             }
             int next = layoutBlock(block, originX, start, maxWidth, font, theme, ops, hits);
             if (next > start) {
+                if (onBlock != null) onBlock.accept(block, start);
                 y = next;
                 first = false;
             }
@@ -101,7 +109,7 @@ public final class DocumentLayoutEngine {
                     var marker = new InlineNode.TextSpan(unavailableRecipe(ext.targetId()), TextStyle.PLAIN, ext.hover(), ext.click());
                     return layoutFlowBlock(BlockNode.Flow.paragraph(List.of(marker)), x, y, maxWidth, font, theme, ops, hits);
                 }
-                return layoutBlockList(ext.fallback(), x, y, maxWidth, font, theme, ops, hits);
+                return layoutBlockList(ext.fallback(), x, y, maxWidth, font, theme, ops, hits, null);
             }
             ExternalContent content = prepared.get();
             ops.add(new RenderTree.DrawOp.ExternalDraw(x, y, content));
@@ -140,7 +148,7 @@ public final class DocumentLayoutEngine {
         int firstChildHit = hits.size();
         int endY = box.children().isEmpty()
                 ? innerY
-                : layoutBlockList(box.children(), innerX, innerY, innerW, font, theme, innerOps, hits);
+                : layoutBlockList(box.children(), innerX, innerY, innerW, font, theme, innerOps, hits, null);
         int boxH = Math.max(s.minHeight(), (endY - y) + s.padBottom());
 
         Integer bg = theme.resolveColorRef(s.bgColorRef());
@@ -192,6 +200,10 @@ public final class DocumentLayoutEngine {
                 curY = layoutBlock(child.node(), x, curY, maxWidth, font, theme, ops, hits);
             }
             return curY;
+        }
+
+        if (flex.rowOptions() != null || children.stream().anyMatch(c -> sizing(c.node()) != null)) {
+            return layoutRow(flex, x, y, maxWidth, font, theme, ops, hits);
         }
 
         // HORIZONTAL axis: compute shared widths across both normal rows and baseline-aligned rows
@@ -263,6 +275,92 @@ public final class DocumentLayoutEngine {
         return maxEndY;
     }
 
+    private static BlockNode.Flex.Sizing sizing(BlockNode node) {
+        // A link or tooltip wraps a Column in an otherwise transparent Box.
+        if (node instanceof BlockNode.Box box && box.style().equals(BoxStyle.PLAIN) && box.children().size() == 1) {
+            node = box.children().getFirst();
+        }
+        return node instanceof BlockNode.Flex col ? col.sizing() : null;
+    }
+
+    private record Cell(BlockNode node, int min, int max, int grow) {}
+
+    private static int layoutRow(BlockNode.Flex flex, int x, int y, int width, TextRenderBackend font, DocumentTheme theme,
+                                 List<RenderTree.DrawOp> ops, List<RenderTree.HitRegion> hits) {
+        var options = flex.rowOptions() == null
+                ? new BlockNode.Flex.RowOptions(BlockNode.Flex.Align.START, BlockNode.Flex.Justify.START, false)
+                : flex.rowOptions();
+        List<Cell> line = new ArrayList<>();
+        int used = 0;
+        for (var child : flex.children()) {
+            var size = sizing(child.node());
+            int fixed = child.fixedWidth();
+            int grow = fixed > 0 ? 0 : size == null ? 1 : size.grow();
+            int max = Math.min(width, fixed > 0 ? fixed : size != null && size.maxWidth() > 0 ? size.maxWidth() : width);
+            int min = size == null ? 0 : size.minWidth();
+            if (min == 0 && grow == 0) min = fixed > 0 ? fixed : measureFitContentWidth(child.node(), font, theme);
+            if (min == 0 && options.wrap()) min = 68;
+            min = Math.clamp(Math.max(min, estimateMinBlockWidth(child.node())), 1, max);
+            if (!line.isEmpty() && used + flex.gap() + min > width) {
+                y = layoutLine(line, options, flex.gap(), x, y, width - used, font, theme, ops, hits) + flex.gap();
+                line.clear();
+                used = 0;
+            }
+            used += (line.isEmpty() ? 0 : flex.gap()) + min;
+            line.add(new Cell(child.node(), min, max, grow));
+        }
+        return layoutLine(line, options, flex.gap(), x, y, width - used, font, theme, ops, hits);
+    }
+
+    private static int layoutLine(List<Cell> cells, BlockNode.Flex.RowOptions options, int gap, int x, int y, int free,
+                                  TextRenderBackend font, DocumentTheme theme, List<RenderTree.DrawOp> ops,
+                                  List<RenderTree.HitRegion> hits) {
+        int count = cells.size();
+        int[] widths = cells.stream().mapToInt(Cell::min).toArray();
+        // Redistribute space left by capped columns to the remaining grow weights.
+        while (free > 0) {
+            int weight = 0;
+            for (int i = 0; i < count; i++) if (widths[i] < cells.get(i).max()) weight += cells.get(i).grow();
+            if (weight == 0) break;
+            for (int i = 0; i < count && weight > 0; i++) {
+                Cell cell = cells.get(i);
+                if (widths[i] >= cell.max() || cell.grow() == 0) continue;
+                int extra = Math.min(cell.max() - widths[i], (int) ((long) free * cell.grow() / weight));
+                widths[i] += extra;
+                weight -= cell.grow();
+                free -= extra;
+            }
+        }
+        x += switch (options.justify()) {
+            case CENTER -> free / 2;
+            case END -> free;
+            default -> 0;
+        };
+        int[] opStart = new int[count + 1], hitStart = new int[count + 1], ends = new int[count];
+        int bottom = y;
+        for (int i = 0; i < count; i++) {
+            opStart[i] = ops.size();
+            hitStart[i] = hits.size();
+            int offset = options.justify() == BlockNode.Flex.Justify.SPACE_BETWEEN && count > 1 ? free * i / (count - 1) : 0;
+            ends[i] = layoutBlock(cells.get(i).node(), x + offset, y, widths[i], font, theme, ops, hits);
+            bottom = Math.max(bottom, ends[i]);
+            x += widths[i] + gap;
+        }
+        opStart[count] = ops.size();
+        hitStart[count] = hits.size();
+        if (options.align() == BlockNode.Flex.Align.START) return bottom;
+        for (int i = 0; i < count; i++) {
+            int dy = (bottom - ends[i]) / (options.align() == BlockNode.Flex.Align.CENTER ? 2 : 1);
+            if (dy == 0) continue;
+            for (int j = opStart[i]; j < opStart[i + 1]; j++) ops.set(j, ops.get(j).shiftedDown(dy));
+            for (int j = hitStart[i]; j < hitStart[i + 1]; j++) {
+                var hit = hits.get(j);
+                hits.set(j, new RenderTree.HitRegion(hit.x(), hit.y() + dy, hit.width(), hit.height(), hit.hover(), hit.click()));
+            }
+        }
+        return bottom;
+    }
+
     private static int[] computeHorizontalWidths(int[] resolvedFixed, int gap, int maxWidth, int flexWidth, int minFlexCell) {
         int[] widths = new int[resolvedFixed.length];
         int clampedFlexWidth = Math.max(minFlexCell, flexWidth);
@@ -284,6 +382,12 @@ public final class DocumentLayoutEngine {
         }
         if (node instanceof BlockNode.External ext && isBareRecipe(ext.providerId(), ext.fallback())) {
             return Math.max(1, measureRecipeWidth(ext.providerId(), ext.targetId(), ext.scale(), 1.0f, font, theme));
+        }
+        if (node instanceof BlockNode.Flex col && col.axis() == BlockNode.Flex.Axis.VERTICAL) {
+            return col.children().stream().mapToInt(c -> measureFitContentWidth(c.node(), font, theme)).max().orElse(1);
+        }
+        if (node instanceof BlockNode.Box box && box.style().equals(BoxStyle.PLAIN) && box.children().size() == 1) {
+            return measureFitContentWidth(box.children().getFirst(), font, theme);
         }
         return Math.max(1, estimateMinBlockWidth(node));
     }
@@ -362,7 +466,7 @@ public final class DocumentLayoutEngine {
         int gap = grid.gap();
         int cellW = (maxWidth - gap * (cols - 1)) / cols;
         if (cols > 1 && cellW < 24) {
-            return layoutBlockList(grid.children(), x, y, maxWidth, font, theme, ops, hits);
+            return layoutBlockList(grid.children(), x, y, maxWidth, font, theme, ops, hits, null);
         }
         cellW = Math.max(1, cellW);
         int tableWidth = Math.min(maxWidth, cellW * cols);

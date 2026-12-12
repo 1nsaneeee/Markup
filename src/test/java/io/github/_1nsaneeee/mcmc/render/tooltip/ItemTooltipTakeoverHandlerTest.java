@@ -34,6 +34,36 @@ class ItemTooltipTakeoverHandlerTest {
     };
 
     @Test
+    void responsiveRowsAlignDrawingAndHitsAndWrapAtTheViewportEdge() {
+        var doc = PARSER.parse("""
+                <Row align="center" justify="space-between" gap="4" wrap="true">
+                  <Box width="45" pad="0" minHeight="20" bg="#FFFF00" link="local:a" />
+                  <Box width="40" pad="0" minHeight="40" bg="#FFFFFF" link="local:b" />
+                </Row>
+                """);
+        var wide = DocumentLayoutEngine.layout(doc, 110, FONT, DocumentTheme.VANILLA);
+        assertEquals(10, wide.ops().getFirst().y());
+        assertEquals(10, wide.hits().getFirst().y());
+        assertEquals(70, wide.hits().getLast().x());
+        var narrow = DocumentLayoutEngine.layout(doc, 65, FONT, DocumentTheme.VANILLA);
+        assertEquals(24, narrow.hits().getLast().y());
+        assertEquals(64, narrow.totalHeight());
+    }
+
+    @Test
+    void columnsRespectGrowthCapsAndRedistributeSpace() {
+        var doc = PARSER.parse("""
+                <Row gap="0">
+                  <Column minWidth="20" grow="1" maxWidth="30" link="a">A</Column>
+                  <Column minWidth="20" grow="2" link="b">B</Column>
+                </Row>
+                """);
+        var tree = DocumentLayoutEngine.layout(doc, 100, FONT, DocumentTheme.VANILLA);
+        assertEquals(30, tree.hits().getFirst().width());
+        assertEquals(70, tree.hits().getLast().width());
+    }
+
+    @Test
     void doesNotPrepareInvisibleCardsOrCardsThatExceedHeightLimit() {
         for (String source : List.of("", " \n", "<Unknown />", "<Box />")) {
             assertTrue(prepare(source, 100).isEmpty(), source);

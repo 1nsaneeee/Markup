@@ -60,9 +60,12 @@ public final class BuiltinComponents {
                 oneOf("type", "info", "info", "tip", "warning", "danger"));
         registry.registerBlock("Recipe", "none", BuiltinComponents::createBlockRecipe, attr("id", "resource-id"), attr("scale", "number", "1"));
         registry.registerBlock("Tooltip", "blocks", BuiltinComponents::createBlockTooltip, tooltip);
-        registry.registerBlock("Row", "blocks", BuiltinComponents::createRow, attr("gap", "integer", "8"));
+        registry.registerBlock("Row", "blocks", BuiltinComponents::createRow, attr("gap", "integer", "8"),
+                oneOf("align", "start", "start", "center", "end"),
+                oneOf("justify", "start", "start", "center", "end", "space-between"), attr("wrap", "boolean", "false"));
         registry.registerBlock("Column", "blocks", BuiltinComponents::createColumn,
-                attr("gap", "integer", "4"), attr("width", "integer", "0"));
+                attr("gap", "integer", "4"), attr("width", "integer", "0"),
+                attr("grow", "integer", "1"), attr("minWidth", "integer", "0"), attr("maxWidth", "integer", "0"));
         registry.registerBlock("Grid", "blocks", BuiltinComponents::createGrid, attr("cols", "integer", "2"), attr("gap", "integer", "8"));
         registry.registerBlock("StatList", "blocks", BuiltinComponents::createStatList, stats);
         registry.registerBlock("ItemModifiers", "none", BuiltinComponents::createItemModifiers,
@@ -185,7 +188,22 @@ public final class BuiltinComponents {
             int fixedW = child instanceof BlockNode.Box box ? Math.max(0, box.style().fixedWidth()) : 0;
             flexChildren.add(new BlockNode.Flex.FlexChild(child, fixedW));
         }
-        BlockNode flex = new BlockNode.Flex(BlockNode.Flex.Axis.HORIZONTAL, gap, flexChildren, false);
+        BlockNode.Flex.RowOptions options = null;
+        if (el.attr("align") != null || el.attr("justify") != null || el.attr("wrap") != null) {
+            String align = resolveStr(el.attr("align"), "start", el.span(), ctx);
+            String justify = resolveStr(el.attr("justify"), "start", el.span(), ctx);
+            String wrap = resolveStr(el.attr("wrap"), "false", el.span(), ctx);
+            if (!List.of("start", "center", "end").contains(align)
+                    || !List.of("start", "center", "end", "space-between").contains(justify)
+                    || !List.of("true", "false").contains(wrap)) {
+                ctx.report(Diagnostic.warn("INVALID_ROW", "Invalid align, justify or wrap.", el.span()));
+            } else {
+                options = new BlockNode.Flex.RowOptions(BlockNode.Flex.Align.valueOf(align.toUpperCase(java.util.Locale.ROOT)),
+                        BlockNode.Flex.Justify.valueOf(justify.replace('-', '_').toUpperCase(java.util.Locale.ROOT)),
+                        Boolean.parseBoolean(wrap));
+            }
+        }
+        BlockNode flex = new BlockNode.Flex(BlockNode.Flex.Axis.HORIZONTAL, gap, flexChildren, false, options, null);
         return Optional.of(withBlockProperties(flex, el, ctx));
     }
 
@@ -196,7 +214,17 @@ public final class BuiltinComponents {
         if (children.isEmpty()) {
             return Optional.empty();
         }
-        BlockNode col = BlockNode.Flex.column(gap, children);
+        BlockNode.Flex col = BlockNode.Flex.column(gap, children);
+        if (fixedW == 0 && (el.attr("grow") != null || el.attr("minWidth") != null || el.attr("maxWidth") != null)) {
+            int grow = clampInt(parsePositiveOrZeroInt(el.attr("grow"), 1, el.span(), ctx), 0, 100);
+            int min = clampInt(parsePositiveOrZeroInt(el.attr("minWidth"), 0, el.span(), ctx), 0, 512);
+            int max = clampInt(parsePositiveOrZeroInt(el.attr("maxWidth"), 0, el.span(), ctx), 0, 512);
+            if (max > 0 && min > max) {
+                ctx.report(Diagnostic.warn("INVALID_WIDTH", "minWidth exceeds maxWidth.", el.span()));
+                max = min;
+            }
+            col = new BlockNode.Flex(col.axis(), gap, col.children(), false, null, new BlockNode.Flex.Sizing(grow, min, max));
+        }
         if (fixedW > 0) {
             NodeAttachments att = ctx.resolveProperties(el);
             BoxStyle wrapper = new BoxStyle(null, null, null, 0, 0, 0, 0, 0, 0, fixedW);
