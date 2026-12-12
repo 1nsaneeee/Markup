@@ -13,6 +13,7 @@ import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
 import io.github._1nsaneeee.mcmc.render.DocumentNavigation;
+import io.github._1nsaneeee.mcmc.resource.HostPreviews;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.gui.GuiGraphics;
@@ -40,6 +41,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
     private int loadedGeneration = -1;
     private boolean lastCompleted = false;
     private int lastProgress = -1;
+    private Map<String, TypedValue> variables;
 
     public FtbQuestsDocumentWidget(Panel panel, Quest quest, FtbQuestsHeaderParser.ParsedHeader header) {
         super(panel);
@@ -88,7 +90,8 @@ public final class FtbQuestsDocumentWidget extends Widget {
         }
 
         Map<String, TypedValue> context = currentQuestVariables();
-        Optional<Document> target = McmcResourceManager.INSTANCE.loadDocument(trimmed, initialHeader.namespace(), context);
+        Optional<Document> target = Optional.ofNullable(HostPreviews.poll(trimmed, initialHeader.namespace(), null, context))
+                .or(() -> McmcResourceManager.INSTANCE.loadDocument(trimmed, initialHeader.namespace(), context));
         if (target.isEmpty() || target.get().blocks().isEmpty()) {
             return;
         }
@@ -100,7 +103,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
     /** The panel owns the scroll bounds. Rebuild it before drawing a new page or a resized document. */
     public boolean needsPanelRefresh() {
         return pageChanged || loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
-                || lastCompleted != isQuestCompleted() || lastProgress != questProgress();
+                || lastCompleted != isQuestCompleted() || lastProgress != questProgress() || refreshPreview();
     }
 
     private Map<String, TypedValue> currentQuestVariables() {
@@ -140,7 +143,7 @@ public final class FtbQuestsDocumentWidget extends Widget {
         this.lastProgress = questProgress();
         this.documentView.setTheme(rm.getTheme(this.initialHeader.themeId(), DocumentTheme.DARK_HOST));
 
-        Map<String, TypedValue> variables = currentQuestVariables();
+        variables = currentQuestVariables();
         Document doc;
         if (navigation.current() != null) {
             doc = rm.loadDocument(navigation.current(), this.initialHeader.namespace(), variables).orElse(null);
@@ -148,6 +151,12 @@ public final class FtbQuestsDocumentWidget extends Widget {
             doc = rm.compileSource(this.initialHeader.inlineBody(), this.initialHeader.namespace(), variables);
         }
         this.documentView.showDocument(doc, null);
+        refreshPreview();
+    }
+
+    public boolean refreshPreview() {
+        return documentView.applyPreview(HostPreviews.poll(navigation.current(), initialHeader.namespace(),
+                initialHeader.inlineBody(), variables));
     }
 
     public boolean hasContent() {

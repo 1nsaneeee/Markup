@@ -56,6 +56,8 @@ public abstract class ViewQuestPanelMixin extends Panel {
     private FtbQuestsDocumentWidget mcmc$activeWidget;
     @Unique
     private int mcmc$generation = -1;
+    @Unique
+    private FtbQuestsDocumentWidget mcmc$missingWidget;
 
     protected ViewQuestPanelMixin(Panel panel) {
         super(panel);
@@ -148,6 +150,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
     @Inject(method = "onClosed()V", at = @At("HEAD"), require = 0)
     private void mcmc$forgetClosedQuest(CallbackInfo ci) {
         mcmc$activeWidget = null;
+        mcmc$missingWidget = null;
     }
 
     @Inject(method = "addDescriptionText(ZLnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true, require = 0)
@@ -155,6 +158,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
         // FTB can rebuild the panel itself before our resource-generation check runs.
         FtbQuestsDocumentWidget previous = this.mcmc$activeWidget;
         this.mcmc$activeWidget = null;
+        mcmc$missingWidget = null;
         if (this.quest == null || this.panelText == null) {
             return;
         }
@@ -167,6 +171,7 @@ public abstract class ViewQuestPanelMixin extends Panel {
             FtbQuestsDocumentWidget widget = new FtbQuestsDocumentWidget(this.panelText, this.quest, headerOpt.get());
             if (previous != null) widget.resumeAfterReload(previous);
             if (!widget.hasContent()) {
+                mcmc$missingWidget = widget;
                 return;
             }
             if (!TextUtils.isComponentEmpty(subtitle)) {
@@ -196,7 +201,9 @@ public abstract class ViewQuestPanelMixin extends Panel {
         boolean reloaded = this.mcmc$generation != generation;
         this.mcmc$generation = generation;
         boolean changed = mcmc$activeWidget != null && mcmc$activeWidget.needsPanelRefresh();
-        if (changed || (reloaded && (mcmc$activeWidget != null || mcmc$resolveQuestDocument(quest).isPresent()))) {
+        boolean recovered = mcmc$missingWidget != null && mcmc$missingWidget.refreshPreview()
+                && mcmc$missingWidget.hasContent();
+        if (changed || recovered || (reloaded && (mcmc$activeWidget != null || mcmc$resolveQuestDocument(quest).isPresent()))) {
             // FTB caches the outer content height. Rebuild before drawing, then clamp to the new bounds.
             this.refreshWidgets();
             if (mcmc$activeWidget != null) mcmc$activeWidget.restoreScroll();

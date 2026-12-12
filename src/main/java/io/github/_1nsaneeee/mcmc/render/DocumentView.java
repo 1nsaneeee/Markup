@@ -93,6 +93,14 @@ public final class DocumentView {
         marks.clear();
     }
 
+    public boolean applyPreview(Document next) {
+        if (next == null || document == next || (document != null && document.sourceHash().equals(next.sourceHash()))) {
+            return false;
+        }
+        showDocument(next, position());
+        return true;
+    }
+
     public void setDocument(Document document) {
         if (this.document != document) {
             if (this.document != null && document != null && !Objects.equals(this.document.sourceHash(), document.sourceHash())) {
