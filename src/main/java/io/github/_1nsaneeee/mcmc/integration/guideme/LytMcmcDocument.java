@@ -42,6 +42,9 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
     }
 
     private void ensureSynced(GuideUiHost uiHost) {
+        if (uiHost != null) {
+            this.view.setOnDocumentLinkClick(target -> handleLinkClick(uiHost, target));
+        }
         int gen = McmcResourceManager.INSTANCE.reloadGeneration();
         if (this.lastReloadGen == gen) {
             return;
@@ -51,11 +54,13 @@ public final class LytMcmcDocument extends LytBlock implements InteractiveElemen
         DocumentTheme theme = McmcResourceManager.INSTANCE.getTheme(this.themeId, DocumentTheme.DARK_HOST);
         this.view.setTheme(theme);
 
-        if (uiHost != null) {
-            this.view.setOnDocumentLinkClick(target -> handleLinkClick(uiHost, target));
-        }
-
         this.view.setDocument(resolveDocument());
+    }
+
+    boolean refreshPreview() {
+        ensureSynced(null);
+        String target = activeDocOverride == null ? resourceId : activeDocOverride;
+        return view.refreshPreview(target, namespace, inlineMarkdown);
     }
 
     private Document resolveDocument() {
