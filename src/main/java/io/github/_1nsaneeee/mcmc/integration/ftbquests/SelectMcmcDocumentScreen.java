@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -21,7 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Visual external-document picker opened from FTB Quests edit mode.
@@ -34,7 +35,12 @@ public final class SelectMcmcDocumentScreen extends Screen {
     private final Screen returnScreen;
     private final String questId;
     private final String questTitle;
-    private final Consumer<List<String>> onApplyDescription;
+    private final Predicate<List<String>> onApplyDescription;
+    private final QuestDescriptionEdit edit;
+    private final String initialWidth;
+    private String error;
+    private boolean conflicted;
+    private Button removeButton;
 
     private final List<String> allDocuments;
     private final List<String> filteredDocuments = new ArrayList<>();
@@ -63,13 +69,16 @@ public final class SelectMcmcDocumentScreen extends Screen {
             String questId,
             String questTitle,
             FtbQuestsHeaderParser.ParsedHeader existing,
-            Consumer<List<String>> onApplyDescription
+            QuestDescriptionEdit edit, Predicate<List<String>> onApplyDescription
     ) {
         super(Component.literal("选择 Markup 外部文档"));
         this.returnScreen = returnScreen;
         this.questId = questId == null ? "" : questId;
         this.questTitle = questTitle == null ? "" : questTitle;
         this.onApplyDescription = onApplyDescription;
+        this.edit = edit;
+        this.initialWidth = existing != null && existing.preferredWidth() > 0
+                ? Integer.toString(existing.preferredWidth()) : "";
 
         this.allDocuments = McmcResourceManager.INSTANCE.listAvailableDocumentIds();
         this.themeOptions.add(""); // index 0 -> host default
@@ -79,13 +88,15 @@ public final class SelectMcmcDocumentScreen extends Screen {
 
         if (existing != null) {
             if (existing.isExternalResource()) {
-                this.selectedDocId = existing.resourceId();
+                this.selectedDocId = QuestDescriptionEdit.qualified(existing);
             }
             if (existing.themeId() != null) {
                 int idx = this.themeOptions.indexOf(existing.themeId());
-                if (idx >= 0) {
-                    this.selectedThemeIndex = idx;
+                if (idx < 0) {
+                    this.themeOptions.add(existing.themeId());
+                    idx = this.themeOptions.size() - 1;
                 }
+                this.selectedThemeIndex = idx;
             }
         }
         if (this.selectedDocId == null && !this.allDocuments.isEmpty()) {
@@ -144,10 +155,12 @@ public final class SelectMcmcDocumentScreen extends Screen {
                         .build()
         );
 
-        String prevWidth = this.widthBox != null ? this.widthBox.getValue() : "340";
+        String prevWidth = this.widthBox != null ? this.widthBox.getValue() : initialWidth;
         this.widthBox = new EditBox(this.font, left + panelW - 62, optY + 1, 52, 18, Component.literal("宽度"));
         this.widthBox.setMaxLength(4);
         this.widthBox.setValue(prevWidth);
+        this.widthBox.setHint(Component.literal("自动"));
+        this.widthBox.setResponder(value -> updateBinding());
         this.addRenderableWidget(this.widthBox);
 
         // Action row: Bind / Unbind / Cancel
@@ -158,16 +171,10 @@ public final class SelectMcmcDocumentScreen extends Screen {
                         .bounds(left + 10, btnY, btnW, 20)
                         .build()
         );
-        this.bindButton.active = this.selectedDocId != null && !this.selectedDocId.isBlank();
-
-        this.addRenderableWidget(
-                Button.builder(Component.literal("解除绑定"), btn -> {
-                            this.onApplyDescription.accept(List.of());
-                            onClose();
-                        })
-                        .bounds(left + 14 + btnW, btnY, btnW, 20)
-                        .build()
-        );
+        removeButton = this.addRenderableWidget(Button.builder(Component.literal("解除绑定"),
+                        btn -> confirm(edit.remove(), edit.removalEffect()))
+                .bounds(left + 14 + btnW, btnY, btnW, 20).build());
+        updateBinding();
 
         this.addRenderableWidget(
                 Button.builder(Component.translatable("gui.cancel"), btn -> onClose())
@@ -207,7 +214,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
             }
             rebuildFilter("");
             if (this.bindButton != null) {
-                this.bindButton.active = true;
+                updateBinding();
             }
             Minecraft.getInstance().reloadResourcePacks();
         } catch (IOException ex) {
@@ -229,32 +236,38 @@ public final class SelectMcmcDocumentScreen extends Screen {
             }
         }
         this.scrollOffset = 0.0;
-        if (this.bindButton != null) {
-            this.bindButton.active = this.selectedDocId != null && !this.selectedDocId.isBlank();
-        }
+        updateBinding();
+    }
+
+    private void updateBinding() {
+        if (this.bindButton == null) return;
+        boolean validWidth = QuestDescriptionEdit.validWidth(this.widthBox.getValue().strip());
+        removeButton.active = !conflicted && edit.canRemove();
+        if (conflicted) error = "任务或权限已变化，请重新打开";
+        else if (!edit.editable()) error = "请先检查任务首行，无法安全改写";
+        else error = validWidth ? null : "宽度应为 160–640 或留空";
+        this.bindButton.active = error == null && this.filteredDocuments.contains(this.selectedDocId);
     }
 
     private void applyBinding() {
-        if (this.selectedDocId == null || this.selectedDocId.isBlank()) {
-            return;
-        }
-        StringBuilder header = new StringBuilder(FtbQuestsHeaderParser.MARKER).append(" resource=").append(this.selectedDocId);
-        String themeId = this.themeOptions.get(this.selectedThemeIndex);
-        if (!themeId.isEmpty()) {
-            header.append(" theme=").append(themeId);
-        }
-        if (this.widthBox != null) {
-            String rawW = this.widthBox.getValue().trim();
-            try {
-                int w = Integer.parseInt(rawW);
-                if (w >= 160 && w <= 640 && w != 340) {
-                    header.append(" width=").append(w);
+        updateBinding();
+        if (!this.bindButton.active) return;
+        var next = edit.bind(selectedDocId, themeOptions.get(selectedThemeIndex), widthBox.getValue().strip());
+        confirm(next, "绑定 " + selectedDocId + "，保留原正文");
+    }
+
+    private void confirm(List<String> next, String effect) {
+        Minecraft.getInstance().setScreen(new ConfirmScreen(ok -> {
+            if (ok && onApplyDescription.test(next)) {
+                onClose();
+            } else {
+                Minecraft.getInstance().setScreen(this);
+                if (ok) {
+                    conflicted = true;
+                    updateBinding();
                 }
-            } catch (NumberFormatException ignored) {
             }
-        }
-        this.onApplyDescription.accept(List.of(header.toString()));
-        onClose();
+        }, Component.literal(effect), Component.literal("当前来源：" + edit.source() + "。确认后将同步到任务。")));
     }
 
     @Override
@@ -280,7 +293,7 @@ public final class SelectMcmcDocumentScreen extends Screen {
                 String clicked = this.filteredDocuments.get(idx);
                 this.selectedDocId = clicked;
                 if (this.bindButton != null) {
-                    this.bindButton.active = true;
+                    updateBinding();
                 }
                 Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                 long now = System.currentTimeMillis();
@@ -316,10 +329,10 @@ public final class SelectMcmcDocumentScreen extends Screen {
 
         // Header title & Quest ID
         String title = "绑定 Markup 文档" + (this.questTitle.isEmpty() ? "" : " - " + this.questTitle);
-        graphics.drawString(this.font, title, left + 10, top + 8, 0xFFF2C97D, true);
+        graphics.drawString(this.font, this.font.plainSubstrByWidth(title, panelW - 148), left + 10, top + 8, 0xFFF2C97D, true);
         boolean justCopied = (System.currentTimeMillis() - this.copiedIdAtMs) < 1500L;
-        String idLine = justCopied ? "已复制 Quest ID: " + this.questId : "ID: " + this.questId + " (目录: config/markup/documents/)";
-        graphics.drawString(this.font, idLine, left + 10, top + 19, justCopied ? 0xFF8BE28B : 0xFF9AA5B8, false);
+        String idLine = justCopied ? "已复制 Quest ID: " + this.questId : "ID: " + this.questId + " · " + edit.source();
+        graphics.drawString(this.font, this.font.plainSubstrByWidth(error == null ? idLine : error, panelW - 148), left + 10, top + 19, error != null ? 0xFFFF9388 : justCopied ? 0xFF8BE28B : 0xFF9AA5B8, false);
 
         // Width label
         graphics.drawString(this.font, "宽:", left + panelW - 82, top + panelH - 48, 0xFFDCE2EC, false);

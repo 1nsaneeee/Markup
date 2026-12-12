@@ -12,6 +12,7 @@ import dev.ftb.mods.ftbquests.util.TextUtils;
 import io.github._1nsaneeee.mcmc.McmcMod;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsDocumentWidget;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.FtbQuestsHeaderParser;
+import io.github._1nsaneeee.mcmc.integration.ftbquests.QuestDescriptionEdit;
 import io.github._1nsaneeee.mcmc.integration.ftbquests.SelectMcmcDocumentScreen;
 import io.github._1nsaneeee.mcmc.resource.FtbQuestsBindings;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
@@ -114,15 +115,27 @@ public abstract class ViewQuestPanelMixin extends Panel {
                     Minecraft mc = Minecraft.getInstance();
                     Screen currentScreen = mc.screen;
                     Optional<FtbQuestsHeaderParser.ParsedHeader> currentHeader = mcmc$resolveQuestDocument(this.quest);
+                    Quest target = this.quest;
+                    var file = target.getQuestFile();
+                    var locale = file.getLocale();
+                    String id = target.getCodeString();
+                    var mapping = McmcResourceManager.INSTANCE.ftbQuestsBindings().resolve(id);
+                    var edit = new QuestDescriptionEdit(target.getRawDescription(), mapping.isPresent());
                     mc.setScreen(new SelectMcmcDocumentScreen(
                             currentScreen,
                             this.quest.getCodeString(),
                             this.quest.getTitle().getString(),
-                            currentHeader.orElse(null),
+                            currentHeader.orElse(null), edit,
                             newLines -> {
-                                this.quest.setRawDescription(newLines);
+                                if (this.quest != target || target.getQuestFile() != file || !file.canEdit()
+                                        || !id.equals(target.getCodeString()) || !java.util.Objects.equals(locale, file.getLocale())
+                                        || !mapping.equals(McmcResourceManager.INSTANCE.ftbQuestsBindings().resolve(id))
+                                        || !edit.unchanged(target.getRawDescription(), mapping.isPresent())) return false;
+                                if (newLines.equals(target.getRawDescription())) return true;
+                                target.setRawDescription(newLines);
                                 this.syncQuestToServer();
                                 this.refreshWidgets();
+                                return true;
                             }
                     ));
                 }

@@ -54,7 +54,7 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 - **JEI 可选联动**：安装 JEI 后，`<Recipe>` 自动切换为 JEI 原生渲染（支持所有 Mod 自定义机器配方），悬停文档内任意 `<Item>` 或配方槽位支持按 **`R`（配方）/ `U`（用途）/ `A` 或 `Shift+左键`（快捷书签）**（尊重 JEI 改键）。
 - **FTB Quests 可选宿主**（均支持 `config/markup/documents/*.md` 直读与资源包，按 `F3+T` 热重载）：
-  - **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、一键复制 Quest ID 或解绑）。
+  - **可视化选择器（推荐）**：编辑模式下点开任务，点击右上角 `📖` 按钮直接搜索并绑定文档（可选主题/宽度、复制 Quest ID 或解绑）。绑定会把外部文档头放在原正文前，保留内联头、空行和格式。解除任务级绑定后恢复原文或配置映射。配置文件中的映射需在原文件中移除。
   - **零侵入映射表**：在 `config/markup/bindings/ftbquests.json` 按 Quest ID 批量绑定，不改动 FTB 存档。
   - **手写头部**：任务描述首行写 `#!markup`（内联）或 `#!markup resource=local:guide theme=markup:industrial width=380`。
 
