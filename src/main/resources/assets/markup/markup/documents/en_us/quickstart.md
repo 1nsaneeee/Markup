@@ -35,6 +35,8 @@ Press **F3+T** in-game, then run:
 
 `local:` means local config. Use the path relative to `documents/`, without `.md`.
 
+Set `"livePreview": true` in `config/markup/client.json` and press **F3+T** once. Saving a local document or template updates the open quest, book, tooltip or reader. In the reader, press **F5** for a single refresh or select a notice for error details.
+
 ## 2. Add a Furnace Tooltip Card
 
 <Box bg="callout.info.bg" border="table.border" pad="6">

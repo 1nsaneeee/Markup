@@ -39,6 +39,14 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 进入世界后执行 `/markup probe` 打开独立探针，或用 `/markup open <文档ID>` 阅读已加载的文档。若要预览内置示例源码，把 [示例目录](examples/config/markup) 放到客户端 `config/markup/`，按 `F3+T` 后使用 `/markup preview`。示例绑定只在安装示例配置后生效。
 
+### 实时预览
+
+在 [config/markup/client.json](examples/config/markup/client.json) 中加入 `"livePreview": true`，按一次 **F3+T** 读取配置。默认关闭。之后用外部编辑器保存 `config/markup/documents/` 下的 Markdown 或 `config/markup/templates/` 下的引用模板，当前打开的 FTB Quests 任务、Patchouli 手册、GuideME 页面与嵌入块、物品悬停卡和独立阅读页会原位更新。无需切页或重新悬停。
+
+写坏标签或缺少必需模板时，当前页面保留上次成功的画面。可用的 `<Fallback>` 仍按文档声明显示。用 `/markup open local:hello` 或 `/markup tooltip` 打开独立页查看文件、行列与引用链。点顶部提示展开，滚轮或 Page Up / Page Down 翻看详情。即使自动更新关闭，独立页也可按 **F5** 单次刷新。
+
+独立物品预览沿用打开时的物品数据，实际悬停卡使用当前物品。只读取客户端本地文件，不回写任务或同步到服务器。修改开关、主题、变量、预设、绑定或资源包后仍需按 **F3+T**。
+
 探针可验证：
 - 中英文混排与自动换行
 - 原生 `ItemStack` 渲染与 Hover Tooltip
