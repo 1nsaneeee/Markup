@@ -6,6 +6,7 @@ import io.github._1nsaneeee.mcmc.api.ComponentRegistry;
 import io.github._1nsaneeee.mcmc.api.InlineTagFactory;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.data.TagPresetRegistry;
+import io.github._1nsaneeee.mcmc.data.ItemContextData;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.data.VariableResolver;
 import io.github._1nsaneeee.mcmc.data.VariableStore;
@@ -207,8 +208,10 @@ public final class DocumentParser {
         private final StringBuilder dependencies = new StringBuilder();
         private record Fragment(String body, int line) {}
         private record Slots(Map<String, Fragment> fills, String namespace, Map<String, TypedValue> params,
-                             Slots parent, String source) {}
+                             Slots parent, String source, Map<String, TypedValue> locals) {}
         private Slots slots;
+        private Map<String, TypedValue> locals = Map.of();
+        private int iterations;
         private int includes;
         private int includedChars;
         private int compiledTags;
@@ -255,6 +258,7 @@ public final class DocumentParser {
                 return Optional.empty();
             }
             String trimmed = expression.trim();
+            if (locals.containsKey(trimmed)) return Optional.of(locals.get(trimmed));
             if (trimmed.startsWith("item.") || trimmed.startsWith("quest.") || trimmed.startsWith("custom.")) {
                 return Optional.ofNullable(itemVariables.get(trimmed));
             }
@@ -739,7 +743,7 @@ public final class DocumentParser {
         }
 
         private boolean isDirective(String name) {
-            return name.equals("Include") || name.equals("Slot") || name.equals("Fill");
+            return name.equals("Include") || name.equals("Slot") || name.equals("Fill") || name.equals("ForEach") || name.equals("Else");
         }
 
         private boolean registered(String name) {
@@ -776,6 +780,14 @@ public final class DocumentParser {
 
         private void resolveExpandedBlockElement(TagNode.Element el, List<BlockNode> out) {
             if (!countTag(el)) {
+                return;
+            }
+            if (el.name().equals("ForEach")) {
+                expandRows(el, out);
+                return;
+            }
+            if (el.name().equals("Else")) {
+                report(Diagnostic.warn("MISPLACED_ELSE", "<Else> must be a direct child of <When>.", el.span()));
                 return;
             }
             if (el.name().equals("Slot")) {
@@ -843,6 +855,60 @@ public final class DocumentParser {
             }
         }
 
+        private void expandRows(TagNode.Element el, List<BlockNode> out) {
+            String source = el.attrOrDefault("source", "").trim();
+            String alias = el.attrOrDefault("as", "").trim();
+            if (!alias.matches("[a-zA-Z][a-zA-Z0-9_-]*") || List.of("item", "pack", "quest", "custom", "param").contains(alias)
+                    || locals.containsKey(alias + ".index") || !(source.startsWith("pack.") || source.equals("item.modifiers"))) {
+                report(Diagnostic.warn("INVALID_LOOP", "Expected a collection source and a fresh alias.", el.span()));
+                appendBlockFallback(el, out);
+                return;
+            }
+            TypedValue data = lookupVariable(source).orElse(null);
+            int count = switch (data) {
+                case TypedValue.Rows rows -> rows.entries().size();
+                case ItemContextData.ModifierList list -> list.entries().size();
+                case null, default -> 0;
+            };
+            if (count == 0) {
+                if (data == null || !(data instanceof TypedValue.Rows || data instanceof ItemContextData.ModifierList)) {
+                    report(Diagnostic.warn("MISSING_COLLECTION", "No collection for " + source, el.span()));
+                }
+                appendBlockFallback(el, out);
+                return;
+            }
+            String body = BuiltinComponents.dedentContainerBody(el.bodyWithoutFallback());
+            if (count > 64 || iterations + count > 256 || (long) body.length() * count > MAX_INPUT_CHARS - includedChars) {
+                report(Diagnostic.error("LOOP_LIMIT", "ForEach exceeds 64 rows, 256 total iterations or the expansion budget.", el.span()));
+                appendBlockFallback(el, out);
+                return;
+            }
+            iterations += count;
+            includedChars += count * body.length();
+            var outer = locals;
+            try {
+                for (int i = 0; i < count; i++) {
+                    var scope = new LinkedHashMap<>(outer);
+                    String prefix = alias + ".";
+                    if (data instanceof TypedValue.Rows rows) {
+                        rows.entries().get(i).forEach((key, value) -> scope.put(prefix + key, value));
+                    } else if (data instanceof ItemContextData.ModifierList list) {
+                        var entry = list.entries().get(i);
+                        scope.put(prefix + "name", new TypedValue.TextVal(entry.translationKey() ? translate(entry.displayKey()) : entry.displayKey()));
+                        scope.put(prefix + "amount", new TypedValue.DecimalVal(entry.amount()));
+                        scope.put(prefix + "slot", new TypedValue.TextVal(entry.slotGroup()));
+                        scope.put(prefix + "attributeId", new TypedValue.TextVal(entry.attributeId()));
+                        scope.put(prefix + "operation", new TypedValue.TextVal(entry.operation().name().toLowerCase(Locale.ROOT)));
+                    }
+                    scope.put(prefix + "index", new TypedValue.IntVal(i));
+                    locals = scope;
+                    out.addAll(parseBlocks(body, el.bodyStartLine()));
+                }
+            } finally {
+                locals = outer;
+            }
+        }
+
         private Map<String, Fragment> collectFills(TagNode.Element include) {
             Map<String, Fragment> fills = new LinkedHashMap<>();
             String body = include.bodyWithout("Fallback", "Fill");
@@ -875,6 +941,8 @@ public final class DocumentParser {
             // Slot contents are Markdown from the caller. Never substitute rendered text into source.
             Slots current = slots;
             var savedParameters = parameters;
+            var savedLocals = locals;
+            locals = current.locals();
             String savedNamespace = documentNamespace;
             String savedSource = preview == null ? null : preview.source();
             slots = current.parent();
@@ -886,6 +954,7 @@ public final class DocumentParser {
             } finally {
                 slots = current;
                 parameters = savedParameters;
+                locals = savedLocals;
                 documentNamespace = savedNamespace;
                 if (preview != null) preview.restoreSource(savedSource);
             }
@@ -930,7 +999,7 @@ public final class DocumentParser {
             includedChars += source.length();
             String caller = preview == null ? null : preview.source();
             Slots parent = slots;
-            slots = new Slots(collectFills(include), documentNamespace, parameters, parent, caller);
+            slots = new Slots(collectFills(include), documentNamespace, parameters, parent, caller, locals);
             if (preview != null) preview.enter(id, include.span());
             try {
                 return compileTemplate(include, ignoreUndeclaredParams, id, source);

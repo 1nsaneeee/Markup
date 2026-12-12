@@ -16,6 +16,8 @@
       "reference": "{{ param.<name> }}"
     },
     "class": {"scope": "built-in component", "description": "Space-separated compatible preset names. Later classes override earlier ones. Explicit attributes win."},
+    "ForEach": {"scope": "block", "attributes": {"source": "pack array or item.modifiers", "as": "row alias"}, "maxRows": 64, "maxIterationsPerDocument": 256},
+    "Else": {"scope": "When-child", "description": "Content when the condition is false."},
     "Slot": {"scope": "template-block", "attributes": {"name": "optional"}, "description": "Use the caller's content or the slot body as a default."},
     "Fill": {"scope": "Include-child", "attributes": {"name": "required"}},
     "Fallback": {"scope": "direct-child", "description": "Alternative content when the parent component cannot be resolved."},

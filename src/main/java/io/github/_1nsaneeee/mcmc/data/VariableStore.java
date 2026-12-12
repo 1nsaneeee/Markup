@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -72,24 +73,39 @@ public final class VariableStore {
             }
             if (el.isJsonObject()) {
                 flatten(key, el.getAsJsonObject(), out, depth + 1);
+            } else if (el.isJsonArray()) {
+                var rows = new ArrayList<Map<String, TypedValue>>();
+                for (var element : el.getAsJsonArray()) {
+                    Map<String, TypedValue> row = new LinkedHashMap<>();
+                    if (element.isJsonObject()) flatten("", element.getAsJsonObject(), row, depth + 1);
+                    else if (element.isJsonPrimitive()) putPrimitive(row, "value", element);
+                    else continue;
+                    rows.add(row);
+                }
+                out.put(key, new TypedValue.Rows(rows));
             } else if (el.isJsonPrimitive()) {
-                JsonPrimitive p = el.getAsJsonPrimitive();
-                if (p.isBoolean()) {
-                    out.put(key, new TypedValue.BoolVal(p.getAsBoolean()));
-                } else if (p.isNumber()) {
-                    String raw = p.getAsString();
-                    if (!raw.contains(".") && !raw.contains("e") && !raw.contains("E")) {
-                        try {
-                            out.put(key, new TypedValue.IntVal(Long.parseLong(raw)));
-                            continue;
-                        } catch (NumberFormatException ignored) {
-                        }
-                    }
-                    out.put(key, new TypedValue.DecimalVal(p.getAsDouble()));
-                } else if (p.isString()) {
-                    out.put(key, new TypedValue.TextVal(p.getAsString()));
+                putPrimitive(out, key, el);
+            }
+        }
+    }
+
+    private static void putPrimitive(Map<String, TypedValue> out, String key, JsonElement el) {
+        JsonPrimitive p = el.getAsJsonPrimitive();
+        if (p.isBoolean()) {
+            out.put(key, new TypedValue.BoolVal(p.getAsBoolean()));
+        } else if (p.isNumber()) {
+            String raw = p.getAsString();
+            if (!raw.contains(".") && !raw.contains("e") && !raw.contains("E")) {
+                try {
+                    out.put(key, new TypedValue.IntVal(Long.parseLong(raw)));
+                    return;
+                } catch (NumberFormatException ignored) {
+                    // Integers outside long range use the decimal representation below.
                 }
             }
+            out.put(key, new TypedValue.DecimalVal(p.getAsDouble()));
+        } else if (p.isString()) {
+            out.put(key, new TypedValue.TextVal(p.getAsString()));
         }
     }
 }

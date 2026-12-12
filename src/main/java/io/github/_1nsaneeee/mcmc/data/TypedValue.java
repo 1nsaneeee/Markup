@@ -1,5 +1,7 @@
 package io.github._1nsaneeee.mcmc.data;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 
@@ -11,7 +13,19 @@ public sealed interface TypedValue permits
         TypedValue.IntVal,
         TypedValue.DecimalVal,
         TypedValue.BoolVal,
+        TypedValue.Rows,
         ItemContextData.ModifierList {
+
+    record Rows(List<Map<String, TypedValue>> entries) implements TypedValue {
+        public Rows {
+            entries = entries.stream().map(Map::copyOf).toList();
+        }
+
+        @Override
+        public String asDisplayString() {
+            return Integer.toString(entries.size());
+        }
+    }
 
     String asDisplayString();
 

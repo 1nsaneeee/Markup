@@ -356,10 +356,19 @@ public final class BuiltinComponents {
         if (negate) {
             matched = !matched;
         }
-        if (!matched) {
-            return Optional.empty();
+        TagNode.Element alternative = el.findDirectChild("Else");
+        if (!matched && alternative == null) return Optional.empty();
+        List<BlockNode> children;
+        if (alternative == null) {
+            children = compileContainerBlocks(el, ctx);
+        } else {
+            if (el.children().stream().filter(n -> n instanceof TagNode.Element e && e.name().equals("Else")).count() > 1) {
+                ctx.report(Diagnostic.warn("DUPLICATE_ELSE", "Only the first Else branch is used.", alternative.span()));
+            }
+            children = matched ? ctx.parseBlocks(dedentContainerBody(el.bodyWithout("Fallback", "Else")), el.bodyStartLine())
+                    : compileContainerBlocks(alternative, ctx);
+            if (children.isEmpty()) return Optional.of(BlockNode.Empty.INSTANCE);
         }
-        List<BlockNode> children = compileContainerBlocks(el, ctx);
         if (children.isEmpty()) {
             return Optional.empty();
         }
