@@ -12,6 +12,7 @@ import io.github._1nsaneeee.mcmc.data.VariableStore;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.parser.BuiltinComponents;
 import io.github._1nsaneeee.mcmc.document.parser.DocumentParser;
+import io.github._1nsaneeee.mcmc.document.parser.PreviewDiagnostics;
 import io.github._1nsaneeee.mcmc.render.BuiltinPixelIcons;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.McmcImageManager;
@@ -64,7 +65,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             0, VariableStore.EMPTY, TagPresetRegistry.EMPTY,
             FtbQuestsBindings.EMPTY, PatchouliBindings.EMPTY, GuideMeBindings.EMPTY, ItemTooltipBindings.EMPTY,
             Map.of(), Map.of(DocumentTheme.VANILLA.id(), DocumentTheme.VANILLA, DocumentTheme.DARK_HOST.id(), DocumentTheme.DARK_HOST),
-            Map.of(), Map.of(), new LinkedHashMap<>(16, 0.75f, true)
+            Map.of(), Map.of(), Map.of(), Map.of(), new LinkedHashMap<>(16, 0.75f, true)
     );
     private volatile int cachedRuntimeThemeRev = -1;
     private volatile int cachedRuntimeThemeGen = -1;
@@ -193,6 +194,9 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             readUtf8(entry.getValue()).ifPresent(md -> loadedTemplates.put(resourceId.getNamespace() + ":" + path, md));
         }
 
+        // Preview overlays must be able to reveal the pack original when a local override disappears.
+        var packDocs = Map.copyOf(loadedDocs);
+        var packTemplates = Map.copyOf(loadedTemplates);
         // --- Phase 2: Local config/markup/ directory (overrides resource packs; no pack.mcmeta needed) ---
         loadFromConfigDirectory(globalsByNs, loadedPresets, loadedIcons, rawThemeJsons, loadedDocs, loadedTemplates, loadedBindings,
                 loadedPatchouliBindings, loadedGuideMeBindings, loadedItemTooltipBindings);
@@ -202,7 +206,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 this.snapshot.generation() + 1, new VariableStore(globalsByNs), new TagPresetRegistry(loadedPresets),
                 new FtbQuestsBindings(loadedBindings), new PatchouliBindings(loadedPatchouliBindings),
                 new GuideMeBindings(loadedGuideMeBindings), new ItemTooltipBindings(loadedItemTooltipBindings),
-                Map.copyOf(rawThemeJsons), Map.copyOf(ThemeJsonLoader.loadAll(rawThemeJsons)), Map.copyOf(loadedDocs), Map.copyOf(loadedTemplates),
+                Map.copyOf(rawThemeJsons), Map.copyOf(ThemeJsonLoader.loadAll(rawThemeJsons)), Map.copyOf(loadedDocs), Map.copyOf(loadedTemplates), packDocs, packTemplates,
                 new LinkedHashMap<>(16, 0.75f, true)
         );
         this.snapshot = next;
@@ -573,6 +577,29 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
 
     private Document compileSource(Snapshot current, String markdown, String namespace, String language,
                                    Map<String, TypedValue> variables) {
+        return compileSource(current, markdown, namespace, language, variables, null, null);
+    }
+
+    record Preview(Document document, List<String> messages) {}
+
+    Preview preview(String id, String language, Map<String, TypedValue> variables, PreviewFiles files, String inline) {
+        Snapshot current = snapshot;
+        String raw = inline != null ? inline : McmcDocumentApi.findRuntimeDocument(id).orElseGet(
+                () -> files.lookup("documents", id, language, current.packDocs()));
+        if (raw == null) {
+            return new Preview(null, files.errors().isEmpty() ? List.of("MISSING_DOCUMENT  " + id) : files.errors());
+        }
+        String source = files.origins().getOrDefault("documents/" + id, id);
+        var trace = new PreviewDiagnostics(source, componentRegistry, files::templateSource);
+        Document result = compileSource(current, raw, id.substring(0, id.indexOf(':')), language, variables, files, trace);
+        var messages = new ArrayList<>(files.errors());
+        messages.addAll(trace.messages());
+        if (inline == null) result = result.withDocumentId(id);
+        return new Preview(trace.failed() || !files.errors().isEmpty() ? null : result, List.copyOf(messages));
+    }
+
+    private Document compileSource(Snapshot current, String markdown, String namespace, String language,
+                                   Map<String, TypedValue> variables, PreviewFiles files, PreviewDiagnostics trace) {
         Map<String, TypedValue> mergedVars = variables;
         Map<String, TypedValue> runtimeGlobals = McmcDocumentApi.runtimeGlobalsFor(namespace);
         if (!runtimeGlobals.isEmpty()) {
@@ -585,6 +612,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 current.variables(),
                 current.tagPresets().withOverrides(McmcTagPresetApi.snapshot()),
                 id -> McmcDocumentApi.findRuntimeTemplate(id).or(() -> {
+                    if (files != null) return Optional.ofNullable(files.lookup("templates", id, language, current.packTemplates()));
                     int separator = id.indexOf(':');
                     return Optional.ofNullable(findRawDocument(current.templates(), id.substring(0, separator),
                             id.substring(separator + 1), language));
@@ -592,7 +620,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                 Locale.forLanguageTag(language.replace('_', '-')),
                 key -> I18n.exists(key) ? I18n.get(key) : key
         );
-        return parser.parse(markdown, namespace, mergedVars);
+        return parser.parse(markdown, namespace, mergedVars, trace);
     }
 
     private static String findRawDocument(Map<String, String> documents, String ns, String path, String lang) {
@@ -614,6 +642,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
             int generation, VariableStore variables, TagPresetRegistry tagPresets,
             FtbQuestsBindings ftbQuests, PatchouliBindings patchouli, GuideMeBindings guideMe, ItemTooltipBindings itemTooltips,
             Map<String, String> rawThemeJsons, Map<String, DocumentTheme> themes, Map<String, String> documents, Map<String, String> templates,
+            Map<String, String> packDocs, Map<String, String> packTemplates,
             Map<CompilationKey, Document> compiled
     ) {
         DocumentTheme theme(String id) {
@@ -650,7 +679,7 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         }
     }
 
-    private static String currentClientLanguage() {
+    static String currentClientLanguage() {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.getLanguageManager() != null) {
@@ -671,11 +700,16 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
     }
 
     private static String readBoundedUtf8(InputStream in) throws IOException {
+        return readBoundedUtf8(in, false);
+    }
+
+    static String readBoundedUtf8(InputStream in, boolean strict) throws IOException {
         byte[] bytes = in.readNBytes(MAX_RESOURCE_BYTES + 1);
         if (bytes.length > MAX_RESOURCE_BYTES) {
             throw new IOException("Markup resource exceeds " + MAX_RESOURCE_BYTES + " bytes");
         }
-        String text = new String(bytes, StandardCharsets.UTF_8);
+        String text = strict ? StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                : new String(bytes, StandardCharsets.UTF_8);
         return !text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;
     }
 

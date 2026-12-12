@@ -152,8 +152,18 @@ public final class DocumentParser {
     }
 
     public Document parse(String source, String documentNamespace, Map<String, TypedValue> itemVariables) {
+        return parse(source, documentNamespace, itemVariables, null);
+    }
+
+    public Document parse(String source, String documentNamespace, Map<String, TypedValue> itemVariables,
+                          PreviewDiagnostics preview) {
         String normalized = source == null ? "" : source.replace("\r\n", "\n").replace('\r', '\n');
-        List<Diagnostic> diagnostics = new ArrayList<>();
+        List<Diagnostic> diagnostics = preview == null ? new ArrayList<>() : new ArrayList<>() {
+            @Override public boolean add(Diagnostic diagnostic) {
+                preview.report(diagnostic);
+                return super.add(diagnostic);
+            }
+        };
 
         if (normalized.length() > MAX_INPUT_CHARS) {
             diagnostics.add(Diagnostic.error(
@@ -165,7 +175,7 @@ public final class DocumentParser {
         }
 
         String ns = (documentNamespace == null || documentNamespace.isBlank()) ? "markup" : documentNamespace.trim();
-        CompileSession session = new CompileSession(ns, diagnostics, Map.copyOf(itemVariables));
+        CompileSession session = new CompileSession(ns, diagnostics, Map.copyOf(itemVariables), preview);
         List<BlockNode> blocks = session.parseBlocks(normalized, 1);
         return new Document(sha256(ns + "\0" + locale.toLanguageTag() + "\0" + new TreeMap<>(itemVariables)
                 + "\0" + normalized + session.dependencies), blocks, diagnostics);
@@ -199,7 +209,11 @@ public final class DocumentParser {
         private int compiledTags;
         private int recursionDepth = 0;
 
-        private CompileSession(String documentNamespace, List<Diagnostic> diagnostics, Map<String, TypedValue> itemVariables) {
+        private final PreviewDiagnostics preview;
+
+        private CompileSession(String documentNamespace, List<Diagnostic> diagnostics, Map<String, TypedValue> itemVariables,
+                               PreviewDiagnostics preview) {
+            this.preview = preview;
             this.documentNamespace = documentNamespace;
             this.diagnostics = diagnostics;
             this.itemVariables = itemVariables;
@@ -307,7 +321,7 @@ public final class DocumentParser {
                 List<TopLevelSegment> segments = splitTopLevelSegments(markdownFragment, baseLine);
                 for (TopLevelSegment seg : segments) {
                     if (seg.isBlockTag()) {
-                        ControlledTagParser tagParser = new ControlledTagParser(seg.content(), seg.startLine(), diagnostics);
+                        ControlledTagParser tagParser = new ControlledTagParser(seg.content(), seg.startLine(), diagnostics).trace(preview);
                         result.addAll(compileTagChildrenAsBlocks(tagParser.parseAll()));
                     } else {
                         result.addAll(parsePureMarkdown(seg.content(), seg.startLine()));
@@ -331,7 +345,7 @@ public final class DocumentParser {
                     collectInlines(p, baseStyle, baseLine, out);
                 } else if (child instanceof HtmlBlock htmlBlock) {
                     SourceSpan span = markdownSpan(htmlBlock, baseLine);
-                    ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics);
+                    ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics).trace(preview);
                     out.addAll(compileTagChildrenAsInlines(tagParser.parseAll(), baseStyle));
                 } else {
                     collectInlines(child, baseStyle, baseLine, out);
@@ -512,7 +526,7 @@ public final class DocumentParser {
                 out.add(lowerTable(tableBlock, baseLine));
             } else if (node instanceof HtmlBlock htmlBlock) {
                 SourceSpan span = markdownSpan(htmlBlock, baseLine);
-                ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics);
+                ControlledTagParser tagParser = new ControlledTagParser(htmlBlock.getLiteral(), span.startLine(), span.startColumn(), diagnostics).trace(preview);
                 out.addAll(compileTagChildrenAsBlocks(tagParser.parseAll()));
             }
         }
@@ -687,7 +701,7 @@ public final class DocumentParser {
                     walkInlines(child, style.withUnderline(true), linkClick, baseLine, out);
                 } else if (child instanceof MarkupInlineParser.Markup markup) {
                     SourceSpan span = markdownSpan(markup, baseLine);
-                    var parsed = new ControlledTagParser(markup.source(), span.startLine(), span.startColumn(), diagnostics);
+                    var parsed = new ControlledTagParser(markup.source(), span.startLine(), span.startColumn(), diagnostics).trace(preview);
                     List<InlineNode> target = click == null ? out : new ArrayList<>();
                     for (TagNode tag : parsed.parseAll()) {
                         if (tag instanceof TagNode.Element element) {
@@ -735,9 +749,15 @@ public final class DocumentParser {
                 return;
             }
             if (el.name().equals("Include")) {
+                int before = preview == null ? 0 : preview.checkpoint();
                 List<BlockNode> expanded = expandTemplate(el);
                 if (expanded.isEmpty()) {
+                    int oldSize = out.size();
+                    int afterFailure = preview == null ? 0 : preview.checkpoint();
                     appendBlockFallback(el, out);
+                    if (preview != null && out.size() > oldSize && preview.checkpoint() == afterFailure) {
+                        preview.recovered(before);
+                    }
                 } else {
                     out.addAll(expanded);
                 }
@@ -822,13 +842,26 @@ public final class DocumentParser {
                 return List.of();
             }
             includedChars += source.length();
+            String caller = preview == null ? null : preview.source();
+            if (preview != null) preview.enter(id, include.span());
+            try {
+                return compileTemplate(include, ignoreUndeclaredParams, id, source);
+            } finally {
+                if (preview != null) preview.leave(caller);
+            }
+        }
+
+        private List<BlockNode> compileTemplate(TagNode.Element include, boolean ignoreUndeclaredParams,
+                                                String id, String source) {
             var templateDiagnostics = new ArrayList<Diagnostic>();
-            var roots = new ControlledTagParser(source, 1, templateDiagnostics).parseAll().stream()
+            var roots = new ControlledTagParser(source, 1, templateDiagnostics).trace(preview).parseAll().stream()
                     .filter(node -> !(node instanceof TagNode.Text text) || !text.content().isBlank())
                     .toList();
+            if (preview != null) templateDiagnostics.forEach(preview::report);
             if (roots.size() != 1 || !(roots.getFirst() instanceof TagNode.Element template)
                     || !template.name().equals("Template") || !templateDiagnostics.isEmpty()) {
-                report(Diagnostic.warn("INVALID_TEMPLATE", "Template '" + id + "' requires a single valid <Template> root.", include.span()));
+                report(Diagnostic.warn("INVALID_TEMPLATE", "Template '" + id + "' requires a single valid <Template> root.",
+                        preview == null ? include.span() : SourceSpan.point(1, 1)));
                 return List.of();
             }
             var bound = TemplateParameters.bind(template, include, this, ignoreUndeclaredParams);
