@@ -27,6 +27,21 @@ class DocumentIndexTest {
     }
 
     @Test
+    void usesTheCoverTitleWithoutHidingTheFirstTopLevelSection() {
+        var doc = new DocumentParser(BuiltinComponents.createDefaultRegistry(), null).parse("""
+                <Row>
+                <Column>
+                # Markup QuickStart
+                </Column>
+                </Row>
+                ## First steps
+                """);
+        var index = DocumentIndex.of("markup:quickstart", doc);
+        assertEquals("Markup QuickStart", index.title());
+        assertEquals(1, index.blockFor("first-steps"));
+    }
+
+    @Test
     void returnsThroughLocalAndCrossDocumentJumpsInOrder() {
         var history = new DocumentNavigation<Integer>("local:a");
         history.remember(30);

@@ -40,7 +40,9 @@ public record DocumentIndex(String id, String title, List<Section> sections) {
         List<Section> sections = new ArrayList<>();
         Set<String> used = new HashSet<>();
         Map<String, Integer> suffixes = new HashMap<>();
-        String heading = "", anchor = "", title = id;
+        String heading = "", anchor = "";
+        String title = document.blocks().stream().map(DocumentIndex::titleOf)
+                .filter(value -> !value.isBlank()).findFirst().orElse(id);
         int start = 0;
         StringBuilder body = new StringBuilder();
         for (int i = 0; i < document.blocks().size(); i++) {
@@ -50,7 +52,6 @@ public record DocumentIndex(String id, String title, List<Section> sections) {
                 body.setLength(0);
                 appendText(flow, body);
                 heading = body.toString().strip();
-                if (title.equals(id) && !heading.isEmpty()) title = heading;
                 String base = slug(heading);
                 if (base.isEmpty()) base = "section";
                 anchor = base;
@@ -64,6 +65,25 @@ public record DocumentIndex(String id, String title, List<Section> sections) {
         }
         sections.add(section(heading, anchor, start, body));
         return new DocumentIndex(id, title, List.copyOf(sections));
+    }
+
+    // Cover pages often put their H1 inside a Row next to a logo. It is still the document title,
+    // even though only top-level headings have independent scroll positions.
+    private static String titleOf(BlockNode node) {
+        return switch (node) {
+            case BlockNode.Flow flow when flow.isSectionHeader() -> {
+                StringBuilder text = new StringBuilder();
+                appendInline(flow.children(), text);
+                yield text.toString().strip();
+            }
+            case BlockNode.Flex flex -> flex.children().stream().map(child -> titleOf(child.node()))
+                    .filter(value -> !value.isBlank()).findFirst().orElse("");
+            case BlockNode.Box box -> box.children().stream().map(DocumentIndex::titleOf)
+                    .filter(value -> !value.isBlank()).findFirst().orElse("");
+            case BlockNode.Grid grid -> grid.children().stream().map(DocumentIndex::titleOf)
+                    .filter(value -> !value.isBlank()).findFirst().orElse("");
+            default -> "";
+        };
     }
 
     private static Section section(String heading, String anchor, int block, StringBuilder text) {
