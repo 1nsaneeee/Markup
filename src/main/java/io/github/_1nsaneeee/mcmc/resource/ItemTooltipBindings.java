@@ -120,6 +120,10 @@ public final class ItemTooltipBindings {
         return Optional.ofNullable(byItemId.get(itemId.trim().toLowerCase(Locale.ROOT)));
     }
 
+    Map<String, BindingEntry> entries() {
+        return byItemId;
+    }
+
     public int size() {
         return byItemId.size();
     }

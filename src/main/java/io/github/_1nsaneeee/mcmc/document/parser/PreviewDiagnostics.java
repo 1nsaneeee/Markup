@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.UnaryOperator;
 
 /** Per-compilation author feedback. Kept separate from the IR and compatibility parser warnings. */
@@ -21,6 +22,18 @@ public final class PreviewDiagnostics {
     private final UnaryOperator<String> templateSource;
     private String source;
     private int failures;
+    private BiConsumer<String, Diagnostic> inspector;
+    private record Pending(String location, Diagnostic diagnostic) {}
+    private final List<Pending> pendingFailures = new ArrayList<>();
+
+    public PreviewDiagnostics inspect(BiConsumer<String, Diagnostic> visitor) {
+        inspector = visitor;
+        return this;
+    }
+
+    void reference(String kind, String target, SourceSpan span) {
+        if (inspector != null) inspector.accept(source + ":" + span, new Diagnostic(Diagnostic.Severity.INFO, kind, target, span));
+    }
 
     public PreviewDiagnostics(String source, ComponentRegistry registry, UnaryOperator<String> templateSource) {
         this.templateSource = templateSource;
@@ -81,16 +94,22 @@ public final class PreviewDiagnostics {
     }
 
     public void report(Diagnostic d) {
-        if (d.severity() == Diagnostic.Severity.ERROR || switch (d.code()) {
+        boolean failure = d.severity() == Diagnostic.Severity.ERROR || switch (d.code()) {
             case "UNCLOSED_TAG", "UNEXPECTED_CLOSING_TAG", "MALFORMED_TAG", "UNCLOSED_ATTRIBUTE_QUOTE",
                     "MISSING_TEMPLATE", "INVALID_TEMPLATE", "INVALID_TEMPLATE_ID", "INVALID_TEMPLATE_PARAMETER",
                     "INCLUDE_LIMIT", "INCLUDE_CYCLE" -> true;
             default -> false;
-        }) failures++;
+        };
+        if (failure) failures++;
+        // Include argument diagnostics carry the caller's span, even while binding a template.
+        boolean argument = d.code().equals("INVALID_TEMPLATE_PARAMETER") && !chain.isEmpty();
+        String location = argument ? chain.getLast() : source + ":" + d.span().startLine() + ":" + d.span().startColumn();
+        if (inspector != null) {
+            // Include may still recover via Fallback after this diagnostic.
+            if (failure) pendingFailures.add(new Pending(location, d));
+            else inspector.accept(location, d);
+        }
         if (messages.size() < 64) {
-            // Include argument diagnostics carry the caller's span, even while binding a template.
-            boolean argument = d.code().equals("INVALID_TEMPLATE_PARAMETER") && !chain.isEmpty();
-            String location = argument ? chain.getLast() : source + ":" + d.span().startLine() + ":" + d.span().startColumn();
             messages.add(location + "  "
                     + d.code() + "  " + d.message() + (argument ? " (" + source + ")" : "")
                     + (chain.isEmpty() ? "" : "\n↳ " + String.join(" → ", chain)));
@@ -102,7 +121,22 @@ public final class PreviewDiagnostics {
     }
 
     void recovered(int checkpoint) {
+        if (inspector != null) {
+            while (pendingFailures.size() > checkpoint) {
+                var entry = pendingFailures.removeLast();
+                var d = entry.diagnostic();
+                inspector.accept(entry.location(), Diagnostic.warn(d.code(), d.message() + " (Fallback)", d.span()));
+            }
+        }
         failures = checkpoint;
+    }
+
+    void finishInspection() {
+        if (inspector == null) return;
+        for (var entry : pendingFailures) {
+            var d = entry.diagnostic();
+            inspector.accept(entry.location(), new Diagnostic(Diagnostic.Severity.ERROR, d.code(), d.message(), d.span()));
+        }
     }
 
     public boolean failed() {

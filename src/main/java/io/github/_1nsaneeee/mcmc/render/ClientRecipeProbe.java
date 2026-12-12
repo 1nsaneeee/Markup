@@ -22,6 +22,8 @@ import java.util.Optional;
  */
 public final class ClientRecipeProbe {
     private static RecipeMap recipes = RecipeMap.EMPTY;
+    // Published by the integrated server on join and datapack reload. RecipeMap's byKey index is immutable.
+    private static volatile RecipeMap integratedRecipes;
 
     private ClientRecipeProbe() {
     }
@@ -32,6 +34,25 @@ public final class ClientRecipeProbe {
 
     public static void clearRecipes() {
         recipes = RecipeMap.EMPTY;
+    }
+
+    public static void updateIntegratedRecipes(RecipeMap recipeMap) {
+        integratedRecipes = recipeMap;
+    }
+
+    public static void clearIntegratedRecipes() {
+        integratedRecipes = null;
+    }
+
+    public static RecipeIndex index() {
+        var local = integratedRecipes;
+        return local != null ? new RecipeIndex(local, true) : new RecipeIndex(recipes, false);
+    }
+
+    public record RecipeIndex(RecipeMap recipes, boolean complete) {
+        public boolean contains(Identifier id) {
+            return recipes.byKey(ResourceKey.create(Registries.RECIPE, id)) != null;
+        }
     }
 
     public static Optional<RecipePreview> lookup(Identifier recipeId) {

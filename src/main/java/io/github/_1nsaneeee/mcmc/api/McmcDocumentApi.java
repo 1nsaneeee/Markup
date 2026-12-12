@@ -123,6 +123,10 @@ public final class McmcDocumentApi {
         return RUNTIME_DOCUMENTS.isEmpty() ? Set.of() : Set.copyOf(RUNTIME_DOCUMENTS.keySet());
     }
 
+    public static Set<String> runtimeTemplateIds() {
+        return Set.copyOf(RUNTIME_TEMPLATES.keySet());
+    }
+
     public static Optional<String> findRuntimeTemplate(String templateId) {
         String key = normalizeId(templateId);
         if (key == null) {
@@ -342,6 +346,13 @@ public final class McmcDocumentApi {
         LinkRule rule = new LinkRule(NEXT_TOKEN.getAndIncrement(), cleanDoc, cleanPattern, isPrefix, handler);
         LINK_HANDLERS.add(rule);
         return () -> LINK_HANDLERS.remove(rule);
+    }
+
+    /** Validation must never invoke a link's script or open another screen. */
+    public static boolean hasCustomLink(String documentId, String target) {
+        String id = normalizeId(documentId);
+        return LINK_HANDLERS.stream().anyMatch(rule -> (rule.documentId() == null || rule.documentId().equals(id))
+                && (rule.prefixMatch() ? target.startsWith(rule.pattern()) : target.equals(rule.pattern())));
     }
 
     public static boolean dispatchCustomLink(String target) {

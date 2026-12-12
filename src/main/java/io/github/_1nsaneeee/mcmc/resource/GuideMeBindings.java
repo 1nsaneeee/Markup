@@ -44,6 +44,10 @@ public final class GuideMeBindings {
         return Optional.ofNullable(byPageId.get(normalizePageId(pageId)));
     }
 
+    Map<String, BindingEntry> entries() {
+        return byPageId;
+    }
+
     public int size() {
         return byPageId.size();
     }

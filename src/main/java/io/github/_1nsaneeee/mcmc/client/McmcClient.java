@@ -35,6 +35,8 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
  * Client-only entrypoint.
@@ -55,6 +57,9 @@ public final class McmcClient {
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherTooltipComponents);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onGatherSkippedAttributes);
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onAddAttributeTooltips);
+        NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent event) ->
+                ClientRecipeProbe.updateIntegratedRecipes(event.getPlayerList().getServer().getRecipeManager().recipeMap()));
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> ClientRecipeProbe.clearIntegratedRecipes());
         NeoForge.EVENT_BUS.addListener((RecipesReceivedEvent event) -> {
             ClientRecipeProbe.updateRecipes(event.getRecipeMap());
             RecipeRenderer.clearItemCache();
@@ -127,6 +132,7 @@ public final class McmcClient {
         event.getDispatcher().register(
                 Commands.literal(McmcMod.MOD_ID)
                         .then(AuthorCommands.check())
+                        .then(AuthorCommands.checkAll())
                         .then(AuthorCommands.list())
                         .then(Commands.literal("browse").executes(ctx -> {
                             Minecraft mc = Minecraft.getInstance();

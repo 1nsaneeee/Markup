@@ -40,6 +40,10 @@ public final class FtbQuestsBindings {
         return Optional.ofNullable(byQuestId.get(questCodeString.trim().toUpperCase(Locale.ROOT)));
     }
 
+    Map<String, BindingEntry> entries() {
+        return byQuestId;
+    }
+
     public int size() {
         return byQuestId.size();
     }

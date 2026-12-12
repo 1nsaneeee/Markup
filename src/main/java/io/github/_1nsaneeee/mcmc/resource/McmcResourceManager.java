@@ -639,6 +639,28 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
         return parser.parse(markdown, namespace, mergedVars, trace);
     }
 
+    public PackCheck.Report checkAll() {
+        var current = snapshot;
+        String language = currentClientLanguage();
+        var check = new PackCheck(this);
+        for (String id : resourceIds(current.templates(), McmcDocumentApi.runtimeTemplateIds())) {
+            int colon = id.indexOf(':');
+            String source = McmcDocumentApi.findRuntimeTemplate(id).orElseGet(() ->
+                    findRawDocument(current.templates(), id.substring(0, colon), id.substring(colon + 1), language));
+            if (source != null) check.template(id, source);
+        }
+        for (String id : resourceIds(current.documents(), McmcDocumentApi.runtimeDocumentIds())) {
+            int colon = id.indexOf(':');
+            String namespace = id.substring(0, colon);
+            String source = McmcDocumentApi.findRuntimeDocument(id).orElseGet(() ->
+                    findRawDocument(current.documents(), namespace, id.substring(colon + 1), language));
+            if (source != null) {
+                check.document(id, compileSource(current, source, namespace, language, Map.of(), null, check.trace(id)));
+            }
+        }
+        return check.finish();
+    }
+
     private static String findRawDocument(Map<String, String> documents, String ns, String path, String lang) {
         String byLang = documents.get(ns + ":" + lang + "/" + path);
         if (byLang != null) {

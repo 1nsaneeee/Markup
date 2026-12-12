@@ -1,4 +1,6 @@
 {
+  "markup.author.check_all": "%s documents, %s templates, %s bindings · %s errors, %s warnings, %s to verify",
+  "markup.author.check_log": "See logs/latest.log for all %s findings.",
   "markup.browse.title": "Documents",
   "markup.browse.hint": "Search titles, IDs or text",
   "markup.browse.keys": "↑ ↓ Select   Enter Open",

@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import io.github._1nsaneeee.mcmc.api.McmcTooltipApi;
+import io.github._1nsaneeee.mcmc.document.diagnostic.Diagnostic;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
@@ -47,6 +48,29 @@ final class AuthorCommands {
                 .executes(ctx -> listDocuments(ctx.getSource(), ""))
                 .then(documentArgument("prefix").executes(ctx ->
                         listDocuments(ctx.getSource(), StringArgumentType.getString(ctx, "prefix"))));
+    }
+
+    static LiteralArgumentBuilder<CommandSourceStack> checkAll() {
+        return Commands.literal("check-all").executes(ctx -> {
+            var report = McmcResourceManager.INSTANCE.checkAll();
+            long errors = report.count(Diagnostic.Severity.ERROR);
+            var source = ctx.getSource();
+            var summary = Component.translatable("markup.author.check_all", report.documents(), report.templates(),
+                    report.bindings(), errors, report.count(Diagnostic.Severity.WARNING), report.count(Diagnostic.Severity.INFO));
+            McmcMod.LOGGER.info("{}", summary.getString());
+            source.sendSuccess(() -> summary, false);
+            int shown = 0;
+            for (var issue : report.issues()) {
+                McmcMod.LOGGER.info("[Markup] {}", issue.text());
+                if (shown++ < MAX_CHAT_DIAGNOSTICS) {
+                    source.sendSuccess(() -> Component.literal(issue.text()), false);
+                }
+            }
+            if (shown > MAX_CHAT_DIAGNOSTICS) {
+                source.sendSuccess(() -> Component.translatable("markup.author.check_log", report.issues().size()), false);
+            }
+            return errors == 0 ? Command.SINGLE_SUCCESS : 0;
+        });
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> check() {
