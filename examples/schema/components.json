@@ -4,7 +4,7 @@
     "Include": {
       "scope": "block",
       "attributes": {"src": "template-id", "<parameter>": "type declared by the target Template"},
-      "children": ["Fallback"],
+      "children": ["Markdown", "Fill", "Fallback"],
       "maxDepth": 4,
       "maxIncludesPerDocument": 64,
       "lookup": "templates/<path>.md in the named namespace, or in the current document/template namespace for a bare path"
@@ -15,6 +15,8 @@
       "parameterTypes": ["text", "int", "number", "bool"],
       "reference": "{{ param.<name> }}"
     },
+    "Slot": {"scope": "template-block", "attributes": {"name": "optional"}, "description": "Use the caller's content or the slot body as a default."},
+    "Fill": {"scope": "Include-child", "attributes": {"name": "required"}},
     "Fallback": {"scope": "direct-child", "description": "Alternative content when the parent component cannot be resolved."},
     "Trigger": {"scope": "Tooltip-child", "description": "Inline hover target paired with Content."},
     "Content": {"scope": "Tooltip-child", "description": "Block content displayed when hovering Trigger."}

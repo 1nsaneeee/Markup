@@ -68,6 +68,10 @@ public final class PreviewDiagnostics {
         source = previous;
     }
 
+    void restoreSource(String location) {
+        source = location;
+    }
+
     String source() {
         return source;
     }

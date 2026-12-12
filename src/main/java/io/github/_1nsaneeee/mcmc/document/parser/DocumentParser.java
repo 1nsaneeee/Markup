@@ -59,6 +59,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -204,6 +205,10 @@ public final class DocumentParser {
         private Map<String, TypedValue> parameters = Map.of();
         private final ArrayDeque<String> includeStack = new ArrayDeque<>();
         private final StringBuilder dependencies = new StringBuilder();
+        private record Fragment(String body, int line) {}
+        private record Slots(Map<String, Fragment> fills, String namespace, Map<String, TypedValue> params,
+                             Slots parent, String source) {}
+        private Slots slots;
         private int includes;
         private int includedChars;
         private int compiledTags;
@@ -386,7 +391,7 @@ public final class DocumentParser {
                     mdBuf.append(text.content());
                 } else if (child instanceof TagNode.Element rawEl) {
                     TagNode.Element el = expandPreset(rawEl);
-                    boolean hasBlockFactory = el.name().equals("Include") || registry.getBlockFactory(el.name()).isPresent();
+                    boolean hasBlockFactory = isDirective(el.name()) || registry.getBlockFactory(el.name()).isPresent();
                     if (hasBlockFactory) {
                         flushTextBeforeBlock(mdBuf, mdStartLine, pendingInlines, out);
                         flushPendingInlines(pendingInlines, out);
@@ -733,9 +738,13 @@ public final class DocumentParser {
             );
         }
 
+        private boolean isDirective(String name) {
+            return name.equals("Include") || name.equals("Slot") || name.equals("Fill");
+        }
+
         private TagNode.Element expandPreset(TagNode.Element el) {
             return tagPresets.expand(el, this.documentNamespace, name ->
-                    name.equals("Include")
+                    isDirective(name)
                             || registry.getBlockFactory(name).isPresent()
                             || registry.getInlineFactory(name).isPresent());
         }
@@ -746,6 +755,14 @@ public final class DocumentParser {
 
         private void resolveExpandedBlockElement(TagNode.Element el, List<BlockNode> out) {
             if (!countTag(el)) {
+                return;
+            }
+            if (el.name().equals("Slot")) {
+                expandSlot(el, out);
+                return;
+            }
+            if (el.name().equals("Fill")) {
+                report(Diagnostic.warn("MISPLACED_FILL", "<Fill> must be a direct child of <Include>.", el.span()));
                 return;
             }
             if (el.name().equals("Include")) {
@@ -805,6 +822,54 @@ public final class DocumentParser {
             }
         }
 
+        private Map<String, Fragment> collectFills(TagNode.Element include) {
+            Map<String, Fragment> fills = new LinkedHashMap<>();
+            String body = include.bodyWithout("Fallback", "Fill");
+            if (body != null && !body.isBlank()) fills.put("", new Fragment(body, include.bodyStartLine()));
+            for (var child : include.children()) {
+                if (!(child instanceof TagNode.Element fill) || !fill.name().equals("Fill")) continue;
+                String name = fill.attrOrDefault("name", "").trim();
+                if (name.isEmpty() || fills.putIfAbsent(name, new Fragment(fill.rawInnerText(), fill.bodyStartLine())) != null) {
+                    report(Diagnostic.warn("INVALID_FILL", "Expected a unique, non-empty Fill name: " + name, fill.span()));
+                }
+            }
+            return fills;
+        }
+
+        private void expandSlot(TagNode.Element slot, List<BlockNode> out) {
+            if (slots == null) {
+                report(Diagnostic.warn("MISPLACED_SLOT", "<Slot> requires a template.", slot.span()));
+                return;
+            }
+            Fragment fill = slots.fills().get(slot.attrOrDefault("name", "").trim());
+            if (fill == null) {
+                out.addAll(parseBlocks(BuiltinComponents.dedentContainerBody(slot.rawInnerText()), slot.bodyStartLine()));
+                return;
+            }
+            if (fill.body().length() > MAX_INPUT_CHARS - includedChars) {
+                report(Diagnostic.error("INCLUDE_LIMIT", "Slot expansion exceeds document size budget.", slot.span()));
+                return;
+            }
+            includedChars += fill.body().length();
+            // Slot contents are Markdown from the caller. Never substitute rendered text into source.
+            Slots current = slots;
+            var savedParameters = parameters;
+            String savedNamespace = documentNamespace;
+            String savedSource = preview == null ? null : preview.source();
+            slots = current.parent();
+            parameters = current.params();
+            documentNamespace = current.namespace();
+            if (preview != null) preview.restoreSource(current.source());
+            try {
+                out.addAll(parseBlocks(BuiltinComponents.dedentContainerBody(fill.body()), fill.line()));
+            } finally {
+                slots = current;
+                parameters = savedParameters;
+                documentNamespace = savedNamespace;
+                if (preview != null) preview.restoreSource(savedSource);
+            }
+        }
+
         private List<BlockNode> expandTemplate(TagNode.Element include) {
             return expandTemplate(include, false);
         }
@@ -843,10 +908,13 @@ public final class DocumentParser {
             }
             includedChars += source.length();
             String caller = preview == null ? null : preview.source();
+            Slots parent = slots;
+            slots = new Slots(collectFills(include), documentNamespace, parameters, parent, caller);
             if (preview != null) preview.enter(id, include.span());
             try {
                 return compileTemplate(include, ignoreUndeclaredParams, id, source);
             } finally {
+                slots = parent;
                 if (preview != null) preview.leave(caller);
             }
         }

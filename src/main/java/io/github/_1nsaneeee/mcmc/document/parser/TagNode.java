@@ -58,12 +58,17 @@ public sealed interface TagNode permits TagNode.Element, TagNode.Text {
         }
 
         String bodyWithoutFallback() {
+            return bodyWithout("Fallback");
+        }
+
+        String bodyWithout(String... excluded) {
+            List<String> names = List.of(excluded);
             if (bodyOffset < 0) {
-                return findDirectChild("Fallback") == null ? rawInnerText : null;
+                return names.stream().noneMatch(name -> findDirectChild(name) != null) ? rawInnerText : null;
             }
             StringBuilder text = new StringBuilder(rawInnerText);
             for (TagNode child : children) {
-                if (child instanceof Element el && el.name().equals("Fallback")) {
+                if (child instanceof Element el && names.contains(el.name())) {
                     int start = el.startOffset() - bodyOffset;
                     int end = el.endOffset() - bodyOffset;
                     if (start >= 0 && end <= text.length()) {

@@ -742,7 +742,7 @@ public final class BuiltinComponents {
      * Strips common leading whitespace across non-blank lines inside XML container bodies
      * so nested indentation (4+ spaces) is not misinterpreted as a CommonMark indented code block.
      */
-    private static String dedentContainerBody(String body) {
+    static String dedentContainerBody(String body) {
         String[] lines = body.split("\n", -1);
         int minIndent = Integer.MAX_VALUE;
         for (String line : lines) {
