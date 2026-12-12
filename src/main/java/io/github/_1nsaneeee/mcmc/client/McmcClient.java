@@ -12,6 +12,7 @@ import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
 import io.github._1nsaneeee.mcmc.resource.HostPreviews;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
+import io.github._1nsaneeee.mcmc.screen.DocumentBrowserScreen;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
 import net.minecraft.ChatFormatting;
@@ -129,6 +130,11 @@ public final class McmcClient {
                 Commands.literal(McmcMod.MOD_ID)
                         .then(AuthorCommands.check())
                         .then(AuthorCommands.list())
+                        .then(Commands.literal("browse").executes(ctx -> {
+                            Minecraft mc = Minecraft.getInstance();
+                            mc.execute(() -> mc.setScreen(new DocumentBrowserScreen()));
+                            return Command.SINGLE_SUCCESS;
+                        }))
                         .then(AuthorCommands.tooltip())
                         .then(Commands.literal("quickstart").executes(ctx -> {
                             openPreview("markup:quickstart");

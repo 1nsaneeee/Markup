@@ -44,6 +44,18 @@ public final class PreviewDocumentScreen extends Screen {
     private Button themeButton;
     private List<FormattedCharSequence> messages = List.of();
     private int messageScroll;
+    private Screen parent;
+
+    PreviewDocumentScreen(String docId, Screen parent) {
+        this(docId);
+        this.parent = parent;
+    }
+
+    @Override
+    public void onClose() {
+        if (parent != null) minecraft.setScreen(parent);
+        else super.onClose();
+    }
 
     public PreviewDocumentScreen() {
         this("local:demo");

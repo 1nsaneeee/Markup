@@ -1,4 +1,9 @@
 {
+  "markup.browse.title": "文档目录",
+  "markup.browse.hint": "搜索标题、文档 ID 或正文",
+  "markup.browse.keys": "↑ ↓ 选择   Enter 打开",
+  "markup.browse.loading": "正在读取文档…",
+  "markup.browse.empty": "没有匹配的文档",
   "markup.modifier.of_base": "基础值",
   "markup.modifier.of_total": "总值",
   "markup.tooltip.shift_hint": "按住 Shift 查看详情",
