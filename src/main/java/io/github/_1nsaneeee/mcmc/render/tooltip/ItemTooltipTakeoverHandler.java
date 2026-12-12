@@ -112,7 +112,7 @@ public final class ItemTooltipTakeoverHandler {
         }
         String itemId = itemKey.toString();
         try {
-            return McmcResourceManager.INSTANCE.loadItemTooltip(bindings ->
+            return McmcResourceManager.INSTANCE.loadHostItemTooltip(bindings ->
                     McmcTooltipApi.resolveBinding(stack, itemId, tag -> hasTag(stack, tag), bindings).filter(needed),
                     () -> itemVariables(itemId, stack));
         } catch (RuntimeException ex) {

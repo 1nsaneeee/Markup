@@ -10,6 +10,7 @@ import io.github._1nsaneeee.mcmc.integration.patchouli.PatchouliIntegration;
 import io.github._1nsaneeee.mcmc.render.McmcCursor;
 import io.github._1nsaneeee.mcmc.render.ExternalContent;
 import io.github._1nsaneeee.mcmc.render.tooltip.ItemTooltipTakeoverHandler;
+import io.github._1nsaneeee.mcmc.resource.HostPreviews;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.screen.PreviewDocumentScreen;
 import io.github._1nsaneeee.mcmc.screen.ProbeDocumentScreen;
@@ -24,6 +25,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
@@ -54,7 +56,11 @@ public final class McmcClient {
         NeoForge.EVENT_BUS.addListener(ItemTooltipTakeoverHandler::onAddAttributeTooltips);
         NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent event) -> ExternalContent.invalidate());
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggingIn);
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ExternalContent.invalidate());
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> HostPreviews.tick());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            HostPreviews.reset();
+            ExternalContent.invalidate();
+        });
     }
 
     private void onPlayerLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
@@ -90,6 +96,7 @@ public final class McmcClient {
 
     private void onScreenClosing(ScreenEvent.Closing event) {
         McmcCursor.reset();
+        HostPreviews.reset();
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {

@@ -515,6 +515,21 @@ public final class McmcResourceManager implements ResourceManagerReloadListener 
                         new BoundItemTooltip(binding, document, resolveTheme(current, binding.themeId(), DocumentTheme.DARK_HOST), current.generation())));
     }
 
+    public Optional<BoundItemTooltip> loadHostItemTooltip(
+            Function<ItemTooltipBindings, Optional<ItemTooltipBindings.BindingEntry>> select,
+            Supplier<Map<String, TypedValue>> variables) {
+        if (!McmcClientConfig.active().livePreview()) return loadItemTooltip(select, variables);
+        Snapshot current = snapshot;
+        return select.apply(current.itemTooltips()).flatMap(binding -> {
+            var context = variables.get();
+            var preview = HostPreviews.poll(binding.documentId(), binding.namespace(), null, context);
+            return Optional.ofNullable(preview)
+                    .or(() -> loadDocument(current, binding.resourceId(), binding.namespace(), context))
+                    .map(doc -> new BoundItemTooltip(binding, doc,
+                            resolveTheme(current, binding.themeId(), DocumentTheme.DARK_HOST), current.generation()));
+        });
+    }
+
     public record BoundItemTooltip(ItemTooltipBindings.BindingEntry binding, Document document, DocumentTheme theme, int generation) {
     }
 
