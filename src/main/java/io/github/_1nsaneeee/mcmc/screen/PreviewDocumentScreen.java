@@ -5,6 +5,8 @@ import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
+import io.github._1nsaneeee.mcmc.render.DocumentNavigation;
+import io.github._1nsaneeee.mcmc.render.ReadingPosition;
 import io.github._1nsaneeee.mcmc.resource.McmcResourceManager;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 import net.minecraft.client.gui.GuiGraphics;
@@ -24,7 +26,7 @@ import java.util.Optional;
 public final class PreviewDocumentScreen extends Screen {
     private final DocumentView documentView = new DocumentView();
     private final Map<String, TypedValue> itemVariables;
-    private String currentDocId;
+    private final DocumentNavigation<ReadingPosition> navigation;
     private int loadedGeneration = -1;
     private int loadedDocRevision = -1;
     private int loadedPresetRevision = -1;
@@ -44,34 +46,36 @@ public final class PreviewDocumentScreen extends Screen {
 
     public PreviewDocumentScreen(Component title, String docId, Map<String, TypedValue> itemVariables, String themeId) {
         super(title == null ? Component.translatable("screen.markup.probe.title") : title);
-        this.currentDocId = (docId == null || docId.isBlank()) ? "local:demo" : docId.trim();
+        this.navigation = new DocumentNavigation<>(docId == null || docId.isBlank() ? "local:demo" : docId.trim());
         this.itemVariables = Map.copyOf(itemVariables);
         this.themeId = themeId;
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
-        reloadCurrentDocument();
+        this.documentView.setHostBack(navigation::canGoBack, () -> reloadCurrentDocument(navigation.back()));
+        reloadCurrentDocument(null);
     }
 
     private void navigateTo(String targetDocId) {
         if (targetDocId == null || targetDocId.isBlank()) {
             return;
         }
-        this.currentDocId = targetDocId.trim();
-        reloadCurrentDocument();
+        String target = targetDocId.trim();
+        if (navigation.current().equals(target)) return;
+        navigation.open(target, documentView.position());
+        reloadCurrentDocument(null);
     }
 
-    private void reloadCurrentDocument() {
+    private void reloadCurrentDocument(ReadingPosition position) {
         McmcResourceManager rm = McmcResourceManager.INSTANCE;
         this.loadedGeneration = rm.reloadGeneration();
         this.loadedDocRevision = McmcDocumentApi.revision();
         this.loadedPresetRevision = McmcTagPresetApi.revision();
-        Optional<Document> docOpt = rm.loadDocument(this.currentDocId, this.itemVariables);
+        Optional<Document> docOpt = rm.loadDocument(navigation.current(), this.itemVariables);
         if (docOpt.isPresent()) {
-            this.documentView.setDocument(docOpt.get());
+            this.documentView.showDocument(docOpt.get(), position);
         } else {
-            String missingMd = "# 文档未找到\n\n未能从资源包加载 `" + this.currentDocId + "`。\n\n"
-                    + "请检查 `assets/<namespace>/markup/documents/<lang>/<path>.md` 是否存在，然后按 `F3+T` 重载。\n\n"
-                     + "<Link to=\"local:demo\">← 返回默认示例页</Link>";
-            this.documentView.setDocument(rm.compileSource(missingMd, "markup"));
+            String missingMd = Component.translatable("markup.author.missing", navigation.current()).getString()
+                    + "\n\n[← /markup quickstart](markup:quickstart)";
+            this.documentView.showDocument(rm.compileSource(missingMd, "markup"), position);
         }
     }
 
@@ -135,7 +139,7 @@ public final class PreviewDocumentScreen extends Screen {
         if (this.loadedGeneration != McmcResourceManager.INSTANCE.reloadGeneration()
                 || this.loadedDocRevision != McmcDocumentApi.revision()
                 || this.loadedPresetRevision != McmcTagPresetApi.revision()) {
-            reloadCurrentDocument();
+            reloadCurrentDocument(documentView.position());
             this.documentView.setTheme(currentTheme());
         }
 

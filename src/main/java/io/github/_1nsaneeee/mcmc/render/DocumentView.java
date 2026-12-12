@@ -24,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -63,6 +64,35 @@ public final class DocumentView {
     private int lastViewportW;
     private int lastViewportH;
 
+    private BooleanSupplier hostCanGoBack;
+    private Runnable hostBack;
+    private final List<ReadingPosition.Mark> marks = new ArrayList<>();
+    private ReadingPosition pendingPosition;
+
+    public void setHostBack(BooleanSupplier canGoBack, Runnable hostBack) {
+        this.hostCanGoBack = canGoBack;
+        this.hostBack = hostBack;
+    }
+
+    public ReadingPosition position() {
+        return pendingPosition != null ? pendingPosition : ReadingPosition.at(marks, scrollOffset);
+    }
+
+    public void showDocument(Document document, ReadingPosition position) {
+        this.document = document;
+        cachedTree = null;
+        bubbleLayout = null;
+        hoveredRegion = lastCopiedRegion = null;
+        hoveredSlotHit = null;
+        hoveredAnyItemStack = hoveredRecipeSlotStack = ItemStack.EMPTY;
+        frameRecipeSlotHits.clear();
+        frameStandaloneItemHits.clear();
+        pendingPosition = position;
+        scrollOffset = 0;
+        maxScroll = 0;
+        marks.clear();
+    }
+
     public void setDocument(Document document) {
         if (this.document != document) {
             if (this.document != null && document != null && !Objects.equals(this.document.sourceHash(), document.sourceHash())) {
@@ -71,26 +101,25 @@ public final class DocumentView {
                 }
                 this.navigationHistory.add(this.document);
             }
-            this.document = document;
-            this.cachedTree = null;
-            this.bubbleLayout = null;
-            this.scrollOffset = 0.0;
+            showDocument(document, null);
         }
     }
 
     public boolean canNavigateBack() {
-        return !this.navigationHistory.isEmpty();
+        return hostCanGoBack != null ? hostCanGoBack.getAsBoolean() : !this.navigationHistory.isEmpty();
     }
 
     public boolean navigateBack() {
+        if (hostBack != null) {
+            if (!canNavigateBack()) return false;
+            hostBack.run();
+            return true;
+        }
         if (this.navigationHistory.isEmpty()) {
             return false;
         }
         Document prev = this.navigationHistory.removeLast();
-        this.document = prev;
-        this.cachedTree = null;
-        this.bubbleLayout = null;
-        this.scrollOffset = 0.0;
+        showDocument(prev, null);
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.9F));
         return true;
     }
@@ -529,7 +558,13 @@ public final class DocumentView {
         if (this.cachedTree != null && this.cachedWidth == width && this.cachedExternalRevision == revision) {
             return this.cachedTree;
         }
-        this.cachedTree = DocumentLayoutEngine.layout(this.document, width, this.textBackend, this.theme);
+        marks.clear();
+        this.cachedTree = DocumentLayoutEngine.layoutBlocks(document.blocks(), width, textBackend, theme,
+                hostBack == null ? null : (block, top) -> marks.add(new ReadingPosition.Mark(block, top)));
+        if (pendingPosition != null) {
+            scrollOffset = pendingPosition.restore(marks);
+            pendingPosition = null;
+        }
         this.cachedWidth = width;
         this.cachedExternalRevision = revision;
         return this.cachedTree;

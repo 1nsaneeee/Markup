@@ -12,6 +12,7 @@ import io.github._1nsaneeee.mcmc.render.McmcImageManager;
 import io.github._1nsaneeee.mcmc.render.TextRenderBackend;
 import io.github._1nsaneeee.mcmc.theme.DocumentTheme;
 
+import java.util.function.ObjIntConsumer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -34,10 +35,15 @@ public final class DocumentLayoutEngine {
     }
 
     public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, TextRenderBackend textBackend, DocumentTheme theme) {
+        return layoutBlocks(blocks, maxWidth, textBackend, theme, null);
+    }
+
+    public static RenderTree layoutBlocks(List<BlockNode> blocks, int maxWidth, TextRenderBackend textBackend,
+                                          DocumentTheme theme, ObjIntConsumer<BlockNode> onBlock) {
         int safeWidth = Math.max(1, maxWidth);
         List<RenderTree.DrawOp> ops = new ArrayList<>();
         List<RenderTree.HitRegion> hits = new ArrayList<>();
-        int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, textBackend, theme, ops, hits);
+        int cursorY = layoutBlockList(blocks, 0, 0, safeWidth, textBackend, theme, ops, hits, onBlock);
         return new RenderTree(safeWidth, Math.max(0, cursorY), ops, hits);
     }
 
@@ -49,7 +55,8 @@ public final class DocumentLayoutEngine {
             TextRenderBackend font,
             DocumentTheme theme,
             List<RenderTree.DrawOp> ops,
-            List<RenderTree.HitRegion> hits
+            List<RenderTree.HitRegion> hits,
+            ObjIntConsumer<BlockNode> onBlock
     ) {
         int y = startY;
         boolean first = true;
@@ -64,6 +71,7 @@ public final class DocumentLayoutEngine {
             }
             int next = layoutBlock(block, originX, start, maxWidth, font, theme, ops, hits);
             if (next > start) {
+                if (onBlock != null) onBlock.accept(block, start);
                 y = next;
                 first = false;
             }
@@ -96,7 +104,7 @@ public final class DocumentLayoutEngine {
         if (block instanceof BlockNode.External ext) {
             var prepared = ExternalContent.prepare(ext.providerId(), ext.targetId(), ext.scale(), maxWidth);
             if (prepared.isEmpty()) {
-                return layoutBlockList(ext.fallback(), x, y, maxWidth, font, theme, ops, hits);
+                return layoutBlockList(ext.fallback(), x, y, maxWidth, font, theme, ops, hits, null);
             }
             ExternalContent content = prepared.get();
             ops.add(new RenderTree.DrawOp.ExternalDraw(x, y, content));
@@ -127,7 +135,7 @@ public final class DocumentLayoutEngine {
         int firstChildHit = hits.size();
         int endY = box.children().isEmpty()
                 ? innerY
-                : layoutBlockList(box.children(), innerX, innerY, innerW, font, theme, innerOps, hits);
+                : layoutBlockList(box.children(), innerX, innerY, innerW, font, theme, innerOps, hits, null);
         int boxH = Math.max(s.minHeight(), (endY - y) + s.padBottom());
 
         Integer bg = theme.resolveColorRef(s.bgColorRef());
@@ -337,7 +345,7 @@ public final class DocumentLayoutEngine {
         int gap = grid.gap();
         int cellW = (maxWidth - gap * (cols - 1)) / cols;
         if (cols > 1 && cellW < 24) {
-            return layoutBlockList(grid.children(), x, y, maxWidth, font, theme, ops, hits);
+            return layoutBlockList(grid.children(), x, y, maxWidth, font, theme, ops, hits, null);
         }
         cellW = Math.max(1, cellW);
         int tableWidth = Math.min(maxWidth, cellW * cols);
