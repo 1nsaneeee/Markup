@@ -11,6 +11,8 @@ Click **Theme** at the bottom and select `markup:dark_host` for the bundled read
 </Column>
 </Row>
 
+Run `/markup browse` to search by title, ID or text. Press Enter to open a section and Esc to return. Before shipping, press F3+T and run `/markup check-all` to check documents, templates and bindings in the active language.
+
 ## 1. Open Your First Document
 
 <Box bg="callout.info.bg" border="table.border" pad="6">

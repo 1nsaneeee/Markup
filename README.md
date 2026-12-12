@@ -23,6 +23,16 @@ Minecraft 原生、可扩展、数据驱动的声明式文档引擎。
 
 从旧测试构建迁移时，移除旧 JAR，把 `config/mcmc/` 移到 `config/markup/`，并将资源包目录 `assets/<namespace>/mcmc/` 改为 `assets/<namespace>/markup/`。旧的内置文档、主题和贴图 ID 要从 `mcmc:` 改为 `markup:`，脚本或任务里的 `/mcmc` 改为 `/markup`。本地文档的 `local:` 前缀、KubeJS 的 `Mcmc` 对象和已有物品标记继续使用。
 
+## 查找、组合与检查文档
+
+- `/markup browse` 打开独立目录。搜索标题、文档 ID 或正文，用方向键和 Enter 打开章节，Esc 返回并保留查询。目录按已加载资源建立，修改文件后按 **F3+T** 更新索引。
+- 独立阅读器支持 `[本页](#基础机器)` 和 `[跨页](local:guide#ore-processing)`。顶层 Markdown 标题转小写，去标点，空白改为 `-`，重名依次追加 `-1`、`-2`。按 Backspace 返回。也可以直接运行 `/markup open local:guide#ore-processing`。
+- [组合模板与样式](src/main/resources/assets/markup/markup/documents/zh_cn/components/reuse.md) 介绍 `Slot`、`Fill`、`class`、`ForEach` 和 `Else`。[布局示例](src/main/resources/assets/markup/markup/documents/zh_cn/components/layout.md) 演示对齐、换行和弹性列。
+- 发布前按 **F3+T**，再运行 `/markup check-all`。检查当前语言能加载的文档、模板结构和引用、文档链接、标题锚点、物品、配方及已启用的任务书、手册和提示卡绑定。聊天最多列 12 条，完整结果见 `logs/latest.log`。
+- 检查使用当前资源快照和无物品的默认上下文。条件分支按实际展开结果检查。带 `INFO` 的动态引用还需在对应物品、任务或世界中核实。宿主绑定检查文档和主题目标，不读取服务器存档。未能加载的配置文件请查资源重载日志。
+
+[产品路线](docs/PRODUCT-PLAN-1.1-1.5.md) · [实施计划](docs/IMPLEMENTATION-PLAN-1.1-1.5.md)
+
 ## 开发命令
 
 ### 1. 构建与单元测试（纯 Core）
