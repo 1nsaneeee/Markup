@@ -20,9 +20,13 @@ public final class DocumentNavigation<P> {
 
     public void open(String target, P position) {
         if (Objects.equals(current, target)) return;
+        remember(position);
+        current = target;
+    }
+
+    public void remember(P position) {
         if (history.size() == 16) history.removeFirst();
         history.addLast(new Visit<>(current, position));
-        current = target;
     }
 
     public boolean canGoBack() {

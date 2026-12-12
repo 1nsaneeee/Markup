@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.screen;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.api.McmcTagPresetApi;
 import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
+import io.github._1nsaneeee.mcmc.document.DocumentIndex;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.data.TypedValue;
 import io.github._1nsaneeee.mcmc.render.DocumentView;
@@ -58,11 +59,19 @@ public final class PreviewDocumentScreen extends Screen {
 
     public PreviewDocumentScreen(Component title, String docId, Map<String, TypedValue> itemVariables, String themeId) {
         super(title == null ? Component.translatable("screen.markup.probe.title") : title);
-        this.navigation = new DocumentNavigation<>(docId == null || docId.isBlank() ? "local:demo" : docId.trim());
+        var target = DocumentIndex.Target.parse(docId == null ? "" : docId.trim(), "local:demo");
+        this.navigation = new DocumentNavigation<>(target.id());
+        if (!target.anchor().isEmpty()) documentView.jumpToHeading(target.anchor());
         this.itemVariables = Map.copyOf(itemVariables);
         this.themeId = themeId;
         this.documentView.setOnDocumentLinkClick(this::navigateTo);
-        this.documentView.setHostBack(navigation::canGoBack, () -> changePage(navigation.back()));
+        this.documentView.setHostBack(navigation::canGoBack, () -> {
+            documentView.jumpToHeading(null);
+            String old = navigation.current();
+            var position = navigation.back();
+            if (old.equals(navigation.current())) documentView.restorePosition(position);
+            else changePage(position);
+        });
         reloadCurrentDocument(null);
     }
 
@@ -70,10 +79,15 @@ public final class PreviewDocumentScreen extends Screen {
         if (targetDocId == null || targetDocId.isBlank()) {
             return;
         }
-        String target = targetDocId.trim();
-        if (navigation.current().equals(target)) return;
-        navigation.open(target, documentView.position());
-        changePage(null);
+        var target = DocumentIndex.Target.parse(targetDocId.trim(), navigation.current());
+        if (navigation.current().equals(target.id())) {
+            if (target.anchor().isEmpty()) return;
+            navigation.remember(documentView.position());
+        } else {
+            navigation.open(target.id(), documentView.position());
+            changePage(null);
+        }
+        documentView.jumpToHeading(target.anchor().isEmpty() ? null : target.anchor());
     }
 
     private void changePage(ReadingPosition position) {

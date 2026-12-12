@@ -3,6 +3,7 @@ package io.github._1nsaneeee.mcmc.render;
 import io.github._1nsaneeee.mcmc.api.McmcDocumentApi;
 import io.github._1nsaneeee.mcmc.config.McmcClientConfig;
 import io.github._1nsaneeee.mcmc.document.ir.ClickAttachment;
+import io.github._1nsaneeee.mcmc.document.DocumentIndex;
 import io.github._1nsaneeee.mcmc.document.ir.Document;
 import io.github._1nsaneeee.mcmc.document.ir.HoverAttachment;
 import io.github._1nsaneeee.mcmc.document.ir.InlineNode;
@@ -71,10 +72,22 @@ public final class DocumentView {
     private Runnable hostBack;
     private final List<ReadingPosition.Mark> marks = new ArrayList<>();
     private ReadingPosition pendingPosition;
+    private String pendingAnchor;
+
+    public void jumpToHeading(String anchor) {
+        pendingAnchor = anchor;
+        cachedTree = null;
+    }
 
     public void setHostBack(BooleanSupplier canGoBack, Runnable hostBack) {
         this.hostCanGoBack = canGoBack;
         this.hostBack = hostBack;
+    }
+
+    public void restorePosition(ReadingPosition position) {
+        pendingAnchor = null;
+        pendingPosition = position;
+        cachedTree = null;
     }
 
     public ReadingPosition position() {
@@ -582,6 +595,19 @@ public final class DocumentView {
         if (pendingPosition != null) {
             scrollOffset = pendingPosition.restore(marks);
             pendingPosition = null;
+        }
+        if (pendingAnchor != null) {
+            int index = DocumentIndex.of("", document).blockFor(pendingAnchor);
+            if (index >= 0) {
+                var block = document.blocks().get(index);
+                for (var mark : marks) {
+                    if (mark.block() == block) {
+                        scrollOffset = mark.top();
+                        break;
+                    }
+                }
+            }
+            pendingAnchor = null;
         }
         this.cachedWidth = width;
         this.cachedExternalRevision = revision;
